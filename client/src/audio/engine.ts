@@ -82,6 +82,13 @@ export class WebAudioEngine implements AudioEngine {
       options.maxVoicesPerTrack ?? DEFAULTS.maxVoicesPerTrack;
   }
 
+  async unlock(): Promise<void> {
+    const ctx = this.ensureContext();
+    if (ctx.state !== "running") {
+      await ctx.resume();
+    }
+  }
+
   loadSnapshot(snapshot: PlaybackSnapshot): void {
     this.stop();
     this.snapshot = snapshot;

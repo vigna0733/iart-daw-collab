@@ -35,6 +35,8 @@ export interface AudioEngineOptions {
 }
 
 export interface AudioEngine {
+  /** Resumes Web Audio from a user gesture before an asynchronous room request. */
+  unlock(): Promise<void>;
   /** Replaces the current playback plan and stops transport. */
   loadSnapshot(snapshot: PlaybackSnapshot): void;
   play(fromTick?: Tick): Promise<void>;
