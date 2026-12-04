@@ -1,0 +1,66 @@
+import type { Clip, MixerState, PlaybackSnapshot, Project, Tick, Track, TrackDraft } from '@iart/shared';
+import type { ComponentType } from 'react';
+
+export type TrackColor = 'amber' | 'teal' | 'lilac' | 'rose';
+export type Timing = Pick<Project, 'bpm' | 'timeSignature' | 'grid' | 'ppq'>;
+export type TrackMix = Pick<MixerState, 'volume' | 'pan'>;
+
+export interface ArrangementTrack extends Track {
+  ownerName: string;
+  canEdit: boolean;
+  color: TrackColor;
+  draft?: TrackDraft;
+}
+
+export interface ArrangementProject extends Omit<Project, 'tracks'> {
+  memberName: string;
+  sessionLabel?: string;
+  canEditTiming: boolean;
+  bars: number;
+  tracks: readonly ArrangementTrack[];
+}
+
+export interface RoomGateway {
+  getProject(): ArrangementProject;
+  subscribe(listener: () => void): () => void;
+  setTiming(timing: Timing): Promise<void>;
+  addTrack(): Promise<string>;
+  removeTrack(trackId: string): Promise<void>;
+  updateTrackSettings(trackId: string, patch: Partial<MixerState>): Promise<void>;
+  saveClip(trackId: string, clip: Clip): Promise<void>;
+  removeClip(trackId: string, clipId: string): Promise<void>;
+  commitTrack(trackId: string): Promise<Track>;
+  requestPlayback(startTick: Tick): Promise<PlaybackSnapshot>;
+}
+
+export type PlaybackPosition = { tick: number; state: 'playing' | 'paused' | 'stopped' };
+
+export interface AudioEnginePort {
+  unlock(): Promise<void>;
+  loadSnapshot(snapshot: PlaybackSnapshot): void;
+  play(fromTick: number): Promise<void>;
+  pause(): void;
+  stop(): void;
+  seek(tick: number): void;
+  onPosition(listener: (position: PlaybackPosition) => void): () => void;
+  setTrackMix(trackId: string, mix: TrackMix): void;
+  previewNote(trackId: string, pitch: number, velocity: number): Promise<void>;
+}
+
+interface PianoRollBaseProps {
+  clip: Clip;
+  timing: Timing;
+  color: TrackColor;
+  onPreview(pitch: number, velocity: number): void;
+}
+
+export type PianoRollProps = PianoRollBaseProps & (
+  | { mode: 'edit'; onChange(clip: Clip): void }
+  | { mode: 'readonly' }
+);
+
+export interface ArrangementPageProps {
+  room: RoomGateway;
+  audio: AudioEnginePort;
+  PianoRoll: ComponentType<PianoRollProps>;
+}

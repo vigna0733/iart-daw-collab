@@ -2,7 +2,7 @@
 
 模块 2 负责工程编排工作台。使用者可以在时间轴上编排音轨和片段，进入钢琴窗编辑或查看，在同一界面提交音轨、控制工程播放和调节基础混音。
 
-> 本文随文档提交发布。模块 2 已在本地通过构建和浏览器验收，界面源码还在本地功能分支。GitHub 上当前可运行的是 [音频引擎自测页](../../../README.md)。
+> 工作台接入了共享模型和正式 Web Audio 引擎。演示房间和钢琴窗支持在单个浏览器中试用，正式协作与钢琴窗通过接口接入。[音频引擎说明](../../../README.md)
 
 ## 功能
 
@@ -16,14 +16,14 @@
 
 ## 运行与验收
 
-模块 2 的源码并入后，在仓库根目录使用 `package.json` 指定的 pnpm 版本运行。
+在仓库根目录使用 `package.json` 指定的 pnpm 版本运行。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-打开终端打印的本地地址。演示工程 `Night Signals` 用本地房间、简易钢琴窗和 Web Audio 适配器运行，草稿及提交版本存储在当前浏览器。
+打开终端打印的本地地址。演示工程 `Night Signals` 用本地房间、简易钢琴窗和仓库的 Web Audio 引擎运行，草稿及提交版本存储在当前浏览器。访问 `/audio-demo.html` 可单独验收引擎。
 
 1. 点击 **播放**，确认初始快照包含三条已提交音轨，并观察播放指针。暂停后点击继续，确认从暂停位置恢复。
 2. 在播放中选中 `Afterimage` 并提交。确认本轮仍显示三轨。停止并重新播放，确认快照变为四轨。
@@ -40,7 +40,7 @@ pnpm build
 
 音乐时间统一使用整数 tick。`Clip.start` 相对于工程，`Note.start` 相对于片段，长度使用 `duration`。时间轴、钢琴窗和播放调度均使用共享模型的 PPQ、网格及时间换算。编辑写入 `TrackDraft.content`，只读查看使用已提交的 `Track.content`。[共享模型契约](../../../../shared/README.md)
 
-从停止状态发起播放时，工作台把指针位置传给 `requestPlayback(startTick)`。返回的 `PlaybackSnapshot` 锁定本轮的音轨版本。工作台加入本地音色和基础混音得到 `PlaybackPlan`，再交给音频接口。界面通过 `onPosition` 读取当前 tick 和播放状态。
+从停止状态发起播放时，工作台把指针位置传给 `requestPlayback(startTick)`。返回的 `PlaybackSnapshot` 锁定本轮的音轨版本、音色和基础混音。音频适配器把它交给引擎，并通过 `onPosition` 向界面提供当前 tick 和播放状态。
 
 | 对接模块 | 模块 2 使用的接口 |
 | --- | --- |
@@ -54,5 +54,5 @@ pnpm build
 主界面入口为 `client/src/features/arrangement/ArrangementPage.tsx`，接口定义在同目录的 `contracts.ts`。`Timeline.tsx` 管理编排，`Transport.tsx` 管理传输控件。演示依赖位于 `client/src/demo/`，房间适配器的回归测试位于 `client/test/demo-room.test.ts`。
 
 1. 前端集成在工程路由挂载 `ArrangementPage({ room, audio, PianoRoll })`，切换工程时按 `roomId` 重建页面。
-2. 注入正式钢琴窗。使用适配器接入仓库的 `createAudioEngine()`，把引擎的 tick 回调和结束事件转换成工作台需要的 `{ tick, state }`。[音频引擎接口](../../../README.md#音频引擎-api)
+2. 注入正式钢琴窗。现有 `audio-adapter.ts` 已接入仓库的 `createAudioEngine()`，把引擎的 tick 回调和结束事件转换成工作台需要的 `{ tick, state }`。[音频引擎接口](../../../README.md#音频引擎-api)
 3. 用真实 `RoomGateway` 接入房间。提交时携带草稿的 `baseRevision`，播放请求与 `play:snapshot` 按 `requestId` 对应。用两个浏览器验收草稿权限、只读共享和快照版本。
