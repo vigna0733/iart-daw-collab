@@ -25,7 +25,7 @@
 └── README.md
 ```
 
-> `shared/` 已完成模型、时间换算、校验与协议；`client/` 已有音频引擎骨架和自测页（见 [client/README.md](client/README.md)）；`server/` 仍为占位。
+> `shared/` 提供音乐模型、时间换算、校验与协议。`client/` 提供 DAW 编排工作台和 Web Audio 音频引擎。当前演示在浏览器内运行，`server/` 为后续协作接入预留。
 
 ## 文档
 
@@ -33,6 +33,7 @@
 - [BE 阶段开源方案调研](docs/be-research.md)：模型/音频引擎选型、Kontakt 桥接可行性与推荐路线
 - [共享模型契约](shared/README.md)：tick/网格约定、提交与快照语义、协议消息
 - [前端音频引擎](client/README.md)：播放调度、混音、试听与自测页
+- [模块 2 · DAW 主界面](client/src/features/arrangement/README.md)：启动、功能、接口和验收步骤
 
 ## 协作方式
 
