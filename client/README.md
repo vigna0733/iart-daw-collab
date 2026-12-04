@@ -1,6 +1,6 @@
 # @iart/client
 
-前端工程。目前包含 E 组的音频引擎骨架和一个临时自测页；正式 DAW 界面由 C/D 组在此基础上实现。
+前端工程包含 Web Audio 音频引擎、[模块 2 DAW 编排工作台](src/features/arrangement/README.md)和音频自测页。
 
 ## 运行
 
@@ -11,6 +11,8 @@ pnpm dev
 ```
 
 `pnpm dev` 会先构建 `@iart/shared`，再启动 Vite。首次点击「播放」才会创建 `AudioContext`（浏览器自动播放策略要求用户手势）。
+
+根路径打开 DAW 工作台，`/audio-demo.html` 打开独立音频自测页。
 
 ## 音频引擎 API
 

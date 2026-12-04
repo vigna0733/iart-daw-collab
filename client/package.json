@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @iart/shared build && vite",
+    "dev": "pnpm --filter @iart/shared build && vite --host 127.0.0.1",
     "build": "pnpm --filter @iart/shared build && tsc -p tsconfig.json --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "pnpm --filter @iart/shared build && tsc -p tsconfig.json --noEmit",
@@ -12,9 +12,14 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@iart/shared": "workspace:*"
+    "@iart/shared": "workspace:*",
+    "lucide-react": "^0.577.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
