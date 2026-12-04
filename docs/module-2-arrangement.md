@@ -1,0 +1,58 @@
+# 模块 2 · DAW 主界面交接
+
+## 本地运行
+
+使用根目录 `package.json` 指定的 pnpm 版本，在仓库根目录运行。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+通过 Vite 打印的地址打开 `Night Signals`。`Glass Keys` 是同伴的只读音轨，`Afterimage` 初始只有草稿。示例草稿和提交版本保存在当前浏览器。旧演示的数据会在读入时转换为共享模型。若旧网格比已保存的音符更粗，迁移会选择能保留原位置和长度的细网格。
+
+```sh
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+`client/src/main.tsx` 是演示入口。根目录的启动命令先构建 `@iart/shared` 再启动客户端。构建产物位于 `client/dist/`。
+
+## 实现逻辑
+
+1. **项目状态。** 工作台订阅 `RoomGateway.getProject()` 和 `subscribe()`。字段沿用 `@iart/shared` 的 `Project` 和 `Track`，界面附加成员名、颜色、权限和最少显示小节数。自己编辑 `TrackDraft.content`，他人只读取已提交的 `Track.content`。当前选择用音轨和片段 ID 标识。
+2. **编排。** `ticksPerBar`、`ticksPerGrid` 和 `snapTick` 驱动标尺及吸附。拖动期间只更新预览，释放时进行 `validateClip` 检查并保存草稿。同轨片段在移动和缩放时避开重叠，缩短时保留片段内的音符。方向键移动片段，`Shift` 加方向键调整长度。切换网格时，演示房间验证现有提交和草稿。有冲突时保留原网格并显示提示。
+3. **提交。** `commitTrack` 返回确认后的正式 `Track`，主界面显示该音轨的版本号。演示房间提交前验证草稿的 `baseRevision` 及内容。正式房间通过 `track:committed` 更新已提交视图。
+4. **传输。** 从停止状态点击播放时，先解锁浏览器音频，再把当前指针 tick 传给 `requestPlayback(startTick)`。返回的 `PlaybackSnapshot` 包含各已提交轨的音色和基础混音，音频引擎根据快照片段计算播放终点。暂停后继续沿用本轮快照。位置由适配器的 `onPosition` 返回，工作台用它更新读数和指针。
+
+## 接口与汇总方式
+
+工作台接口在 `client/src/features/arrangement/contracts.ts`。真实房间适配器负责在这些接口和 `@iart/shared` 的 WebSocket 消息之间转换。
+
+| 对接模块 | 接口 | 接入方式 |
+| --- | --- | --- |
+| **模块 1 时间核心** | `ticksPerBeat`、`ticksPerBar`、`ticksPerGrid`、`snapTick`、`tickToBarBeat`、`ticksToSeconds` | 已作为 workspace 依赖直接调用。`Clip.start` 和 `Note.start` 分别相对工程和片段。长度字段为 `duration`，单位是 tick。 |
+| **模块 3 钢琴窗** | `PianoRollProps` 的 `clip`、`timing`、`color`、`mode`、`onChange`、`onPreview` | 注入正式钢琴窗组件。`onChange` 只存在于 `edit` 模式。音符和试听力度使用 MIDI `0–127`。 |
+| **模块 4 音频** | `AudioEnginePort.unlock`、`loadSnapshot`、`play`、`pause`、`stop`、`seek`、`onPosition`、`setTrackMix`、`previewNote` | `loadSnapshot` 接收 `PlaybackSnapshot`。适配器将引擎的 tick 和结束事件合成为 `{ tick, state }`，并通过 `onPosition` 返回取消订阅函数。混音音量为 `0–1`，声相为 `−1` 到 `1`。 |
+| **模块 5 房间** | `RoomGateway.getProject`、`subscribe`、`setTiming`、`saveClip`、`commitTrack`、`requestPlayback` | 状态更新前保持 `getProject()` 的返回引用稳定。按成员和音轨归属过滤草稿，通过 `canEdit` 和 `canEditTiming` 提供权限。提交携带原 `baseRevision`，版本冲突后保留草稿。播放使用 `requestId` 对应 `play:snapshot`。项目设置发送 `project:update`。 |
+| **模块 6 表演端** | `live:control`、`AudioEnginePort.setTrackMix` | 正式音频适配器通过播放会话接收传感器帧，并叠加到基础混音。共享协议当前提供 `trackId` 和 `seq`，本轮会话归属由房间与音频模块约定。 |
+| **模块 7 页面挂载** | `ArrangementPage({ room, audio, PianoRoll })` | 房间加载后挂载工作台。按 `roomId` 设置 React `key`，切房时清理订阅与播放。 |
+
+```tsx
+<ArrangementPage
+  key={roomId}
+  room={roomGateway}
+  audio={audioEngine}
+  PianoRoll={PianoRollEditor}
+/>
+```
+
+工作台已通过 `audio-adapter.ts` 接入 Web Audio 引擎。`src/demo/` 提供本地房间和简易钢琴窗，项目汇总时注入正式实现。正式房间的增删音轨、混音更新与停止播放语义由对应模块对齐。独立音频自测入口为 `/audio-demo.html`。
+
+## 验收
+
+- 播放初始示例，快照有三轨。播放中提交 `Afterimage`，本轮继续播放原快照。停止后再次播放，快照有四轨。
+- 打开 `Glass Keys` 的片段，确认只读标记、试听和编辑限制。移动本人的片段时，确认边界和音符采用同一套 tick 网格。
+- 在有十六分音符的示例中尝试改用八分网格，确认界面提示冲突且原网格保留。
+- 正式房间接入后，再用两个浏览器验证只读订阅和版本冲突，用手机验证实时混音。
