@@ -1,0 +1,83 @@
+# @iart/shared
+
+全项目共用的音乐数据模型、时间换算、校验与 WebSocket 协议类型。无运行时依赖。
+
+> Owner：B 组（协议部分与 F 组共管）。修改类型或语义前先看 `docs/team-plan.md` 的契约冻结表。
+
+## 核心约定
+
+| 约定 | 说明 |
+| --- | --- |
+| tick | 所有位置/长度用整数 tick，PPQ = 960；秒只在音频边界出现 |
+| Clip.start | 相对工程时间轴的绝对 tick |
+| Note.start | 相对所属 Clip 的 tick |
+| 最小单位 | `grid`（1/4、1/8、1/16、1/32），音符长度必须是其整数倍 |
+| 提交 | `Track.content` 只存**已提交**内容；草稿在 `TrackDraft` |
+| revision | 从 0 开始，0 表示从未提交；每次提交 +1 |
+| 快照 | `PlaybackSnapshot` 只包含 revision > 0 的音轨，且深拷贝、不可变 |
+| 实时控制 | `live:control` 是临时消息，不进入工程历史 |
+
+## 模块
+
+```
+src/model.ts       类型、工厂、commitTrack、createPlaybackSnapshot
+src/time.ts        tick ↔ 秒 / 拍 / 小节，网格换算，吸附
+src/validation.ts  运行时校验（稳定错误码 + JSON path）
+src/protocol.ts    WS 客户端/服务端消息联合类型与守卫
+```
+
+## 用法
+
+```ts
+import {
+  createProject,
+  createTrack,
+  createClip,
+  createNote,
+  commitTrack,
+  createPlaybackSnapshot,
+  ticksToSeconds,
+  validateProject
+} from "@iart/shared";
+
+const note = createNote({ pitch: 60, start: 0, duration: 240 });
+const clip = createClip({ name: "Lead", start: 0, duration: 1920, notes: [note] });
+const track = createTrack({ name: "Lead", ownerId: "user_1", content: { clips: [clip] } });
+const project = createProject({ name: "Demo", tracks: [track] });
+
+const committed = commitTrack(track, track.content, "user_1");
+const snapshot = createPlaybackSnapshot(
+  { ...project, tracks: [committed] },
+  "viewer_1"
+);
+
+ticksToSeconds(960, project.bpm, project.ppq); // 0.5s at 120 BPM
+validateProject({ ...project, tracks: [committed] }); // { ok: true, errors: [] }
+```
+
+## 不变量（测试覆盖）
+
+- 音符 `duration` 必须是 `ticksPerGrid(ppq, grid)` 的整数倍；
+- 默认要求 `start` 也对齐网格；导入非量化 MIDI 时传 `requireStartAligned: false`；
+- 音符不得超出所在 Clip；
+- 同一 TrackContent 内 Clip/Note id 唯一；同一 Project 内 Track id 唯一；
+- revision 0 的音轨不得有 `committedAt/committedBy`；revision > 0 必须有 `committedAt`；
+- 快照只能引用 revision > 0 的音轨，且修改源工程不影响已生成的快照。
+
+## 脚本
+
+```bash
+pnpm --filter @iart/shared test
+pnpm --filter @iart/shared typecheck
+pnpm --filter @iart/shared build
+```
+
+## 协议要点
+
+- `session:join` → `session:joined`（返回完整工程与在线成员）
+- `track:draft` 只发给服务端，不广播；`track:commit` 成功后广播 `track:committed`
+- `play:request` → `play:snapshot`（服务端生成快照）；`play:stop` → `play:stopped`
+- `live:control` 客户端带 `seq`，服务端补充 `userId` 与 `serverTime` 后广播
+- 所有消息带 `v: 1`；错误统一为 `error` + `ProtocolErrorCode`
+
+详细字段见 `src/protocol.ts`。

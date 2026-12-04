@@ -25,12 +25,13 @@
 └── README.md
 ```
 
-> 目录当前为占位，确定技术栈后再填充脚手架。
+> `shared/` 已完成第一版模型、时间换算、校验与协议（见 [shared/README.md](shared/README.md)）；`client/`、`server/` 仍为占位。
 
 ## 文档
 
 - [团队分工方案](docs/team-plan.md)：8 个工作组、4～10 人组合方式、契约清单与里程碑
 - [BE 阶段开源方案调研](docs/be-research.md)：模型/音频引擎选型、Kontakt 桥接可行性与推荐路线
+- [共享模型契约](shared/README.md)：tick/网格约定、提交与快照语义、协议消息
 
 ## 协作方式
 

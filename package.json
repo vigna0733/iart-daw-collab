@@ -1,0 +1,12 @@
+{
+  "name": "iart-daw-collab",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Web-based collaborative DAW / music improvisation workstation",
+  "packageManager": "pnpm@12.5.1",
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}
