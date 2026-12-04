@@ -1,0 +1,443 @@
+import {
+  secondsToTicks,
+  snapshotEndTick,
+  ticksToSeconds,
+  type InstrumentRef,
+  type MixerState,
+  type PlaybackSnapshot,
+  type Tick,
+  type TrackId
+} from "@iart/shared";
+import { TrackChannel } from "./channel.js";
+import { DEFAULT_PRESET_ID } from "./presets.js";
+import {
+  buildPlaybackEvents,
+  collectDueEvents,
+  type PlaybackEvent
+} from "./scheduler.js";
+import type {
+  AudioEngine,
+  AudioEngineOptions,
+  TrackMix
+} from "./types.js";
+
+const DEFAULTS = {
+  lookaheadSeconds: 0.12,
+  startDelaySeconds: 0.08,
+  tickIntervalMs: 25,
+  maxVoicesPerTrack: 32
+} as const;
+
+const DEFAULT_INSTRUMENT: InstrumentRef = {
+  kind: "synth",
+  preset: DEFAULT_PRESET_ID
+};
+
+const DEFAULT_MIXER: MixerState = {
+  volume: 0.8,
+  pan: 0,
+  muted: false,
+  soloed: false
+};
+
+/**
+ * Web Audio playback engine.
+ *
+ * - Positions are ticks; scheduling converts to AudioContext seconds.
+ * - Notes are scheduled ahead of time (lookahead) instead of on a timer.
+ * - `loadSnapshot` replaces the playback plan; snapshots are immutable, so
+ *   edits made after a play request never leak into the current playback.
+ */
+export class WebAudioEngine implements AudioEngine {
+  private readonly lookaheadSeconds: number;
+  private readonly startDelaySeconds: number;
+  private readonly tickIntervalMs: number;
+  private readonly maxVoicesPerTrack: number;
+
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private snapshot: PlaybackSnapshot | null = null;
+  private channels = new Map<TrackId, TrackChannel>();
+
+  private events: PlaybackEvent[] = [];
+  private cursor = 0;
+  private startTick: Tick = 0;
+  private startTime = 0;
+  private endTick: Tick = 0;
+  private pausedTick: Tick = 0;
+  private playing = false;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private readonly pendingMixes = new Map<TrackId, TrackMix>();
+
+  private readonly positionListeners = new Set<(tick: Tick) => void>();
+  private readonly endedListeners = new Set<() => void>();
+
+  constructor(options: AudioEngineOptions = {}) {
+    this.lookaheadSeconds =
+      options.lookaheadSeconds ?? DEFAULTS.lookaheadSeconds;
+    this.startDelaySeconds =
+      options.startDelaySeconds ?? DEFAULTS.startDelaySeconds;
+    this.tickIntervalMs = options.tickIntervalMs ?? DEFAULTS.tickIntervalMs;
+    this.maxVoicesPerTrack =
+      options.maxVoicesPerTrack ?? DEFAULTS.maxVoicesPerTrack;
+  }
+
+  loadSnapshot(snapshot: PlaybackSnapshot): void {
+    this.stop();
+    this.snapshot = snapshot;
+    this.endTick = snapshotEndTick(snapshot);
+    this.events = [];
+    this.cursor = 0;
+    if (this.ctx) {
+      this.rebuildChannels();
+    }
+  }
+
+  async play(fromTick: Tick = this.pausedTick): Promise<void> {
+    if (!this.snapshot) {
+      return;
+    }
+    const ctx = this.ensureContext();
+    if (ctx.state !== "running") {
+      await ctx.resume();
+    }
+
+    this.hardStopVoices();
+    const start = this.clampTick(Math.round(fromTick));
+    this.events = buildPlaybackEvents(this.snapshot, start);
+    this.cursor = 0;
+    this.startTick = start;
+    this.pausedTick = start;
+    this.startTime = ctx.currentTime + this.startDelaySeconds;
+    this.playing = true;
+
+    this.pump();
+    if (this.playing) {
+      this.startTimer();
+    }
+    this.emitPosition(this.getPositionTick());
+  }
+
+  pause(): void {
+    if (!this.playing) {
+      return;
+    }
+    this.pausedTick = this.getPositionTick();
+    this.playing = false;
+    this.stopTimer();
+    this.hardStopVoices();
+    this.emitPosition(this.pausedTick);
+  }
+
+  stop(): void {
+    this.playing = false;
+    this.stopTimer();
+    this.hardStopVoices();
+    this.pausedTick = 0;
+    this.cursor = 0;
+    this.emitPosition(0);
+  }
+
+  seek(tick: Tick): void {
+    const target = this.clampTick(Math.round(tick));
+    this.pausedTick = target;
+
+    if (!this.playing) {
+      this.emitPosition(target);
+      return;
+    }
+    if (!this.snapshot || !this.ctx) {
+      return;
+    }
+
+    this.hardStopVoices();
+    this.events = buildPlaybackEvents(this.snapshot, target);
+    this.cursor = 0;
+    this.startTick = target;
+    this.startTime = this.ctx.currentTime + this.startDelaySeconds;
+    this.pump();
+    this.emitPosition(this.getPositionTick());
+  }
+
+  async previewNote(
+    trackId: TrackId,
+    pitch: number,
+    velocity = 100
+  ): Promise<void> {
+    const ctx = this.ensureContext();
+    if (ctx.state !== "running") {
+      await ctx.resume();
+    }
+    const channel = this.getChannel(trackId);
+    if (!channel) {
+      return;
+    }
+    channel.synth.noteOn(pitch, velocity, ctx.currentTime + 0.01, 0.4);
+  }
+
+  setTrackMix(trackId: TrackId, mix: TrackMix): void {
+    const channel = this.getChannel(trackId);
+    if (channel) {
+      channel.setMix(mix);
+      return;
+    }
+    // AudioContext not created yet (no user gesture): remember the last frame.
+    const previous = this.pendingMixes.get(trackId) ?? {};
+    this.pendingMixes.set(trackId, { ...previous, ...mix });
+  }
+
+  getPositionTick(): Tick {
+    if (!this.playing || !this.ctx || !this.snapshot) {
+      return this.pausedTick;
+    }
+    const elapsed = this.ctx.currentTime - this.startTime;
+    if (elapsed <= 0) {
+      return this.startTick;
+    }
+    const tick =
+      this.startTick +
+      secondsToTicks(elapsed, this.snapshot.bpm, this.snapshot.ppq);
+    return Math.min(tick, this.endTick);
+  }
+
+  getSnapshot(): PlaybackSnapshot | null {
+    return this.snapshot;
+  }
+
+  isPlaying(): boolean {
+    return this.playing;
+  }
+
+  onPosition(listener: (tick: Tick) => void): () => void {
+    this.positionListeners.add(listener);
+    listener(this.getPositionTick());
+    return () => {
+      this.positionListeners.delete(listener);
+    };
+  }
+
+  onEnded(listener: () => void): () => void {
+    this.endedListeners.add(listener);
+    return () => {
+      this.endedListeners.delete(listener);
+    };
+  }
+
+  async dispose(): Promise<void> {
+    this.stop();
+    this.stopTimer();
+    for (const channel of this.channels.values()) {
+      channel.dispose();
+    }
+    this.channels.clear();
+    this.positionListeners.clear();
+    this.endedListeners.clear();
+    this.pendingMixes.clear();
+    this.snapshot = null;
+    this.events = [];
+
+    const ctx = this.ctx;
+    this.ctx = null;
+    this.master = null;
+    if (ctx && ctx.state !== "closed") {
+      await ctx.close();
+    }
+  }
+
+  private ensureContext(): AudioContext {
+    if (this.ctx) {
+      return this.ctx;
+    }
+    const Ctor =
+      globalThis.AudioContext ??
+      (globalThis as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!Ctor) {
+      throw new Error("Web Audio API is not available in this browser");
+    }
+
+    const ctx = new Ctor({ latencyHint: "interactive" });
+    const master = ctx.createGain();
+    master.gain.value = 0.9;
+
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -12;
+    limiter.knee.value = 12;
+    limiter.ratio.value = 6;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.2;
+
+    master.connect(limiter);
+    limiter.connect(ctx.destination);
+
+    this.ctx = ctx;
+    this.master = master;
+    this.rebuildChannels();
+    return ctx;
+  }
+
+  private rebuildChannels(): void {
+    for (const channel of this.channels.values()) {
+      channel.dispose();
+    }
+    this.channels.clear();
+    if (!this.ctx || !this.master || !this.snapshot) {
+      return;
+    }
+    for (const track of this.snapshot.tracks) {
+      const channel = new TrackChannel(
+        this.ctx,
+        this.master,
+        track.instrument,
+        track.mixer,
+        this.maxVoicesPerTrack
+      );
+      const pending = this.pendingMixes.get(track.trackId);
+      if (pending) {
+        channel.setMix(pending);
+        this.pendingMixes.delete(track.trackId);
+      }
+      this.channels.set(track.trackId, channel);
+    }
+  }
+
+  private getChannel(trackId: TrackId): TrackChannel | null {
+    const existing = this.channels.get(trackId);
+    if (existing) {
+      return existing;
+    }
+    if (!this.ctx || !this.master) {
+      return null;
+    }
+    const track = this.snapshot?.tracks.find(
+      (candidate) => candidate.trackId === trackId
+    );
+    const channel = new TrackChannel(
+      this.ctx,
+      this.master,
+      track?.instrument ?? DEFAULT_INSTRUMENT,
+      track?.mixer ?? DEFAULT_MIXER,
+      this.maxVoicesPerTrack
+    );
+    const pending = this.pendingMixes.get(trackId);
+    if (pending) {
+      channel.setMix(pending);
+      this.pendingMixes.delete(trackId);
+    }
+    this.channels.set(trackId, channel);
+    return channel;
+  }
+
+  private pump = (): void => {
+    if (!this.playing || !this.ctx || !this.snapshot) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const position = this.getPositionTick();
+
+    if (now >= this.startTime && position >= this.endTick) {
+      this.finish();
+      return;
+    }
+
+    const { bpm, ppq } = this.snapshot;
+    const horizonSeconds = Math.max(
+      0,
+      now + this.lookaheadSeconds - this.startTime
+    );
+    const horizonTick =
+      this.startTick + secondsToTicks(horizonSeconds, bpm, ppq);
+
+    const { due, cursor } = collectDueEvents(
+      this.events,
+      this.cursor,
+      horizonTick
+    );
+    this.cursor = cursor;
+
+    for (const event of due) {
+      this.scheduleEvent(event);
+    }
+
+    this.emitPosition(this.getPositionTick());
+  };
+
+  private scheduleEvent(event: PlaybackEvent): void {
+    if (!this.ctx || !this.snapshot) {
+      return;
+    }
+    const channel = this.channels.get(event.trackId);
+    if (!channel) {
+      return;
+    }
+    const { bpm, ppq } = this.snapshot;
+    const now = this.ctx.currentTime;
+    const eventTime =
+      this.startTime +
+      ticksToSeconds(event.startTick - this.startTick, bpm, ppq);
+    const eventEnd =
+      eventTime + ticksToSeconds(event.durationTick, bpm, ppq);
+    const when = Math.max(eventTime, now + 0.005);
+    if (eventEnd <= when) {
+      return;
+    }
+    channel.synth.noteOn(
+      event.pitch,
+      event.velocity,
+      when,
+      eventEnd - when
+    );
+  }
+
+  private finish(): void {
+    this.playing = false;
+    this.stopTimer();
+    this.hardStopVoices();
+    this.pausedTick = 0;
+    this.emitPosition(0);
+    for (const listener of [...this.endedListeners]) {
+      listener();
+    }
+  }
+
+  private hardStopVoices(): void {
+    if (!this.ctx) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    for (const channel of this.channels.values()) {
+      channel.synth.allNotesOff(now);
+    }
+  }
+
+  private emitPosition(tick: Tick): void {
+    for (const listener of this.positionListeners) {
+      listener(tick);
+    }
+  }
+
+  private clampTick(tick: Tick): Tick {
+    if (!Number.isFinite(tick)) {
+      return 0;
+    }
+    return Math.max(0, Math.min(tick, this.endTick));
+  }
+
+  private startTimer(): void {
+    this.stopTimer();
+    this.timer = setInterval(this.pump, this.tickIntervalMs);
+  }
+
+  private stopTimer(): void {
+    if (this.timer !== null) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+}
+
+export function createAudioEngine(
+  options: AudioEngineOptions = {}
+): AudioEngine {
+  return new WebAudioEngine(options);
+}

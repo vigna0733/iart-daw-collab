@@ -25,13 +25,14 @@
 └── README.md
 ```
 
-> `shared/` 已完成第一版模型、时间换算、校验与协议（见 [shared/README.md](shared/README.md)）；`client/`、`server/` 仍为占位。
+> `shared/` 已完成模型、时间换算、校验与协议；`client/` 已有音频引擎骨架和自测页（见 [client/README.md](client/README.md)）；`server/` 仍为占位。
 
 ## 文档
 
 - [团队分工方案](docs/team-plan.md)：8 个工作组、4～10 人组合方式、契约清单与里程碑
 - [BE 阶段开源方案调研](docs/be-research.md)：模型/音频引擎选型、Kontakt 桥接可行性与推荐路线
 - [共享模型契约](shared/README.md)：tick/网格约定、提交与快照语义、协议消息
+- [前端音频引擎](client/README.md)：播放调度、混音、试听与自测页
 
 ## 协作方式
 
@@ -43,10 +44,11 @@
 ## 待定事项
 
 - [ ] 前端框架与状态同步方案（CRDT / OT / 服务端权威状态）
-- [ ] 音频方案：内置 Web Audio 合成器 vs. 外接音色库（如 SoundFont、Tone.js、WebAudioFont）
+- [x] 音频方案第一版：Web Audio 内置合成器 + lookahead 调度
+- [ ] 采样音色接入（`smplr` / `spessasynth`）
 - [ ] 实时协作传输：WebSocket / WebRTC
 - [ ] 传感器数据来源与映射（DeviceOrientation、陀螺仪、外部硬件）
-- [ ] 节拍网格与音符量化的数据结构
+- [x] 节拍网格与音符量化的数据结构（`shared/`）
 
 ## 成员
 

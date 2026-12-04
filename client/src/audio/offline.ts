@@ -1,0 +1,72 @@
+import {
+  snapshotEndTick,
+  ticksToSeconds,
+  type PlaybackSnapshot
+} from "@iart/shared";
+import { TrackChannel } from "./channel.js";
+import { buildPlaybackEvents } from "./scheduler.js";
+
+export interface RenderSnapshotOptions {
+  sampleRate?: number;
+  numberOfChannels?: number;
+  /** Defaults to the last clip end in the snapshot. */
+  durationTick?: number;
+  tailSeconds?: number;
+}
+
+/**
+ * Renders a snapshot without real-time playback. Useful for export and for
+ * deterministic tests: scheduling happens up front against an offline clock.
+ */
+export async function renderSnapshotToBuffer(
+  snapshot: PlaybackSnapshot,
+  options: RenderSnapshotOptions = {}
+): Promise<AudioBuffer> {
+  const sampleRate = options.sampleRate ?? 44100;
+  const numberOfChannels = options.numberOfChannels ?? 2;
+  const endTick = options.durationTick ?? snapshotEndTick(snapshot);
+  const tailSeconds = options.tailSeconds ?? 1;
+  const seconds =
+    ticksToSeconds(endTick, snapshot.bpm, snapshot.ppq) + tailSeconds;
+
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    throw new RangeError("snapshot has no renderable duration");
+  }
+
+  const ctx = new OfflineAudioContext(
+    numberOfChannels,
+    Math.ceil(seconds * sampleRate),
+    sampleRate
+  );
+  const master = ctx.createGain();
+  master.gain.value = 0.9;
+  master.connect(ctx.destination);
+
+  const strips = new Map<string, TrackChannel>();
+  for (const track of snapshot.tracks) {
+    strips.set(
+      track.trackId,
+      new TrackChannel(ctx, master, track.instrument, track.mixer)
+    );
+  }
+
+  for (const event of buildPlaybackEvents(snapshot, 0)) {
+    const strip = strips.get(event.trackId);
+    if (!strip) {
+      continue;
+    }
+    const when = ticksToSeconds(event.startTick, snapshot.bpm, snapshot.ppq);
+    const duration = ticksToSeconds(
+      event.durationTick,
+      snapshot.bpm,
+      snapshot.ppq
+    );
+    strip.synth.noteOn(event.pitch, event.velocity, when, duration);
+  }
+
+  const buffer = await ctx.startRendering();
+  for (const strip of strips.values()) {
+    strip.dispose();
+  }
+  return buffer;
+}

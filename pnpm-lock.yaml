@@ -166,6 +166,22 @@ importers:
 
   .: {}
 
+  client:
+    dependencies:
+      '@iart/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(vite@8.4.1)
+
   shared:
     devDependencies:
       typescript:
