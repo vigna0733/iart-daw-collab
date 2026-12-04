@@ -143,8 +143,9 @@ export function tickToBarBeat(
   const beatsPerBar = timeSignature.numerator;
   const ticksBeat = ticksPerBeat(timeSignature, ppq);
   const ticksBar = ticksBeat * beatsPerBar;
-  const whole = Math.floor(tick / ticksBar);
-  const inBar = tick - whole * ticksBar;
+  const position = Math.floor(tick);
+  const whole = Math.floor(position / ticksBar);
+  const inBar = position - whole * ticksBar;
   const beatIndex = Math.floor(inBar / ticksBeat);
   return {
     bar: whole + 1,

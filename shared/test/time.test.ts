@@ -99,6 +99,7 @@ describe("bars and beats", () => {
   it("formats positions", () => {
     expect(formatBarBeatTick(0, fourFour, PPQ)).toBe("1.1.000");
     expect(formatBarBeatTick(3840 + 960 + 120, fourFour, PPQ)).toBe("2.2.120");
+    expect(formatBarBeatTick(120.9, fourFour, PPQ)).toBe("1.1.120");
   });
 
   it("rejects negative positions", () => {

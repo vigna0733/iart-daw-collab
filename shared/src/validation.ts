@@ -749,6 +749,43 @@ export function validatePlaybackSnapshot(
         "snapshot tracks must reference a committed revision (> 0)"
       );
     }
+    if (!isNonEmptyString(track.name)) {
+      collector.add("INVALID_NAME", `${trackPath}.name`, "track name must not be empty");
+    }
+    if (!isRecord(track.instrument)) {
+      collector.add("INVALID_INSTRUMENT", `${trackPath}.instrument`, "instrument must be an object");
+    } else {
+      if (track.instrument.kind !== "synth" && track.instrument.kind !== "sampler") {
+        collector.add(
+          "INVALID_INSTRUMENT",
+          `${trackPath}.instrument.kind`,
+          `instrument kind must be "synth" or "sampler"`
+        );
+      }
+      if (!isNonEmptyString(track.instrument.preset)) {
+        collector.add(
+          "INVALID_INSTRUMENT",
+          `${trackPath}.instrument.preset`,
+          "instrument preset must be a non-empty string"
+        );
+      }
+    }
+    if (!isRecord(track.mixer)) {
+      collector.add("INVALID_MIXER", `${trackPath}.mixer`, "mixer must be an object");
+    } else {
+      if (!isFiniteNumber(track.mixer.volume) || track.mixer.volume < 0 || track.mixer.volume > 1) {
+        collector.add("INVALID_MIXER", `${trackPath}.mixer.volume`, "mixer volume must be in [0, 1]");
+      }
+      if (!isFiniteNumber(track.mixer.pan) || track.mixer.pan < -1 || track.mixer.pan > 1) {
+        collector.add("INVALID_MIXER", `${trackPath}.mixer.pan`, "mixer pan must be in [-1, 1]");
+      }
+      if (typeof track.mixer.muted !== "boolean") {
+        collector.add("INVALID_MIXER", `${trackPath}.mixer.muted`, "muted must be a boolean");
+      }
+      if (typeof track.mixer.soloed !== "boolean") {
+        collector.add("INVALID_MIXER", `${trackPath}.mixer.soloed`, "soloed must be a boolean");
+      }
+    }
     if (unit !== null && gridValid) {
       const result = validateTrackContent(track.content, {
         ppq: snapshot.ppq,

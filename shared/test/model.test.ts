@@ -10,6 +10,7 @@ import {
   createTrackDraft,
   isCommitted,
   projectEndTick,
+  snapshotEndTick,
   type TrackContent
 } from "../src/model.js";
 
@@ -108,6 +109,22 @@ describe("playback snapshots", () => {
     expect(snapshot.bpm).toBe(120);
     expect(snapshot.ppq).toBe(960);
     expect(snapshot.schemaVersion).toBe(1);
+    expect(snapshot.tracks[0]!.name).toBe("Lead");
+    expect(snapshot.tracks[0]!.instrument).toEqual({
+      kind: "synth",
+      preset: "basic-saw"
+    });
+    expect(snapshot.tracks[0]!.mixer.volume).toBe(0.8);
+  });
+
+  it("reports the end tick of a snapshot", () => {
+    const track = trackWithNote();
+    const project = createProject({
+      name: "Demo",
+      tracks: [commitTrack(track, track.content, "user_1")]
+    });
+    const snapshot = createPlaybackSnapshot(project, "viewer_1");
+    expect(snapshotEndTick(snapshot)).toBe(1920);
   });
 
   it("is isolated from later edits", () => {

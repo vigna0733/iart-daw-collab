@@ -122,7 +122,10 @@ export interface Project {
 /** Immutable reference to a single committed track revision. */
 export interface TrackSnapshot {
   trackId: TrackId;
+  name: string;
   revision: number;
+  instrument: InstrumentRef;
+  mixer: MixerState;
   content: TrackContent;
 }
 
@@ -356,8 +359,22 @@ export function createPlaybackSnapshot(
       .filter(isCommitted)
       .map((track) => ({
         trackId: track.id,
+        name: track.name,
         revision: track.revision,
+        instrument: { ...track.instrument },
+        mixer: { ...track.mixer },
         content: cloneContent(track.content)
       }))
   };
+}
+
+/** Last tick occupied by any clip in a playback snapshot. */
+export function snapshotEndTick(snapshot: PlaybackSnapshot): number {
+  let end = 0;
+  for (const track of snapshot.tracks) {
+    for (const clip of track.content.clips) {
+      end = Math.max(end, clip.start + clip.duration);
+    }
+  }
+  return end;
 }
