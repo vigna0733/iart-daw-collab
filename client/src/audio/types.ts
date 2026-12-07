@@ -13,6 +13,8 @@ export interface TrackMix {
  * `PolySynth`; a sampler or a native bridge can implement the same interface.
  */
 export interface InstrumentAdapter {
+  /** Resolves when all samples/voices are ready to play. */
+  readonly ready: Promise<void>;
   noteOn(
     pitch: number,
     velocity: number,

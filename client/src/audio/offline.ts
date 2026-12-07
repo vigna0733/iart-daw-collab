@@ -4,6 +4,7 @@ import {
   type PlaybackSnapshot
 } from "@iart/shared";
 import { TrackChannel } from "./channel.js";
+import { createInstrument } from "./instruments.js";
 import { buildPlaybackEvents } from "./scheduler.js";
 
 export interface RenderSnapshotOptions {
@@ -46,9 +47,16 @@ export async function renderSnapshotToBuffer(
   for (const track of snapshot.tracks) {
     strips.set(
       track.trackId,
-      new TrackChannel(ctx, master, track.instrument, track.mixer)
+      new TrackChannel(
+        ctx,
+        master,
+        track.mixer,
+        createInstrument(ctx, master, track.instrument)
+      )
     );
   }
+
+  await Promise.all([...strips.values()].map((strip) => strip.ready));
 
   for (const event of buildPlaybackEvents(snapshot, 0)) {
     const strip = strips.get(event.trackId);
@@ -61,7 +69,7 @@ export async function renderSnapshotToBuffer(
       snapshot.bpm,
       snapshot.ppq
     );
-    strip.synth.noteOn(event.pitch, event.velocity, when, duration);
+    strip.instrument.noteOn(event.pitch, event.velocity, when, duration);
   }
 
   const buffer = await ctx.startRendering();

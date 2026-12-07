@@ -1,6 +1,5 @@
-import type { InstrumentRef, MixerState } from "@iart/shared";
-import { PolySynth } from "./synth.js";
-import type { TrackMix } from "./types.js";
+import type { MixerState } from "@iart/shared";
+import type { InstrumentAdapter, TrackMix } from "./types.js";
 
 /** Parameter smoothing time constant; ~95% settled in 3x this value. */
 const MIX_SMOOTHING_SECONDS = 0.03;
@@ -20,14 +19,14 @@ export function clampPan(value: number): number {
 }
 
 /**
- * One mixer strip: synth -> gain -> stereo panner -> master.
+ * One mixer strip: instrument -> gain -> stereo panner -> master.
  * Volume/pan updates use `setTargetAtTime`, so 20 Hz sensor frames do not
  * produce audible steps.
  */
 export class TrackChannel {
   readonly gain: GainNode;
   readonly panner: StereoPannerNode;
-  readonly synth: PolySynth;
+  readonly instrument: InstrumentAdapter;
 
   private volume: number;
   private pan: number;
@@ -36,9 +35,8 @@ export class TrackChannel {
   constructor(
     private readonly ctx: BaseAudioContext,
     destination: AudioNode,
-    instrument: InstrumentRef,
     mixer: MixerState,
-    maxVoices = 32
+    instrument: InstrumentAdapter
   ) {
     this.volume = clamp01(mixer.volume);
     this.pan = clampPan(mixer.pan);
@@ -53,12 +51,11 @@ export class TrackChannel {
     this.gain.gain.setValueAtTime(this.effectiveVolume(), now);
     this.panner.pan.setValueAtTime(this.pan, now);
 
-    this.synth = new PolySynth(
-      ctx,
-      this.gain,
-      instrument.preset,
-      maxVoices
-    );
+    this.instrument = instrument;
+  }
+
+  get ready(): Promise<void> {
+    return this.instrument.ready;
   }
 
   setMix(mix: TrackMix, when: number = this.ctx.currentTime): void {
@@ -87,7 +84,7 @@ export class TrackChannel {
   }
 
   dispose(): void {
-    this.synth.dispose();
+    this.instrument.dispose();
     try {
       this.gain.disconnect();
       this.panner.disconnect();

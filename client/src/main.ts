@@ -93,11 +93,16 @@ for (const track of snapshot.tracks) {
 }
 
 must<HTMLButtonElement>("play").addEventListener("click", () => {
-  statusEl.textContent = "播放中";
-  engine.play().catch((error: unknown) => {
-    console.error(error);
-    statusEl.textContent = "无法播放（需要用户手势或浏览器不支持）";
-  });
+  statusEl.textContent = "加载采样 / 启动中…";
+  engine
+    .play()
+    .then(() => {
+      statusEl.textContent = engine.isPlaying() ? "播放中" : "已停止";
+    })
+    .catch((error: unknown) => {
+      console.error(error);
+      statusEl.textContent = "无法播放（需要用户手势或浏览器不支持）";
+    });
 });
 
 must<HTMLButtonElement>("pause").addEventListener("click", () => {
@@ -111,7 +116,7 @@ must<HTMLButtonElement>("stop").addEventListener("click", () => {
 });
 
 must<HTMLButtonElement>("preview").addEventListener("click", () => {
-  engine.previewNote("track_lead", 60, 100).catch((error: unknown) => {
+  engine.previewNote("track_piano", 60, 100).catch((error: unknown) => {
     console.error(error);
   });
 });

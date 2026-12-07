@@ -12,7 +12,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@iart/shared": "workspace:*"
+    "@iart/shared": "workspace:*",
+    "smplr": "^1.3.0"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

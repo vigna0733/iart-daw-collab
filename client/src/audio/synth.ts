@@ -144,6 +144,8 @@ export class SynthVoice {
 
 /** Polyphonic synth for one track. Voice stealing keeps the graph bounded. */
 export class PolySynth implements InstrumentAdapter {
+  readonly ready: Promise<void> = Promise.resolve();
+
   private readonly voices = new Set<SynthVoice>();
   private readonly preset: SynthPreset;
 

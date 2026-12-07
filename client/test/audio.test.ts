@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { clamp01, clampPan } from "../src/audio/channel.js";
 import { getSynthPreset, SYNTH_PRESETS } from "../src/audio/presets.js";
+import { SAMPLER_DEFINITIONS } from "../src/audio/sampler.js";
 
 describe("mixer clamping", () => {
   it("clamps volume to [0, 1]", () => {
@@ -33,5 +34,21 @@ describe("synth presets", () => {
       expect(preset.id).toBe(key);
       expect(preset.gain).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("sampler registry", () => {
+  it("registers the demo instruments", () => {
+    expect(SAMPLER_DEFINITIONS.piano).toBeDefined();
+    expect(SAMPLER_DEFINITIONS["drums-808"]).toBeDefined();
+    expect(SAMPLER_DEFINITIONS.piano!.notesToLoad).toContain(60);
+  });
+
+  it("maps drum pitches to TR-808 groups", () => {
+    expect(SAMPLER_DEFINITIONS["drums-808"]!.mapPitch?.(36)).toBe("kick");
+    expect(SAMPLER_DEFINITIONS["drums-808"]!.mapPitch?.(38)).toBe("snare");
+    expect(SAMPLER_DEFINITIONS["drums-808"]!.mapPitch?.(42)).toBe(
+      "hihat-close"
+    );
   });
 });

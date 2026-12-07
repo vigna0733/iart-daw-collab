@@ -9,6 +9,7 @@ import {
   type TrackId
 } from "@iart/shared";
 import { TrackChannel } from "./channel.js";
+import { createInstrument } from "./instruments.js";
 import { DEFAULT_PRESET_ID } from "./presets.js";
 import {
   buildPlaybackEvents,
@@ -66,6 +67,7 @@ export class WebAudioEngine implements AudioEngine {
   private endTick: Tick = 0;
   private pausedTick: Tick = 0;
   private playing = false;
+  private playRequest = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private readonly pendingMixes = new Map<TrackId, TrackMix>();
 
@@ -97,12 +99,18 @@ export class WebAudioEngine implements AudioEngine {
     if (!this.snapshot) {
       return;
     }
+    this.hardStopVoices();
+    const request = ++this.playRequest;
+
     const ctx = this.ensureContext();
     if (ctx.state !== "running") {
       await ctx.resume();
     }
+    await this.whenChannelsReady();
+    if (request !== this.playRequest) {
+      return;
+    }
 
-    this.hardStopVoices();
     const start = this.clampTick(Math.round(fromTick));
     this.events = buildPlaybackEvents(this.snapshot, start);
     this.cursor = 0;
@@ -119,6 +127,7 @@ export class WebAudioEngine implements AudioEngine {
   }
 
   pause(): void {
+    this.playRequest += 1;
     if (!this.playing) {
       return;
     }
@@ -130,6 +139,7 @@ export class WebAudioEngine implements AudioEngine {
   }
 
   stop(): void {
+    this.playRequest += 1;
     this.playing = false;
     this.stopTimer();
     this.hardStopVoices();
@@ -139,6 +149,7 @@ export class WebAudioEngine implements AudioEngine {
   }
 
   seek(tick: Tick): void {
+    this.playRequest += 1;
     const target = this.clampTick(Math.round(tick));
     this.pausedTick = target;
 
@@ -172,7 +183,8 @@ export class WebAudioEngine implements AudioEngine {
     if (!channel) {
       return;
     }
-    channel.synth.noteOn(pitch, velocity, ctx.currentTime + 0.01, 0.4);
+    await channel.ready;
+    channel.instrument.noteOn(pitch, velocity, ctx.currentTime + 0.01, 0.4);
   }
 
   setTrackMix(trackId: TrackId, mix: TrackMix): void {
@@ -288,9 +300,13 @@ export class WebAudioEngine implements AudioEngine {
       const channel = new TrackChannel(
         this.ctx,
         this.master,
-        track.instrument,
         track.mixer,
-        this.maxVoicesPerTrack
+        createInstrument(
+          this.ctx,
+          this.master,
+          track.instrument,
+          this.maxVoicesPerTrack
+        )
       );
       const pending = this.pendingMixes.get(track.trackId);
       if (pending) {
@@ -315,9 +331,13 @@ export class WebAudioEngine implements AudioEngine {
     const channel = new TrackChannel(
       this.ctx,
       this.master,
-      track?.instrument ?? DEFAULT_INSTRUMENT,
       track?.mixer ?? DEFAULT_MIXER,
-      this.maxVoicesPerTrack
+      createInstrument(
+        this.ctx,
+        this.master,
+        track?.instrument ?? DEFAULT_INSTRUMENT,
+        this.maxVoicesPerTrack
+      )
     );
     const pending = this.pendingMixes.get(trackId);
     if (pending) {
@@ -381,7 +401,7 @@ export class WebAudioEngine implements AudioEngine {
     if (eventEnd <= when) {
       return;
     }
-    channel.synth.noteOn(
+    channel.instrument.noteOn(
       event.pitch,
       event.velocity,
       when,
@@ -406,7 +426,14 @@ export class WebAudioEngine implements AudioEngine {
     }
     const now = this.ctx.currentTime;
     for (const channel of this.channels.values()) {
-      channel.synth.allNotesOff(now);
+      channel.instrument.allNotesOff(now);
+    }
+  }
+
+  private async whenChannelsReady(): Promise<void> {
+    const waits = [...this.channels.values()].map((channel) => channel.ready);
+    if (waits.length > 0) {
+      await Promise.all(waits);
     }
   }
 

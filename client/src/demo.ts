@@ -6,6 +6,7 @@ import {
   createPlaybackSnapshot,
   createTrack,
   type Clip,
+  type InstrumentRef,
   type Note,
   type PlaybackSnapshot,
   type Track
@@ -25,7 +26,7 @@ function makeClip(name: string, duration: number, notes: Note[]): Clip {
 function makeTrack(
   id: string,
   name: string,
-  preset: string,
+  instrument: InstrumentRef,
   volume: number,
   pan: number,
   clip: Clip
@@ -34,7 +35,7 @@ function makeTrack(
     id,
     name,
     ownerId: OWNER,
-    instrument: { kind: "synth", preset },
+    instrument,
     mixer: { volume, pan },
     content: { clips: [clip] }
   });
@@ -72,25 +73,38 @@ export function createDemoSnapshot(): PlaybackSnapshot {
     note(36, 6720, 480, 90)
   ]);
 
-  const pad = makeClip("Pad", 7680, [
+  const piano = makeClip("Piano", 7680, [
     note(48, 0, 1920, 70),
     note(51, 0, 1920, 70),
     note(55, 0, 1920, 70),
-    note(44, 1920, 1920, 70),
-    note(48, 1920, 1920, 70),
-    note(51, 1920, 1920, 70),
-    note(46, 3840, 1920, 70),
-    note(50, 3840, 1920, 70),
-    note(53, 3840, 1920, 70),
+    note(44, 1920, 1920, 65),
+    note(48, 1920, 1920, 65),
+    note(51, 1920, 1920, 65),
+    note(46, 3840, 1920, 65),
+    note(50, 3840, 1920, 65),
+    note(53, 3840, 1920, 65),
     note(48, 5760, 1920, 70),
     note(51, 5760, 1920, 70),
     note(55, 5760, 1920, 70)
   ]);
 
+  const drums = makeClip(
+    "Drums",
+    7680,
+    [
+      ...[0, 1920, 3840, 5760].map((start) => note(36, start, 240, 115)),
+      ...[960, 2880, 4800, 6720].map((start) => note(38, start, 240, 105)),
+      ...Array.from({ length: 32 }, (_, index) =>
+        note(42, index * 240, 120, index % 2 === 0 ? 80 : 55)
+      )
+    ]
+  );
+
   const tracks = [
-    makeTrack("track_lead", "Lead", "basic-saw", 0.7, -0.25, lead),
-    makeTrack("track_bass", "Bass", "soft-triangle", 0.85, 0, bass),
-    makeTrack("track_pad", "Pad", "pad", 0.5, 0.25, pad)
+    makeTrack("track_lead", "Lead", { kind: "synth", preset: "basic-saw" }, 0.7, -0.25, lead),
+    makeTrack("track_bass", "Bass", { kind: "synth", preset: "soft-triangle" }, 0.85, 0, bass),
+    makeTrack("track_piano", "Piano", { kind: "sampler", preset: "piano" }, 0.65, -0.1, piano),
+    makeTrack("track_drums", "Drums", { kind: "sampler", preset: "drums-808" }, 0.75, 0.15, drums)
   ].map((track) => commitTrack(track, track.content, OWNER, NOW));
 
   const project = createProject({

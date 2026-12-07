@@ -1,6 +1,6 @@
 # @iart/client
 
-前端工程。目前包含 E 组的音频引擎骨架和一个临时自测页；正式 DAW 界面由 C/D 组在此基础上实现。
+前端工程。目前包含 E 组的音频引擎、采样/合成音源骨架和一个临时自测页；正式 DAW 界面由 C/D 组在此基础上实现。
 
 ## 运行
 
@@ -33,10 +33,31 @@ engine.onEnded(() => { /* 回到起点 */ });
 
 - **lookahead 调度**：每 25ms 扫描未来 120ms 的事件，按 `AudioContext.currentTime` 排程，避免 `setTimeout` 抖动。
 - **tick 为唯一位置单位**：只在调度边界转换成秒，换算全部来自 `@iart/shared`。
-- **每轨一条通道**：`PolySynth → Gain → StereoPanner → master → limiter`。
+- **每轨一条通道**：`InstrumentAdapter → Gain → StereoPanner → master → limiter`；乐器可以是合成器或采样器。
 - **参数平滑**：音量/声相使用 `setTargetAtTime`（30ms），传感器 20Hz 更新不会产生阶跃。
 - **快照不可变**：播放计划来自 `PlaybackSnapshot`，播放中编辑工程不会改变当前声音。
 - **声部上限**：每轨默认 32 个复音，超出时淘汰最老的声部。
+- **异步音源**：`play()` 会等待所有采样 `ready`；加载期间 `stop()` 可以取消等待。
+
+## 采样音源
+
+采样器基于 [`smplr`](https://github.com/danigb/smplr)（MIT），注册表在 `src/audio/sampler.ts`：
+
+```ts
+// 工程里只存 id，不存采样路径
+instrument: { kind: "sampler", preset: "piano" }
+```
+
+当前演示注册：
+
+| id | 音源 | 说明 |
+| --- | --- | --- |
+| `piano` | Splendid Grand Piano | 只加载演示用到的音高/力度，约 40 个文件 |
+| `drums-808` | TR-808 | 鼓组映射 MIDI 36/38/42 等，约 116 个文件 |
+
+- 首次播放需要下载采样（演示环境约 12 秒），之后走浏览器缓存；加载期间状态显示「加载采样」。
+- 采样加载失败时自动回退到内置合成器，播放/暂停/定位等流程不会中断。
+- 用户采样接入规格见 [`docs/sample-spec.md`](../docs/sample-spec.md)；SF2 将在下一步接 `spessasynth`。
 
 ## 目录
 
@@ -45,11 +66,13 @@ src/audio/
   engine.ts     WebAudioEngine：transport、快照加载、调度循环
   scheduler.ts  快照 → 绝对 tick 事件、lookahead 窗口（纯函数，有测试）
   synth.ts      SynthVoice / PolySynth
+  sampler.ts    SamplerInstrument、采样注册表（smplr）
+  instruments.ts 根据 InstrumentRef 创建合成器/采样器
   channel.ts    TrackChannel：增益、声相、平滑
   presets.ts    内置合成器预设
   offline.ts    OfflineAudioContext 离线渲染
   types.ts      AudioEngine / InstrumentAdapter 接口
-src/demo.ts     两小节演示工程
+src/demo.ts     两小节演示工程（含钢琴与鼓组采样）
 src/main.ts     E 阶段自测页（非正式 UI）
 ```
 
@@ -64,8 +87,9 @@ pnpm --filter @iart/client typecheck
 
 ## 未实现 / 下一步
 
-- `InstrumentAdapter` 的采样器实现（`smplr` / `spessasynth`），目前 `kind: "sampler"` 会回退到合成器预设；
+- SF2/SF3 接入（`spessasynth`）与用户采样 manifest 加载器；
+- 多采样 SFZ 子集解析 / 转换脚本；
 - 独奏（solo）与静音（mute）在引擎侧的全局计算；
-- 导出 `.wav`（`renderSnapshotToBuffer` 已有基础）；
+- 导出 `.wav`（`renderSnapshotToBuffer` 已支持采样与合成）；
 - 与 F 组的 `play:snapshot` 消息对接；
 - 音频链路的自动化测试（OfflineAudioContext 渲染 + RMS 断言）。
