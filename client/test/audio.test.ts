@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { clamp01, clampPan } from "../src/audio/channel.js";
+import {
+  clamp01,
+  clampPan,
+  computeAudibility
+} from "../src/audio/channel.js";
 import { getSynthPreset, SYNTH_PRESETS } from "../src/audio/presets.js";
 import { SAMPLER_DEFINITIONS } from "../src/audio/sampler.js";
 
@@ -16,6 +20,32 @@ describe("mixer clamping", () => {
     expect(clampPan(0.3)).toBe(0.3);
     expect(clampPan(4)).toBe(1);
     expect(clampPan(Number.POSITIVE_INFINITY)).toBe(0);
+  });
+});
+
+describe("solo / mute audibility", () => {
+  it("plays every non-muted track when nothing is soloed", () => {
+    expect(
+      computeAudibility([
+        { muted: false, soloed: false },
+        { muted: true, soloed: false },
+        { muted: false, soloed: false }
+      ])
+    ).toEqual([true, false, true]);
+  });
+
+  it("plays only soloed, non-muted tracks when any solo is active", () => {
+    expect(
+      computeAudibility([
+        { muted: false, soloed: true },
+        { muted: false, soloed: false },
+        { muted: true, soloed: true }
+      ])
+    ).toEqual([true, false, false]);
+  });
+
+  it("handles an empty mixer", () => {
+    expect(computeAudibility([])).toEqual([]);
   });
 });
 

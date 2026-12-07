@@ -5,12 +5,14 @@ import type {
   TrackId
 } from "@iart/shared";
 
-/** Partial mixer update, e.g. from a sensor frame. */
+/** Partial mixer update, e.g. from a sensor frame or mute/solo UI. */
 export interface TrackMix {
   /** Linear gain in [0, 1]. */
   volume?: number;
   /** Stereo pan in [-1, 1]. */
   pan?: number;
+  muted?: boolean;
+  soloed?: boolean;
 }
 
 /**
@@ -56,6 +58,8 @@ export interface AudioEngine {
   previewNote(trackId: TrackId, pitch: number, velocity?: number): Promise<void>;
   /** Applies a smoothed volume/pan update; safe to call at sensor rate. */
   setTrackMix(trackId: TrackId, mix: TrackMix): void;
+  setTrackMuted(trackId: TrackId, muted: boolean): void;
+  setTrackSoloed(trackId: TrackId, soloed: boolean): void;
   getPositionTick(): Tick;
   getSnapshot(): PlaybackSnapshot | null;
   isPlaying(): boolean;

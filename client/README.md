@@ -23,6 +23,8 @@ engine.seek(3840);
 engine.stop();
 
 engine.setTrackMix(trackId, { volume: 0.6, pan: -0.3 }); // 20Hz 调用安全
+engine.setTrackMuted(trackId, true);
+engine.setTrackSoloed(trackId, true); // 任一轨 solo 时，只播放 solo 且未静音的轨
 await engine.previewNote(trackId, 60, 100);
 
 // 单轨换音色：保留音量/声相；播放中会从当前 tick 继续
@@ -45,6 +47,7 @@ engine.onEnded(() => { /* 回到起点 */ });
 - **声部上限**：每轨默认 32 个复音，超出时淘汰最老的声部。
 - **异步音源**：`play()` 会等待所有采样 `ready`；加载期间 `stop()` 可以取消等待。
 - **单轨换音色**：`setTrackInstrument()` 只替换一条轨的乐器，保留音量/声相；播放中会暂停并从当前 tick 继续。自测页每条轨有音色下拉框。
+- **solo / mute**：引擎按全局状态计算可听性；任一轨 solo 时，只播放 solo 且未静音的轨。自测页每条轨有 M/S 按钮。当前为本地混音状态，尚未提交/广播。
 
 ## 采样音源
 

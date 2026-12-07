@@ -77,6 +77,37 @@ for (const track of snapshot.tracks) {
   name.className = "track-name";
   name.textContent = track.name;
 
+  const switches = document.createElement("div");
+  switches.className = "track-switches";
+
+  const muteButton = document.createElement("button");
+  muteButton.type = "button";
+  muteButton.className = "ms-btn";
+  muteButton.textContent = "M";
+  muteButton.title = "静音";
+  muteButton.classList.toggle("active", track.mixer.muted);
+  muteButton.setAttribute("aria-pressed", String(track.mixer.muted));
+  muteButton.addEventListener("click", () => {
+    const muted = muteButton.classList.toggle("active");
+    muteButton.setAttribute("aria-pressed", String(muted));
+    engine.setTrackMuted(track.trackId, muted);
+  });
+
+  const soloButton = document.createElement("button");
+  soloButton.type = "button";
+  soloButton.className = "ms-btn";
+  soloButton.textContent = "S";
+  soloButton.title = "独奏";
+  soloButton.classList.toggle("active", track.mixer.soloed);
+  soloButton.setAttribute("aria-pressed", String(track.mixer.soloed));
+  soloButton.addEventListener("click", () => {
+    const soloed = soloButton.classList.toggle("active");
+    soloButton.setAttribute("aria-pressed", String(soloed));
+    engine.setTrackSoloed(track.trackId, soloed);
+  });
+
+  switches.append(muteButton, soloButton);
+
   const instrument = document.createElement("select");
   instrument.title = "音色";
   for (const option of instrumentOptions) {
@@ -139,7 +170,7 @@ for (const track of snapshot.tracks) {
     updateValue();
   });
 
-  row.append(name, instrument, volume, pan, value);
+  row.append(name, switches, instrument, volume, pan, value);
   mixerEl.append(row);
 }
 

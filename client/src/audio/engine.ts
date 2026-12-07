@@ -8,7 +8,7 @@ import {
   type Tick,
   type TrackId
 } from "@iart/shared";
-import { TrackChannel } from "./channel.js";
+import { computeAudibility, TrackChannel } from "./channel.js";
 import { createInstrument } from "./instruments.js";
 import { DEFAULT_PRESET_ID } from "./presets.js";
 import {
@@ -209,19 +209,22 @@ export class WebAudioEngine implements AudioEngine {
     const mixer = previous
       ? { ...previous.getMix(), soloed: track.mixer.soloed }
       : track.mixer;
+    const ctx = this.ctx;
+    const master = this.master;
     const channel = new TrackChannel(
-      this.ctx,
-      this.master,
+      ctx,
+      master,
       mixer,
-      createInstrument(
-        this.ctx,
-        this.master,
-        track.instrument,
-        this.maxVoicesPerTrack
-      )
+      (destination) =>
+        createInstrument(
+          ctx,
+          destination,
+          track.instrument,
+          this.maxVoicesPerTrack
+        )
     );
 
-    previous?.instrument.allNotesOff(this.ctx.currentTime);
+    previous?.instrument.allNotesOff(ctx.currentTime);
     previous?.dispose();
     this.channels.set(trackId, channel);
 
@@ -230,6 +233,7 @@ export class WebAudioEngine implements AudioEngine {
       channel.setMix(pending);
       this.pendingMixes.delete(trackId);
     }
+    this.refreshAudibility();
 
     await channel.ready;
     if (wasPlaying) {
@@ -258,11 +262,22 @@ export class WebAudioEngine implements AudioEngine {
     const channel = this.getChannel(trackId);
     if (channel) {
       channel.setMix(mix);
+      if (mix.muted !== undefined || mix.soloed !== undefined) {
+        this.refreshAudibility();
+      }
       return;
     }
     // AudioContext not created yet (no user gesture): remember the last frame.
     const previous = this.pendingMixes.get(trackId) ?? {};
     this.pendingMixes.set(trackId, { ...previous, ...mix });
+  }
+
+  setTrackMuted(trackId: TrackId, muted: boolean): void {
+    this.setTrackMix(trackId, { muted });
+  }
+
+  setTrackSoloed(trackId: TrackId, soloed: boolean): void {
+    this.setTrackMix(trackId, { soloed });
   }
 
   getPositionTick(): Tick {
@@ -363,17 +378,20 @@ export class WebAudioEngine implements AudioEngine {
     if (!this.ctx || !this.master || !this.snapshot) {
       return;
     }
+    const ctx = this.ctx;
+    const master = this.master;
     for (const track of this.snapshot.tracks) {
       const channel = new TrackChannel(
-        this.ctx,
-        this.master,
+        ctx,
+        master,
         track.mixer,
-        createInstrument(
-          this.ctx,
-          this.master,
-          track.instrument,
-          this.maxVoicesPerTrack
-        )
+        (destination) =>
+          createInstrument(
+            ctx,
+            destination,
+            track.instrument,
+            this.maxVoicesPerTrack
+          )
       );
       const pending = this.pendingMixes.get(track.trackId);
       if (pending) {
@@ -382,6 +400,7 @@ export class WebAudioEngine implements AudioEngine {
       }
       this.channels.set(track.trackId, channel);
     }
+    this.refreshAudibility();
   }
 
   private getChannel(trackId: TrackId): TrackChannel | null {
@@ -395,16 +414,19 @@ export class WebAudioEngine implements AudioEngine {
     const track = this.snapshot?.tracks.find(
       (candidate) => candidate.trackId === trackId
     );
+    const ctx = this.ctx;
+    const master = this.master;
     const channel = new TrackChannel(
-      this.ctx,
-      this.master,
+      ctx,
+      master,
       track?.mixer ?? DEFAULT_MIXER,
-      createInstrument(
-        this.ctx,
-        this.master,
-        track?.instrument ?? DEFAULT_INSTRUMENT,
-        this.maxVoicesPerTrack
-      )
+      (destination) =>
+        createInstrument(
+          ctx,
+          destination,
+          track?.instrument ?? DEFAULT_INSTRUMENT,
+          this.maxVoicesPerTrack
+        )
     );
     const pending = this.pendingMixes.get(trackId);
     if (pending) {
@@ -412,6 +434,7 @@ export class WebAudioEngine implements AudioEngine {
       this.pendingMixes.delete(trackId);
     }
     this.channels.set(trackId, channel);
+    this.refreshAudibility();
     return channel;
   }
 
@@ -495,6 +518,19 @@ export class WebAudioEngine implements AudioEngine {
     for (const channel of this.channels.values()) {
       channel.instrument.allNotesOff(now);
     }
+  }
+
+  private refreshAudibility(): void {
+    const entries = [...this.channels.entries()];
+    if (entries.length === 0) {
+      return;
+    }
+    const flags = computeAudibility(
+      entries.map(([, channel]) => channel.getMix())
+    );
+    entries.forEach(([, channel], index) => {
+      channel.setAudible(flags[index]!);
+    });
   }
 
   private async whenChannelsReady(): Promise<void> {

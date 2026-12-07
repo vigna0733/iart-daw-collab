@@ -51,6 +51,7 @@
 - [x] 音频方案第一版：Web Audio 内置合成器 + lookahead 调度
 - [x] 采样音色第一版：FreePats CC0 SF2 钢琴/弦乐/打击乐（全部本地）+ 采样注册表
 - [x] 单轨音色切换：`setTrackInstrument()` + 自测页下拉框
+- [x] solo / mute：引擎全局可听性计算 + 自测页 M/S 按钮
 - [ ] SF3 与用户采样 manifest 加载器（SF2 已接入）
 - [ ] 实时协作传输：WebSocket / WebRTC
 - [ ] 传感器数据来源与映射（DeviceOrientation、陀螺仪、外部硬件）

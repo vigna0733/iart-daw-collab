@@ -18,6 +18,24 @@ export function clampPan(value: number): number {
   return Math.max(-1, Math.min(1, value));
 }
 
+export interface AudibilityState {
+  muted: boolean;
+  soloed: boolean;
+}
+
+/**
+ * Solo semantics: if any track is soloed, only soloed (and non-muted) tracks
+ * are audible; otherwise every non-muted track is audible.
+ */
+export function computeAudibility(
+  tracks: readonly AudibilityState[]
+): boolean[] {
+  const anySolo = tracks.some((track) => track.soloed);
+  return tracks.map(
+    (track) => !track.muted && (!anySolo || track.soloed)
+  );
+}
+
 /**
  * One mixer strip: instrument -> gain -> stereo panner -> master.
  * Volume/pan updates use `setTargetAtTime`, so 20 Hz sensor frames do not
@@ -31,16 +49,20 @@ export class TrackChannel {
   private volume: number;
   private pan: number;
   private muted: boolean;
+  private soloed: boolean;
+  private audible = true;
 
   constructor(
     private readonly ctx: BaseAudioContext,
     destination: AudioNode,
     mixer: MixerState,
-    instrument: InstrumentAdapter
+    createInstrument: (destination: AudioNode) => InstrumentAdapter
   ) {
     this.volume = clamp01(mixer.volume);
     this.pan = clampPan(mixer.pan);
     this.muted = mixer.muted;
+    this.soloed = mixer.soloed;
+    this.audible = !mixer.muted;
 
     this.gain = ctx.createGain();
     this.panner = ctx.createStereoPanner();
@@ -51,7 +73,8 @@ export class TrackChannel {
     this.gain.gain.setValueAtTime(this.effectiveVolume(), now);
     this.panner.pan.setValueAtTime(this.pan, now);
 
-    this.instrument = instrument;
+    // The instrument must feed the channel gain, not the master directly.
+    this.instrument = createInstrument(this.gain);
   }
 
   get ready(): Promise<void> {
@@ -59,11 +82,17 @@ export class TrackChannel {
   }
 
   /** Current mixer values, used when replacing the instrument in place. */
-  getMix(): { volume: number; pan: number; muted: boolean } {
+  getMix(): {
+    volume: number;
+    pan: number;
+    muted: boolean;
+    soloed: boolean;
+  } {
     return {
       volume: this.volume,
       pan: this.pan,
-      muted: this.muted
+      muted: this.muted,
+      soloed: this.soloed
     };
   }
 
@@ -74,22 +103,33 @@ export class TrackChannel {
     if (mix.pan !== undefined) {
       this.pan = clampPan(mix.pan);
     }
-    const at = Math.max(when, this.ctx.currentTime);
-    this.gain.gain.setTargetAtTime(
-      this.effectiveVolume(),
-      at,
+    if (mix.muted !== undefined) {
+      this.muted = mix.muted;
+    }
+    if (mix.soloed !== undefined) {
+      this.soloed = mix.soloed;
+    }
+    this.applyGain(when);
+    this.panner.pan.setTargetAtTime(
+      this.pan,
+      Math.max(when, this.ctx.currentTime),
       MIX_SMOOTHING_SECONDS
     );
-    this.panner.pan.setTargetAtTime(this.pan, at, MIX_SMOOTHING_SECONDS);
   }
 
   setMuted(muted: boolean, when: number = this.ctx.currentTime): void {
     this.muted = muted;
-    this.gain.gain.setTargetAtTime(
-      this.effectiveVolume(),
-      Math.max(when, this.ctx.currentTime),
-      MIX_SMOOTHING_SECONDS
-    );
+    this.applyGain(when);
+  }
+
+  setSoloed(soloed: boolean, when: number = this.ctx.currentTime): void {
+    this.soloed = soloed;
+  }
+
+  /** Called by the engine after recomputing global solo/mute state. */
+  setAudible(audible: boolean, when: number = this.ctx.currentTime): void {
+    this.audible = audible;
+    this.applyGain(when);
   }
 
   dispose(): void {
@@ -102,7 +142,15 @@ export class TrackChannel {
     }
   }
 
+  private applyGain(when: number): void {
+    this.gain.gain.setTargetAtTime(
+      this.effectiveVolume(),
+      Math.max(when, this.ctx.currentTime),
+      MIX_SMOOTHING_SECONDS
+    );
+  }
+
   private effectiveVolume(): number {
-    return this.muted ? 0 : this.volume;
+    return this.muted || !this.audible ? 0 : this.volume;
   }
 }

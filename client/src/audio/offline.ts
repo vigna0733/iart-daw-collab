@@ -3,7 +3,7 @@ import {
   ticksToSeconds,
   type PlaybackSnapshot
 } from "@iart/shared";
-import { TrackChannel } from "./channel.js";
+import { TrackChannel, computeAudibility } from "./channel.js";
 import { createInstrument } from "./instruments.js";
 import { buildPlaybackEvents } from "./scheduler.js";
 
@@ -51,12 +51,21 @@ export async function renderSnapshotToBuffer(
         ctx,
         master,
         track.mixer,
-        createInstrument(ctx, master, track.instrument)
+        (destination) =>
+          createInstrument(ctx, destination, track.instrument)
       )
     );
   }
 
   await Promise.all([...strips.values()].map((strip) => strip.ready));
+
+  const stripList = [...strips.values()];
+  const audibility = computeAudibility(
+    stripList.map((strip) => strip.getMix())
+  );
+  stripList.forEach((strip, index) => {
+    strip.setAudible(audibility[index]!);
+  });
 
   for (const event of buildPlaybackEvents(snapshot, 0)) {
     const strip = strips.get(event.trackId);
