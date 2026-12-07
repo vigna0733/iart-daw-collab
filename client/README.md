@@ -52,12 +52,12 @@ instrument: { kind: "sampler", preset: "piano" }
 
 | id | 音源 | 说明 |
 | --- | --- | --- |
-| `piano` | Splendid Grand Piano | 只加载演示用到的音高/力度，约 40 个文件 |
-| `drums-808` | TR-808 | 鼓组映射 MIDI 36/38/42 等，约 116 个文件 |
+| `piano` | Splendid Grand Piano（Public Domain） | 只加载演示用到的音高/力度，约 40 个文件 |
+| `drums-cc0` | FreePats Synth Percussion（CC0） | 本地 SF2，1.6MB，21 个采样；GM 鼓键映射到该库的 48+ 键位 |
 
-- 首次播放需要下载采样（演示环境约 12 秒），之后走浏览器缓存；加载期间状态显示「加载采样」。
+- 首次播放需要下载钢琴采样（演示环境约 10 秒），鼓组是本地 SF2；之后走浏览器缓存。
 - 采样加载失败时自动回退到内置合成器，播放/暂停/定位等流程不会中断。
-- 用户采样接入规格见 [`docs/sample-spec.md`](../docs/sample-spec.md)；SF2 将在下一步接 `spessasynth`。
+- SF2 通过 `smplr` 的 `Soundfont2` 读取；用户采样接入规格见 [`docs/sample-spec.md`](../docs/sample-spec.md)。
 
 ## 目录
 
@@ -87,8 +87,8 @@ pnpm --filter @iart/client typecheck
 
 ## 未实现 / 下一步
 
-- SF2/SF3 接入（`spessasynth`）与用户采样 manifest 加载器；
-- 多采样 SFZ 子集解析 / 转换脚本；
+- SF3 与 `spessasynth` 路径（SF2 已通过 `smplr` 的 `Soundfont2` 接入）；
+- 用户采样 manifest 加载器与 SFZ 子集解析；
 - 独奏（solo）与静音（mute）在引擎侧的全局计算；
 - 导出 `.wav`（`renderSnapshotToBuffer` 已支持采样与合成）；
 - 与 F 组的 `play:snapshot` 消息对接；

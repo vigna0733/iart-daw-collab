@@ -40,15 +40,13 @@ describe("synth presets", () => {
 describe("sampler registry", () => {
   it("registers the demo instruments", () => {
     expect(SAMPLER_DEFINITIONS.piano).toBeDefined();
-    expect(SAMPLER_DEFINITIONS["drums-808"]).toBeDefined();
+    expect(SAMPLER_DEFINITIONS["drums-cc0"]).toBeDefined();
     expect(SAMPLER_DEFINITIONS.piano!.notesToLoad).toContain(60);
   });
 
-  it("maps drum pitches to TR-808 groups", () => {
-    expect(SAMPLER_DEFINITIONS["drums-808"]!.mapPitch?.(36)).toBe("kick");
-    expect(SAMPLER_DEFINITIONS["drums-808"]!.mapPitch?.(38)).toBe("snare");
-    expect(SAMPLER_DEFINITIONS["drums-808"]!.mapPitch?.(42)).toBe(
-      "hihat-close"
-    );
+  it("maps GM drum pitches to the FreePats SF2 kit", () => {
+    expect(SAMPLER_DEFINITIONS["drums-cc0"]!.mapPitch?.(36)).toBe(48);
+    expect(SAMPLER_DEFINITIONS["drums-cc0"]!.mapPitch?.(38)).toBe(50);
+    expect(SAMPLER_DEFINITIONS["drums-cc0"]!.mapPitch?.(42)).toBe(52);
   });
 });

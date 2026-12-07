@@ -104,7 +104,7 @@ export function createDemoSnapshot(): PlaybackSnapshot {
     makeTrack("track_lead", "Lead", { kind: "synth", preset: "basic-saw" }, 0.7, -0.25, lead),
     makeTrack("track_bass", "Bass", { kind: "synth", preset: "soft-triangle" }, 0.85, 0, bass),
     makeTrack("track_piano", "Piano", { kind: "sampler", preset: "piano" }, 0.65, -0.1, piano),
-    makeTrack("track_drums", "Drums", { kind: "sampler", preset: "drums-808" }, 0.75, 0.15, drums)
+    makeTrack("track_drums", "Drums", { kind: "sampler", preset: "drums-cc0" }, 0.75, 0.15, drums)
   ].map((track) => commitTrack(track, track.content, OWNER, NOW));
 
   const project = createProject({

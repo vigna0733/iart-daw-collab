@@ -1,9 +1,10 @@
 import {
-  DrumMachine,
+  Soundfont2 as Soundfont2Instrument,
   SplendidGrandPiano,
   type NoteHandle,
   type Smplr
 } from "smplr";
+import { SoundFont2 } from "soundfont2";
 import { PolySynth } from "./synth.js";
 import type { InstrumentAdapter } from "./types.js";
 
@@ -11,8 +12,10 @@ import type { InstrumentAdapter } from "./types.js";
  * Sampler preset registry.
  *
  * IDs are stored in projects (`InstrumentRef.preset`), so keep them stable.
- * The first two entries use smplr's hosted demo samples; user-provided packs
- * will register additional entries here or via a manifest loader.
+ * The demo entries are CC0/PD:
+ * - `piano`: Splendid Grand Piano (public-domain samples, hosted by smplr)
+ * - `drums-cc0`: FreePats Synthesizer Percussion (CC0, local SF2)
+ * User-provided packs will register additional entries or use a manifest loader.
  */
 export interface SamplerDefinition {
   id: string;
@@ -20,31 +23,36 @@ export interface SamplerDefinition {
   /** MIDI note range loaded upfront; smaller = faster first play. */
   notesToLoad?: number[];
   create(ctx: BaseAudioContext, destination: AudioNode): Smplr;
+  /** Optional extra async step, e.g. selecting an SF2 preset. */
+  prepare?: (instrument: Smplr) => Promise<void>;
   /** Optional mapping from MIDI pitch to a named sample (drums). */
   mapPitch?: (pitch: number) => string | number;
 }
 
 const PIANO_NOTES = [44, 46, 48, 50, 51, 53, 55, 60, 63, 67, 72];
 
-const DRUM_NAMES: Record<number, string> = {
-  35: "kick",
-  36: "kick",
-  38: "snare",
-  39: "clap",
-  42: "hihat-close",
-  46: "hihat-open",
-  41: "tom",
-  45: "tom",
-  47: "tom",
-  48: "tom",
-  49: "crash",
-  51: "ride"
+/** GM drum keys -> FreePats SF2 keys (its kit starts at MIDI 48). */
+const CC0_DRUM_MAP: Record<number, number> = {
+  35: 48,
+  36: 48,
+  38: 50,
+  39: 63,
+  41: 57,
+  42: 52,
+  45: 59,
+  46: 54,
+  47: 61,
+  49: 55,
+  51: 55
 };
+
+const PERCUSSION_SF2_URL =
+  "/samples/freepats-percussion/SynthesizerPercussion-20220718.sf2";
 
 export const SAMPLER_DEFINITIONS: Record<string, SamplerDefinition> = {
   piano: {
     id: "piano",
-    label: "Splendid Grand Piano",
+    label: "Splendid Grand Piano (PD)",
     notesToLoad: PIANO_NOTES,
     create: (ctx, destination) =>
       SplendidGrandPiano(ctx, {
@@ -56,15 +64,24 @@ export const SAMPLER_DEFINITIONS: Record<string, SamplerDefinition> = {
         }
       })
   },
-  "drums-808": {
-    id: "drums-808",
-    label: "TR-808",
+  "drums-cc0": {
+    id: "drums-cc0",
+    label: "FreePats Synth Percussion (CC0)",
     create: (ctx, destination) =>
-      DrumMachine(ctx, {
-        instrument: "TR-808",
-        destination
+      Soundfont2Instrument(ctx, {
+        url: PERCUSSION_SF2_URL,
+        destination,
+        createSoundfont: (data) => new SoundFont2(data)
       }),
-    mapPitch: (pitch) => DRUM_NAMES[pitch] ?? pitch
+    prepare: async (instrument) => {
+      const sampler = instrument as ReturnType<typeof Soundfont2Instrument>;
+      await sampler.ready;
+      const name = sampler.instrumentNames[0];
+      if (name) {
+        await sampler.loadInstrument(name);
+      }
+    },
+    mapPitch: (pitch) => CC0_DRUM_MAP[pitch] ?? pitch
   }
 };
 
@@ -102,18 +119,25 @@ export class SamplerInstrument implements InstrumentAdapter {
       console.error(`[audio] sampler "${definition.id}" failed to create`, error);
     }
 
-    this.ready = (this.smplr?.ready ?? Promise.resolve()).catch((error) => {
-      console.error(
-        `[audio] sampler "${definition.id}" failed to load; using synth fallback`,
-        error
-      );
-      this.fallback = new PolySynth(
-        ctx,
-        destination,
-        "basic-saw",
-        maxVoices
-      );
-    });
+    const baseReady = this.smplr?.ready ?? Promise.resolve();
+    this.ready = baseReady
+      .then(async () => {
+        if (this.smplr && definition.prepare) {
+          await definition.prepare(this.smplr);
+        }
+      })
+      .catch((error) => {
+        console.error(
+          `[audio] sampler "${definition.id}" failed to load; using synth fallback`,
+          error
+        );
+        this.fallback = new PolySynth(
+          ctx,
+          destination,
+          "basic-saw",
+          maxVoices
+        );
+      });
   }
 
   noteOn(

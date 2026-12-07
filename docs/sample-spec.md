@@ -13,7 +13,7 @@
 
 | 等级 | 你提供的格式 | 我们的处理 | 预计工期 |
 | --- | --- | --- | --- |
-| A | `.sf2` / `.sf3` | 直接加载（下一步接 spessasynth） | 3～5 天 |
+| A | `.sf2` / `.sf3` | SF2 已支持（`smplr` 的 `Soundfont2`）；SF3 后续接 spessasynth | 3～5 天 |
 | A | 鼓组 / one-shot WAV + 名称清单 | 直接注册到采样器 | 2～4 天 |
 | B | 多采样 WAV + SFZ | 转换/子集解析后接入 | 1.5～3 周 |
 | B | 多采样 WAV + 我们的 JSON manifest | 直接接入 | 1～2 周 |
@@ -156,13 +156,13 @@ bass/pizz/A2_v1_rr1.wav
 
 ## 7. 当前演示说明
 
-`client/` 现在的自测页使用 `smplr` 自带托管采样：
+`client/` 现在的自测页使用 CC0/PD 音源：
 
-- `piano`：Splendid Grand Piano，只加载演示用到的音高；
-- `drums-808`：TR-808 鼓组；
-- 首次播放需要下载 40 + 116 个采样（约 12 秒），之后走浏览器缓存。
+- `piano`：Splendid Grand Piano（Public Domain），只加载演示用到的音高；
+- `drums-cc0`：FreePats Synthesizer Percussion（CC0），本地 SF2（1.6MB，21 个采样）；
+- 首次播放需要下载钢琴采样（约 40 个文件，约 10 秒），鼓组是本地文件；之后走浏览器缓存。
 
-这些托管采样只用于验证链路；正式音源换成你提供的素材后，加载时间和音质以实际为准。
+这些音源只用于验证链路；正式音源换成你提供的素材后，加载时间和音质以实际为准。
 
 ## 8. 关于 Arturia 的 SFZ / 采样目录
 
