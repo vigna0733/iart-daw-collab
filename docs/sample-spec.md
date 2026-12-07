@@ -19,6 +19,9 @@
 | B | 多采样 WAV + 我们的 JSON manifest | 直接接入 | 1～2 周 |
 | C | 原始 WAV，无映射、无根音 | 需要我们先做映射 | 取决于素材 |
 | ❌ | Kontakt `.nki/.nkx` | 不能直接读；需导出 WAV 或离线 bounce | — |
+| ❌ | Arturia `.arta` / 其 SFZ | 私有编码，无公开解码器；SFZ 只引用 `.arta` | — |
+
+> 说明：`C:\ProgramData\Arturia\Samples` 下的 SFZ 不是通用采样库。以 Augmented STRINGS 为例，SFZ 里的 9000 多条 `sample=` 全部指向 `.arta`，文件头为 `PLC2`，`ffmpeg` 无法识别；目录里的少量 WAV 是 IR、wavetable 或单音素材，不是完整音源。且 Arturia 的授权只覆盖「用其音色制作音乐」，不覆盖把采样提取到另一个乐器/应用中再分发。详见下方第 8 节。
 
 ## 2. 音频文件规格
 
@@ -160,3 +163,38 @@ bass/pizz/A2_v1_rr1.wav
 - 首次播放需要下载 40 + 116 个采样（约 12 秒），之后走浏览器缓存。
 
 这些托管采样只用于验证链路；正式音源换成你提供的素材后，加载时间和音质以实际为准。
+
+## 8. 关于 Arturia 的 SFZ / 采样目录
+
+结论：**不能作为本项目的内置音源直接使用**，技术上和法律上都不合适。
+
+技术原因：
+
+- `C:\ProgramData\Arturia\Samples` 下共有 212 个 `.sfz`（另有 `.sfzh` 配置），但实际引用采样的 9036 条记录**全部指向 `.arta`**；
+- `.arta` 是 Arturia 私有编码（文件头 `PLC2`），`ffmpeg` / `ffprobe` 无法识别，目前没有公开解码器；
+- 目录里的 WAV 只有 35 个（Augmented STRINGS），主要是 IR、wavetable 和少量单音素材，不是完整的多采样音源；
+- Pigments、CMI V 等其他产品使用 `.arta`、`.eiiwav` 等私有格式，同样不能直接读。
+
+授权原因：
+
+- Arturia 的公开说明允许用其音色制作音乐作品，但**不包含**把采样提取、转换、再分发到另一个乐器或应用中；
+- 公开仓库、网页演示、课程交付都不适合携带这些采样；
+- 逆向 `.arta` 或批量转 WAV 既没有现成工具，也有授权风险，不建议做。
+
+如果只是想在演示里听到 Arturia 音色，合法路径是：
+
+1. 在 DAW 里用 Arturia 插件录制/ bounce 一段音频，作为**音乐作品**使用，而不是把采样装进我们的音源库；
+2. 如果必须实时演奏，走原生插件桥接（AudioGridder / DAW 宿主），但那是本机宿主，不是浏览器内置音源；
+3. 内置音源改用开放采样库（VCSL、Sonatina、SplendidGrandPiano、GeneralUser GS 等）或你拥有授权的采样。
+
+### 建议替代
+
+| 需求 | 可用方案 |
+| --- | --- |
+| 钢琴 | `smplr` 的 Splendid Grand Piano，或 VCSL 钢琴 |
+| 弦乐/管弦 | VCSL、Sonatina Symphonic Orchestra（核对许可证） |
+| 鼓组 | `smplr` 的 DrumMachine / DrumAbuse |
+| GM 音色 | GeneralUser GS、FluidR3_GM（逐个核对授权） |
+| 电子音色 | 现有合成器 + 后续波表/FM |
+
+如果你能提供**自己录制**或**明确授权**的 WAV/SFZ/SF2，我们按前面的规格接入。
