@@ -4,6 +4,22 @@
 
 ## 音源
 
+### FreePats — Upright Piano KW
+
+- 文件：`client/public/samples/freepats-upright-piano/UprightPianoKW-small-20190703.sf2`
+- 来源：https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html
+- 授权：**CC0 1.0 Universal（公共领域）**
+- 许可证全文：`client/public/samples/freepats-upright-piano/cc0.txt`
+- 说明：Kawai 立式钢琴，2 力度层。
+
+### FreePats — Synth Strings #1
+
+- 文件：`client/public/samples/freepats-synth-strings/SynthStrings1-20200528.sf2`
+- 来源：https://freepats.zenvoid.org/Synthesizer/synth-strings.html
+- 授权：**CC0 1.0 Universal（公共领域）**
+- 许可证全文：`client/public/samples/freepats-synth-strings/LICENSE.txt`
+- 说明：General MIDI #51，ZynAddSubFX / Yoshimi 制作。
+
 ### FreePats — Synthesizer Percussion
 
 - 文件：`client/public/samples/freepats-percussion/SynthesizerPercussion-20220718.sf2`
@@ -11,12 +27,6 @@
 - 授权：**CC0 1.0 Universal（公共领域）**
 - 许可证全文：`client/public/samples/freepats-percussion/LICENSE`
 - 说明：由 Roberto 使用 Yoshimi / Geonkick 制作，FreePats 项目发布。
-
-### Splendid Grand Piano
-
-- 来源：https://github.com/sfzinstruments/SplendidGrandPiano
-- 授权：**Public Domain**（AKAI 于 2000 年发布）
-- 使用方式：通过 `smplr` 的托管采样加载；本项目不提交钢琴采样文件。
 
 ## 库
 

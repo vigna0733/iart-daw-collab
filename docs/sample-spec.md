@@ -156,11 +156,13 @@ bass/pizz/A2_v1_rr1.wav
 
 ## 7. 当前演示说明
 
-`client/` 现在的自测页使用 CC0/PD 音源：
+`client/` 现在的自测页使用本地 CC0 音源（FreePats SF2）：
 
-- `piano`：Splendid Grand Piano（Public Domain），只加载演示用到的音高；
-- `drums-cc0`：FreePats Synthesizer Percussion（CC0），本地 SF2（1.6MB，21 个采样）；
-- 首次播放需要下载钢琴采样（约 40 个文件，约 10 秒），鼓组是本地文件；之后走浏览器缓存。
+- `piano`：Upright Piano KW，9.0MB，2 力度层；
+- `strings-cc0`：Synth Strings #1，5.6MB；
+- `drums-cc0`：Synthesizer Percussion，1.6MB，21 个采样。
+
+三个音源都在 `client/public/samples/` 下，不依赖外部网络；首次播放只需解析本地文件。
 
 这些音源只用于验证链路；正式音源换成你提供的素材后，加载时间和音质以实际为准。
 

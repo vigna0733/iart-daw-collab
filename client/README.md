@@ -52,10 +52,11 @@ instrument: { kind: "sampler", preset: "piano" }
 
 | id | 音源 | 说明 |
 | --- | --- | --- |
-| `piano` | Splendid Grand Piano（Public Domain） | 只加载演示用到的音高/力度，约 40 个文件 |
-| `drums-cc0` | FreePats Synth Percussion（CC0） | 本地 SF2，1.6MB，21 个采样；GM 鼓键映射到该库的 48+ 键位 |
+| `piano` | FreePats Upright Piano KW（CC0） | 本地 SF2，9.0MB，2 力度层 |
+| `strings-cc0` | FreePats Synth Strings #1（CC0） | 本地 SF2，5.6MB |
+| `drums-cc0` | FreePats Synth Percussion（CC0） | 本地 SF2，1.6MB；GM 鼓键映射到该库的 48+ 键位 |
 
-- 首次播放需要下载钢琴采样（演示环境约 10 秒），鼓组是本地 SF2；之后走浏览器缓存。
+- 三个采样音源都是本地 SF2，不依赖外部网络；首次播放只需解析本地文件。
 - 采样加载失败时自动回退到内置合成器，播放/暂停/定位等流程不会中断。
 - SF2 通过 `smplr` 的 `Soundfont2` 读取；用户采样接入规格见 [`docs/sample-spec.md`](../docs/sample-spec.md)。
 

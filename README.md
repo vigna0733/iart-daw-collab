@@ -49,7 +49,7 @@
 
 - [ ] 前端框架与状态同步方案（CRDT / OT / 服务端权威状态）
 - [x] 音频方案第一版：Web Audio 内置合成器 + lookahead 调度
-- [x] 采样音色第一版：`smplr` 钢琴 + FreePats CC0 SF2 打击乐 + 采样注册表
+- [x] 采样音色第一版：FreePats CC0 SF2 钢琴/弦乐/打击乐（全部本地）+ 采样注册表
 - [ ] SF3 与用户采样 manifest 加载器（SF2 已接入）
 - [ ] 实时协作传输：WebSocket / WebRTC
 - [ ] 传感器数据来源与映射（DeviceOrientation、陀螺仪、外部硬件）

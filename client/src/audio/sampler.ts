@@ -1,6 +1,5 @@
 import {
   Soundfont2 as Soundfont2Instrument,
-  SplendidGrandPiano,
   type NoteHandle,
   type Smplr
 } from "smplr";
@@ -12,24 +11,20 @@ import type { InstrumentAdapter } from "./types.js";
  * Sampler preset registry.
  *
  * IDs are stored in projects (`InstrumentRef.preset`), so keep them stable.
- * The demo entries are CC0/PD:
- * - `piano`: Splendid Grand Piano (public-domain samples, hosted by smplr)
- * - `drums-cc0`: FreePats Synthesizer Percussion (CC0, local SF2)
- * User-provided packs will register additional entries or use a manifest loader.
+ * All demo entries are local CC0 SF2 files from FreePats:
+ * - `piano`: Upright Piano KW
+ * - `strings-cc0`: Synth Strings #1
+ * - `drums-cc0`: Synthesizer Percussion
  */
 export interface SamplerDefinition {
   id: string;
   label: string;
-  /** MIDI note range loaded upfront; smaller = faster first play. */
-  notesToLoad?: number[];
   create(ctx: BaseAudioContext, destination: AudioNode): Smplr;
   /** Optional extra async step, e.g. selecting an SF2 preset. */
   prepare?: (instrument: Smplr) => Promise<void>;
   /** Optional mapping from MIDI pitch to a named sample (drums). */
   mapPitch?: (pitch: number) => string | number;
 }
-
-const PIANO_NOTES = [44, 46, 48, 50, 51, 53, 55, 60, 63, 67, 72];
 
 /** GM drum keys -> FreePats SF2 keys (its kit starts at MIDI 48). */
 const CC0_DRUM_MAP: Record<number, number> = {
@@ -46,30 +41,20 @@ const CC0_DRUM_MAP: Record<number, number> = {
   51: 55
 };
 
-const PERCUSSION_SF2_URL =
-  "/samples/freepats-percussion/SynthesizerPercussion-20220718.sf2";
+interface Sf2DefinitionInput {
+  id: string;
+  label: string;
+  url: string;
+  mapPitch?: (pitch: number) => string | number;
+}
 
-export const SAMPLER_DEFINITIONS: Record<string, SamplerDefinition> = {
-  piano: {
-    id: "piano",
-    label: "Splendid Grand Piano (PD)",
-    notesToLoad: PIANO_NOTES,
-    create: (ctx, destination) =>
-      SplendidGrandPiano(ctx, {
-        destination,
-        formats: ["ogg", "m4a"],
-        notesToLoad: {
-          notes: PIANO_NOTES,
-          velocityRange: [1, 127]
-        }
-      })
-  },
-  "drums-cc0": {
-    id: "drums-cc0",
-    label: "FreePats Synth Percussion (CC0)",
+function sf2Definition(input: Sf2DefinitionInput): SamplerDefinition {
+  return {
+    id: input.id,
+    label: input.label,
     create: (ctx, destination) =>
       Soundfont2Instrument(ctx, {
-        url: PERCUSSION_SF2_URL,
+        url: input.url,
         destination,
         createSoundfont: (data) => new SoundFont2(data)
       }),
@@ -81,8 +66,27 @@ export const SAMPLER_DEFINITIONS: Record<string, SamplerDefinition> = {
         await sampler.loadInstrument(name);
       }
     },
+    ...(input.mapPitch ? { mapPitch: input.mapPitch } : {})
+  };
+}
+
+export const SAMPLER_DEFINITIONS: Record<string, SamplerDefinition> = {
+  piano: sf2Definition({
+    id: "piano",
+    label: "FreePats Upright Piano KW (CC0)",
+    url: "/samples/freepats-upright-piano/UprightPianoKW-small-20190703.sf2"
+  }),
+  "strings-cc0": sf2Definition({
+    id: "strings-cc0",
+    label: "FreePats Synth Strings #1 (CC0)",
+    url: "/samples/freepats-synth-strings/SynthStrings1-20200528.sf2"
+  }),
+  "drums-cc0": sf2Definition({
+    id: "drums-cc0",
+    label: "FreePats Synth Percussion (CC0)",
+    url: "/samples/freepats-percussion/SynthesizerPercussion-20220718.sf2",
     mapPitch: (pitch) => CC0_DRUM_MAP[pitch] ?? pitch
-  }
+  })
 };
 
 /**

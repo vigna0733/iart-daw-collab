@@ -38,10 +38,10 @@ describe("synth presets", () => {
 });
 
 describe("sampler registry", () => {
-  it("registers the demo instruments", () => {
+  it("registers the CC0 demo instruments", () => {
     expect(SAMPLER_DEFINITIONS.piano).toBeDefined();
+    expect(SAMPLER_DEFINITIONS["strings-cc0"]).toBeDefined();
     expect(SAMPLER_DEFINITIONS["drums-cc0"]).toBeDefined();
-    expect(SAMPLER_DEFINITIONS.piano!.notesToLoad).toContain(60);
   });
 
   it("maps GM drum pitches to the FreePats SF2 kit", () => {

@@ -88,6 +88,21 @@ export function createDemoSnapshot(): PlaybackSnapshot {
     note(55, 5760, 1920, 70)
   ]);
 
+  const strings = makeClip("Strings", 7680, [
+    note(60, 0, 1920, 55),
+    note(63, 0, 1920, 55),
+    note(67, 0, 1920, 55),
+    note(56, 1920, 1920, 55),
+    note(60, 1920, 1920, 55),
+    note(63, 1920, 1920, 55),
+    note(58, 3840, 1920, 55),
+    note(62, 3840, 1920, 55),
+    note(65, 3840, 1920, 55),
+    note(60, 5760, 1920, 55),
+    note(63, 5760, 1920, 55),
+    note(67, 5760, 1920, 55)
+  ]);
+
   const drums = makeClip(
     "Drums",
     7680,
@@ -102,6 +117,7 @@ export function createDemoSnapshot(): PlaybackSnapshot {
 
   const tracks = [
     makeTrack("track_lead", "Lead", { kind: "synth", preset: "basic-saw" }, 0.7, -0.25, lead),
+    makeTrack("track_strings", "Strings", { kind: "sampler", preset: "strings-cc0" }, 0.45, 0.2, strings),
     makeTrack("track_bass", "Bass", { kind: "synth", preset: "soft-triangle" }, 0.85, 0, bass),
     makeTrack("track_piano", "Piano", { kind: "sampler", preset: "piano" }, 0.65, -0.1, piano),
     makeTrack("track_drums", "Drums", { kind: "sampler", preset: "drums-cc0" }, 0.75, 0.15, drums)
