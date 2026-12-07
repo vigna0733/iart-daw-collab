@@ -35,6 +35,7 @@
 - [前端音频引擎](client/README.md)：播放调度、混音、试听与自测页
 - [内置音源与合成评估](docs/instrument-feasibility.md)：采样/SF2/SFZ、WebCLAP、VCV Rack 与推荐路线
 - [采样交付规格](docs/sample-spec.md)：WAV/SF2/SFZ 的格式、映射、命名、打包与验收
+- [可授权采样来源](docs/sample-sources.md)：CC0/CC BY 音源、SF2 选择与授权检查清单
 
 ## 协作方式
 

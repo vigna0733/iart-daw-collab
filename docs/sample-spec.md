@@ -191,10 +191,12 @@ bass/pizz/A2_v1_rr1.wav
 
 | 需求 | 可用方案 |
 | --- | --- |
-| 钢琴 | `smplr` 的 Splendid Grand Piano，或 VCSL 钢琴 |
-| 弦乐/管弦 | VCSL、Sonatina Symphonic Orchestra（核对许可证） |
-| 鼓组 | `smplr` 的 DrumMachine / DrumAbuse |
-| GM 音色 | GeneralUser GS、FluidR3_GM（逐个核对授权） |
+| 钢琴 | `smplr` 的 Splendid Grand Piano（PD），或 Salamander（CC BY） |
+| 弦乐/管弦 | VCSL、VSCO 2 CE（CC0） |
+| 鼓组 | VCSL、Freesound CC0、FreePats |
+| GM 音色 | FreePats、GeneralUser GS、FluidR3_GM（核对授权） |
 | 电子音色 | 现有合成器 + 后续波表/FM |
+
+具体来源、授权差异和下载前检查清单见 [`sample-sources.md`](sample-sources.md)。
 
 如果你能提供**自己录制**或**明确授权**的 WAV/SFZ/SF2，我们按前面的规格接入。
