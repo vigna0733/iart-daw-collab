@@ -25,7 +25,7 @@
 └── README.md
 ```
 
-> `shared/` 已完成模型、时间换算、校验与协议；`client/` 已有音频引擎骨架和自测页（见 [client/README.md](client/README.md)）；`server/` 仍为占位。
+> `shared/` 已完成模型、时间换算、校验与协议；`client/` 已有音频引擎、采样/合成音源和自测页（见 [client/README.md](client/README.md)）；`server/` 仍为占位。
 
 ## 文档
 
@@ -34,6 +34,7 @@
 - [共享模型契约](shared/README.md)：tick/网格约定、提交与快照语义、协议消息
 - [前端音频引擎](client/README.md)：播放调度、混音、试听与自测页
 - [内置音源与合成评估](docs/instrument-feasibility.md)：采样/SF2/SFZ、WebCLAP、VCV Rack 与推荐路线
+- [采样交付规格](docs/sample-spec.md)：WAV/SF2/SFZ 的格式、映射、命名、打包与验收
 
 ## 协作方式
 
@@ -46,7 +47,8 @@
 
 - [ ] 前端框架与状态同步方案（CRDT / OT / 服务端权威状态）
 - [x] 音频方案第一版：Web Audio 内置合成器 + lookahead 调度
-- [ ] 采样音色接入（`smplr` / `spessasynth`）
+- [x] 采样音色第一版：`smplr` 钢琴/鼓组 + 采样注册表
+- [ ] SF2/SF3 接入与用户采样 manifest 加载器
 - [ ] 实时协作传输：WebSocket / WebRTC
 - [ ] 传感器数据来源与映射（DeviceOrientation、陀螺仪、外部硬件）
 - [x] 节拍网格与音符量化的数据结构（`shared/`）

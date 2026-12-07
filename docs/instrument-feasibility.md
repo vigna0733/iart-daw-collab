@@ -14,6 +14,8 @@
 | VCV Rack 能直接用吗？ | **不建议嵌入**。Rack 是 GPL、原生、重 UI；Cardinal 的浏览器版是实验性单线程 wasm。适合学 DSP，不适合当产品引擎 |
 | 最快提升演示效果的方案 | **SF2（spessasynth）+ 采样乐器（smplr）+ 现有合成器加效果**，约 1 周 |
 
+> 落地进度（2026-12-07）：`smplr` 已接入，演示工程包含采样钢琴与 TR-808 鼓组；离线渲染已通过。下一步接 `spessasynth` 的 SF2 与用户采样 manifest。对外交付规格见 [`sample-spec.md`](sample-spec.md)。
+
 ## 1. 先分清「音源包」的格式
 
 | 格式 | 内容 | 浏览器直接可用性 | 建议 |
