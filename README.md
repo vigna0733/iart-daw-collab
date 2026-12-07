@@ -33,6 +33,7 @@
 - [BE 阶段开源方案调研](docs/be-research.md)：模型/音频引擎选型、Kontakt 桥接可行性与推荐路线
 - [共享模型契约](shared/README.md)：tick/网格约定、提交与快照语义、协议消息
 - [前端音频引擎](client/README.md)：播放调度、混音、试听与自测页
+- [内置音源与合成评估](docs/instrument-feasibility.md)：采样/SF2/SFZ、WebCLAP、VCV Rack 与推荐路线
 
 ## 协作方式
 
