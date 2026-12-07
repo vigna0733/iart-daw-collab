@@ -121,6 +121,12 @@ describe("validateProject", () => {
     expect(codes(validateProject(project))).toContain("INVALID_TIME_SIGNATURE");
   });
 
+  it("rejects effects outside their ranges", () => {
+    const project = makeProject();
+    project.tracks[0]!.effects.chorus.mix = 2;
+    expect(codes(validateProject(project))).toContain("INVALID_EFFECTS");
+  });
+
   it("rejects a PPQ that cannot represent the grid", () => {
     const project = { ...makeProject(), ppq: 100, grid: 32 as const };
     expect(codes(validateProject(project))).toContain("INVALID_GRID");

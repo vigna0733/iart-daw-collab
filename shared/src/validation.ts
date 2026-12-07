@@ -16,7 +16,8 @@ import {
   type TimeSignature,
   type Track,
   type TrackContent,
-  type TrackDraft
+  type TrackDraft,
+  type TrackEffects
 } from "./model.js";
 
 export type ValidationErrorCode =
@@ -36,6 +37,7 @@ export type ValidationErrorCode =
   | "INVALID_PPQ"
   | "INVALID_INSTRUMENT"
   | "INVALID_MIXER"
+  | "INVALID_EFFECTS"
   | "INVALID_SCHEMA"
   | "INVALID_TIMESTAMP";
 
@@ -116,6 +118,78 @@ function isTimeSignature(value: unknown): value is TimeSignature {
     value.numerator <= 32 &&
     isGridDivision(value.denominator)
   );
+}
+
+function validateEffects(
+  value: unknown,
+  path: string,
+  collector: Collector
+): void {
+  if (!isRecord(value)) {
+    collector.add("INVALID_EFFECTS", path, "effects must be an object");
+    return;
+  }
+
+  const chorus = value.chorus;
+  if (!isRecord(chorus)) {
+    collector.add("INVALID_EFFECTS", `${path}.chorus`, "chorus must be an object");
+  } else if (
+    !isFiniteNumber(chorus.mix) ||
+    chorus.mix < 0 ||
+    chorus.mix > 1
+  ) {
+    collector.add(
+      "INVALID_EFFECTS",
+      `${path}.chorus.mix`,
+      "chorus mix must be in [0, 1]"
+    );
+  }
+
+  const delay = value.delay;
+  if (!isRecord(delay)) {
+    collector.add("INVALID_EFFECTS", `${path}.delay`, "delay must be an object");
+  } else {
+    if (!isFiniteNumber(delay.time) || delay.time < 0 || delay.time > 2) {
+      collector.add(
+        "INVALID_EFFECTS",
+        `${path}.delay.time`,
+        "delay time must be in [0, 2] seconds"
+      );
+    }
+    if (
+      !isFiniteNumber(delay.feedback) ||
+      delay.feedback < 0 ||
+      delay.feedback > 0.9
+    ) {
+      collector.add(
+        "INVALID_EFFECTS",
+        `${path}.delay.feedback`,
+        "delay feedback must be in [0, 0.9]"
+      );
+    }
+    if (!isFiniteNumber(delay.mix) || delay.mix < 0 || delay.mix > 1) {
+      collector.add(
+        "INVALID_EFFECTS",
+        `${path}.delay.mix`,
+        "delay mix must be in [0, 1]"
+      );
+    }
+  }
+
+  const reverb = value.reverb;
+  if (!isRecord(reverb)) {
+    collector.add("INVALID_EFFECTS", `${path}.reverb`, "reverb must be an object");
+  } else if (
+    !isFiniteNumber(reverb.mix) ||
+    reverb.mix < 0 ||
+    reverb.mix > 1
+  ) {
+    collector.add(
+      "INVALID_EFFECTS",
+      `${path}.reverb.mix`,
+      "reverb mix must be in [0, 1]"
+    );
+  }
 }
 
 /** Resolves one grid unit and reports PPQ/grid problems on the collector. */
@@ -505,6 +579,8 @@ export function validateTrack(
     }
   }
 
+  validateEffects(track.effects, `${path}.effects`, collector);
+
   if (!isRecord(track.content)) {
     collector.add("INVALID_TYPE", `${path}.content`, "content must be an object");
   } else {
@@ -786,6 +862,7 @@ export function validatePlaybackSnapshot(
         collector.add("INVALID_MIXER", `${trackPath}.mixer.soloed`, "soloed must be a boolean");
       }
     }
+    validateEffects(track.effects, `${trackPath}.effects`, collector);
     if (unit !== null && gridValid) {
       const result = validateTrackContent(track.content, {
         ppq: snapshot.ppq,

@@ -25,6 +25,11 @@ engine.stop();
 engine.setTrackMix(trackId, { volume: 0.6, pan: -0.3 }); // 20Hz 调用安全
 engine.setTrackMuted(trackId, true);
 engine.setTrackSoloed(trackId, true); // 任一轨 solo 时，只播放 solo 且未静音的轨
+engine.setTrackEffects(trackId, {
+  chorus: { mix: 0.2 },
+  delay: { time: 0.3, feedback: 0.3, mix: 0.15 },
+  reverb: { mix: 0.25 }
+});
 await engine.previewNote(trackId, 60, 100);
 
 // 单轨换音色：保留音量/声相；播放中会从当前 tick 继续
@@ -48,6 +53,7 @@ engine.onEnded(() => { /* 回到起点 */ });
 - **异步音源**：`play()` 会等待所有采样 `ready`；加载期间 `stop()` 可以取消等待。
 - **单轨换音色**：`setTrackInstrument()` 只替换一条轨的乐器，保留音量/声相；播放中会暂停并从当前 tick 继续。自测页每条轨有音色下拉框。
 - **solo / mute**：引擎按全局状态计算可听性；任一轨 solo 时，只播放 solo 且未静音的轨。自测页每条轨有 M/S 按钮。当前为本地混音状态，尚未提交/广播。
+- **每轨效果**：`Instrument → Chorus/Delay/Reverb → Gain → Pan → master`。效果为并联湿声，干声保持 1；混响用程序生成 IR，不依赖外部文件。自测页每条轨有 FX 面板。
 
 ## 采样音源
 
@@ -79,7 +85,8 @@ src/audio/
   synth.ts      SynthVoice / PolySynth
   sampler.ts    SamplerInstrument、采样注册表（smplr）
   instruments.ts 根据 InstrumentRef 创建合成器/采样器
-  channel.ts    TrackChannel：增益、声相、平滑
+  effects.ts    每轨 Chorus / Delay / Reverb 插入效果
+  channel.ts    TrackChannel：效果、增益、声相、solo/mute
   presets.ts    内置合成器预设
   offline.ts    OfflineAudioContext 离线渲染
   types.ts      AudioEngine / InstrumentAdapter 接口
@@ -100,7 +107,7 @@ pnpm --filter @iart/client typecheck
 
 - SF3 与 `spessasynth` 路径（SF2 已通过 `smplr` 的 `Soundfont2` 接入）；
 - 用户采样 manifest 加载器与 SFZ 子集解析；
-- 独奏（solo）与静音（mute）在引擎侧的全局计算；
-- 导出 `.wav`（`renderSnapshotToBuffer` 已支持采样与合成）；
+- 音色/效果/混音变更的提交与广播（F 服务端）；
+- 导出 `.wav`（`renderSnapshotToBuffer` 已支持采样、合成与效果）；
 - 与 F 组的 `play:snapshot` 消息对接；
 - 音频链路的自动化测试（OfflineAudioContext 渲染 + RMS 断言）。

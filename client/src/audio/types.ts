@@ -2,6 +2,7 @@ import type {
   InstrumentRef,
   PlaybackSnapshot,
   Tick,
+  TrackEffects,
   TrackId
 } from "@iart/shared";
 
@@ -60,6 +61,8 @@ export interface AudioEngine {
   setTrackMix(trackId: TrackId, mix: TrackMix): void;
   setTrackMuted(trackId: TrackId, muted: boolean): void;
   setTrackSoloed(trackId: TrackId, soloed: boolean): void;
+  /** Applies per-track insert effects. */
+  setTrackEffects(trackId: TrackId, effects: TrackEffects): void;
   getPositionTick(): Tick;
   getSnapshot(): PlaybackSnapshot | null;
   isPlaying(): boolean;

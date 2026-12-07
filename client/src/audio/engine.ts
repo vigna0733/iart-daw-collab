@@ -1,4 +1,6 @@
 import {
+  cloneTrackEffects,
+  createTrackEffects,
   secondsToTicks,
   snapshotEndTick,
   ticksToSeconds,
@@ -6,6 +8,7 @@ import {
   type MixerState,
   type PlaybackSnapshot,
   type Tick,
+  type TrackEffects,
   type TrackId
 } from "@iart/shared";
 import { computeAudibility, TrackChannel } from "./channel.js";
@@ -70,6 +73,7 @@ export class WebAudioEngine implements AudioEngine {
   private playRequest = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private readonly pendingMixes = new Map<TrackId, TrackMix>();
+  private readonly pendingEffects = new Map<TrackId, TrackEffects>();
 
   private readonly positionListeners = new Set<(tick: Tick) => void>();
   private readonly endedListeners = new Set<() => void>();
@@ -90,6 +94,7 @@ export class WebAudioEngine implements AudioEngine {
     this.endTick = snapshotEndTick(snapshot);
     this.events = [];
     this.cursor = 0;
+    this.pendingEffects.clear();
     if (this.ctx) {
       this.rebuildChannels();
     }
@@ -209,12 +214,17 @@ export class WebAudioEngine implements AudioEngine {
     const mixer = previous
       ? { ...previous.getMix(), soloed: track.mixer.soloed }
       : track.mixer;
+    const effects =
+      this.pendingEffects.get(trackId) ??
+      previous?.getEffects() ??
+      track.effects;
     const ctx = this.ctx;
     const master = this.master;
     const channel = new TrackChannel(
       ctx,
       master,
       mixer,
+      effects,
       (destination) =>
         createInstrument(
           ctx,
@@ -227,6 +237,7 @@ export class WebAudioEngine implements AudioEngine {
     previous?.instrument.allNotesOff(ctx.currentTime);
     previous?.dispose();
     this.channels.set(trackId, channel);
+    this.pendingEffects.delete(trackId);
 
     const pending = this.pendingMixes.get(trackId);
     if (pending) {
@@ -280,6 +291,36 @@ export class WebAudioEngine implements AudioEngine {
     this.setTrackMix(trackId, { soloed });
   }
 
+  setTrackEffects(trackId: TrackId, effects: TrackEffects): void {
+    if (!this.snapshot) {
+      return;
+    }
+    const index = this.snapshot.tracks.findIndex(
+      (track) => track.trackId === trackId
+    );
+    if (index < 0) {
+      throw new Error(`unknown track: ${trackId}`);
+    }
+
+    const nextTracks = this.snapshot.tracks.map((track, trackIndex) =>
+      trackIndex === index
+        ? { ...track, effects: cloneTrackEffects(effects) }
+        : track
+    );
+    this.snapshot = { ...this.snapshot, tracks: nextTracks };
+
+    const channel = this.channels.get(trackId);
+    if (channel) {
+      channel.setEffects(effects);
+      return;
+    }
+    if (!this.ctx) {
+      this.pendingEffects.set(trackId, cloneTrackEffects(effects));
+      return;
+    }
+    this.getChannel(trackId)?.setEffects(effects);
+  }
+
   getPositionTick(): Tick {
     if (!this.playing || !this.ctx || !this.snapshot) {
       return this.pausedTick;
@@ -327,6 +368,7 @@ export class WebAudioEngine implements AudioEngine {
     this.positionListeners.clear();
     this.endedListeners.clear();
     this.pendingMixes.clear();
+    this.pendingEffects.clear();
     this.snapshot = null;
     this.events = [];
 
@@ -381,10 +423,13 @@ export class WebAudioEngine implements AudioEngine {
     const ctx = this.ctx;
     const master = this.master;
     for (const track of this.snapshot.tracks) {
+      const effects =
+        this.pendingEffects.get(track.trackId) ?? track.effects;
       const channel = new TrackChannel(
         ctx,
         master,
         track.mixer,
+        effects,
         (destination) =>
           createInstrument(
             ctx,
@@ -393,6 +438,7 @@ export class WebAudioEngine implements AudioEngine {
             this.maxVoicesPerTrack
           )
       );
+      this.pendingEffects.delete(track.trackId);
       const pending = this.pendingMixes.get(track.trackId);
       if (pending) {
         channel.setMix(pending);
@@ -416,10 +462,15 @@ export class WebAudioEngine implements AudioEngine {
     );
     const ctx = this.ctx;
     const master = this.master;
+    const effects =
+      this.pendingEffects.get(trackId) ??
+      track?.effects ??
+      createTrackEffects();
     const channel = new TrackChannel(
       ctx,
       master,
       track?.mixer ?? DEFAULT_MIXER,
+      effects,
       (destination) =>
         createInstrument(
           ctx,
@@ -428,6 +479,7 @@ export class WebAudioEngine implements AudioEngine {
           this.maxVoicesPerTrack
         )
     );
+    this.pendingEffects.delete(trackId);
     const pending = this.pendingMixes.get(trackId);
     if (pending) {
       channel.setMix(pending);

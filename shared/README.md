@@ -14,6 +14,7 @@
 | 最小单位 | `grid`（1/4、1/8、1/16、1/32），音符长度必须是其整数倍 |
 | 提交 | `Track.content` 只存**已提交**内容；草稿在 `TrackDraft` |
 | revision | 从 0 开始，0 表示从未提交；每次提交 +1 |
+| effects | 每轨 chorus/delay/reverb，范围在 `shared/src/validation.ts` 校验 |
 | 快照 | `PlaybackSnapshot` 只包含 revision > 0 的音轨，且深拷贝、不可变 |
 | 实时控制 | `live:control` 是临时消息，不进入工程历史 |
 
@@ -76,7 +77,7 @@ pnpm --filter @iart/shared build
 
 - `session:join` → `session:joined`（返回完整工程与在线成员）
 - `track:draft` 只发给服务端，不广播；`track:commit` 成功后广播 `track:committed`
-- `track:commit` 可带可选 `instrument`，用于提交音色变更；`track:committed` 会带回 `instrument`
+- `track:commit` 可带可选 `instrument` / `effects`，用于提交音色或效果变更；`track:committed` 会带回它们
 - `play:request` → `play:snapshot`（服务端生成快照）；`play:stop` → `play:stopped`
 - `live:control` 客户端带 `seq`，服务端补充 `userId` 与 `serverTime` 后广播
 - 所有消息带 `v: 1`；错误统一为 `error` + `ProtocolErrorCode`

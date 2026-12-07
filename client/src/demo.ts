@@ -9,7 +9,8 @@ import {
   type InstrumentRef,
   type Note,
   type PlaybackSnapshot,
-  type Track
+  type Track,
+  type TrackEffectsInput
 } from "@iart/shared";
 
 const OWNER = "demo_user_1";
@@ -29,7 +30,8 @@ function makeTrack(
   instrument: InstrumentRef,
   volume: number,
   pan: number,
-  clip: Clip
+  clip: Clip,
+  effects?: TrackEffectsInput
 ): Track {
   return createTrack({
     id,
@@ -37,6 +39,7 @@ function makeTrack(
     ownerId: OWNER,
     instrument,
     mixer: { volume, pan },
+    effects,
     content: { clips: [clip] }
   });
 }
@@ -116,11 +119,21 @@ export function createDemoSnapshot(): PlaybackSnapshot {
   );
 
   const tracks = [
-    makeTrack("track_lead", "Lead", { kind: "synth", preset: "basic-saw" }, 0.7, -0.25, lead),
-    makeTrack("track_strings", "Strings", { kind: "sampler", preset: "strings-cc0" }, 0.45, 0.2, strings),
+    makeTrack("track_lead", "Lead", { kind: "synth", preset: "basic-saw" }, 0.7, -0.25, lead, {
+      delay: { time: 0.3, feedback: 0.3, mix: 0.18 },
+      reverb: { mix: 0.12 }
+    }),
+    makeTrack("track_strings", "Strings", { kind: "sampler", preset: "strings-cc0" }, 0.45, 0.2, strings, {
+      chorus: { mix: 0.25 },
+      reverb: { mix: 0.35 }
+    }),
     makeTrack("track_bass", "Bass", { kind: "synth", preset: "soft-triangle" }, 0.85, 0, bass),
-    makeTrack("track_piano", "Piano", { kind: "sampler", preset: "piano" }, 0.65, -0.1, piano),
-    makeTrack("track_drums", "Drums", { kind: "sampler", preset: "drums-cc0" }, 0.75, 0.15, drums)
+    makeTrack("track_piano", "Piano", { kind: "sampler", preset: "piano" }, 0.65, -0.1, piano, {
+      reverb: { mix: 0.2 }
+    }),
+    makeTrack("track_drums", "Drums", { kind: "sampler", preset: "drums-cc0" }, 0.75, 0.15, drums, {
+      reverb: { mix: 0.08 }
+    })
   ].map((track) => commitTrack(track, track.content, OWNER, NOW));
 
   const project = createProject({

@@ -16,6 +16,7 @@ import type {
   Tick,
   TimeSignature,
   TrackContent,
+  TrackEffects,
   TrackId,
   UserId
 } from "./model.js";
@@ -71,6 +72,8 @@ export interface TrackCommitMessage {
   content: TrackContent;
   /** Optional instrument change committed together with the content. */
   instrument?: InstrumentRef;
+  /** Optional effects change committed together with the content. */
+  effects?: TrackEffects;
 }
 
 export interface PlayRequestMessage {
@@ -151,6 +154,7 @@ export interface TrackCommittedMessage {
   baseRevision: number;
   content: TrackContent;
   instrument: InstrumentRef;
+  effects: TrackEffects;
   committedBy: UserId;
   committedAt: number;
 }

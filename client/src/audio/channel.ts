@@ -1,4 +1,5 @@
-import type { MixerState } from "@iart/shared";
+import type { MixerState, TrackEffects } from "@iart/shared";
+import { TrackEffectsChain } from "./effects.js";
 import type { InstrumentAdapter, TrackMix } from "./types.js";
 
 /** Parameter smoothing time constant; ~95% settled in 3x this value. */
@@ -45,6 +46,7 @@ export class TrackChannel {
   readonly gain: GainNode;
   readonly panner: StereoPannerNode;
   readonly instrument: InstrumentAdapter;
+  readonly effects: TrackEffectsChain;
 
   private volume: number;
   private pan: number;
@@ -56,6 +58,7 @@ export class TrackChannel {
     private readonly ctx: BaseAudioContext,
     destination: AudioNode,
     mixer: MixerState,
+    effects: TrackEffects,
     createInstrument: (destination: AudioNode) => InstrumentAdapter
   ) {
     this.volume = clamp01(mixer.volume);
@@ -69,12 +72,15 @@ export class TrackChannel {
     this.gain.connect(this.panner);
     this.panner.connect(destination);
 
+    this.effects = new TrackEffectsChain(ctx, effects);
+    this.effects.output.connect(this.gain);
+
     const now = ctx.currentTime;
     this.gain.gain.setValueAtTime(this.effectiveVolume(), now);
     this.panner.pan.setValueAtTime(this.pan, now);
 
-    // The instrument must feed the channel gain, not the master directly.
-    this.instrument = createInstrument(this.gain);
+    // The instrument feeds the effects insert, not the master directly.
+    this.instrument = createInstrument(this.effects.input);
   }
 
   get ready(): Promise<void> {
@@ -94,6 +100,14 @@ export class TrackChannel {
       muted: this.muted,
       soloed: this.soloed
     };
+  }
+
+  getEffects(): TrackEffects {
+    return this.effects.getEffects();
+  }
+
+  setEffects(effects: TrackEffects, when?: number): void {
+    this.effects.setEffects(effects, when);
   }
 
   setMix(mix: TrackMix, when: number = this.ctx.currentTime): void {
@@ -134,6 +148,7 @@ export class TrackChannel {
 
   dispose(): void {
     this.instrument.dispose();
+    this.effects.dispose();
     try {
       this.gain.disconnect();
       this.panner.disconnect();

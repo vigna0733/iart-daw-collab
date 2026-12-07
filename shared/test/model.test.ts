@@ -54,6 +54,11 @@ describe("factories", () => {
     expect(isCommitted(track)).toBe(false);
     expect(track.instrument.kind).toBe("synth");
     expect(track.mixer.volume).toBe(0.8);
+    expect(track.effects).toEqual({
+      chorus: { mix: 0 },
+      delay: { time: 0.28, feedback: 0.25, mix: 0 },
+      reverb: { mix: 0 }
+    });
   });
 
   it("creates unique ids", () => {
@@ -102,6 +107,25 @@ describe("commitTrack", () => {
     });
     expect(committed.revision).toBe(1);
     expect(track.instrument.kind).toBe("synth");
+  });
+
+  it("can commit an effects change", () => {
+    const track = trackWithNote();
+    const committed = commitTrack(
+      track,
+      track.content,
+      "user_1",
+      8000,
+      track.instrument,
+      {
+        chorus: { mix: 0.2 },
+        delay: { time: 0.3, feedback: 0.4, mix: 0.15 },
+        reverb: { mix: 0.25 }
+      }
+    );
+    expect(committed.effects.reverb.mix).toBe(0.25);
+    expect(committed.revision).toBe(1);
+    expect(track.effects.reverb.mix).toBe(0);
   });
 });
 

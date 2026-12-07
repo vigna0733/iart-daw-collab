@@ -42,6 +42,59 @@ export interface MixerState {
   soloed: boolean;
 }
 
+export interface ChorusEffect {
+  /** 0 = dry, 1 = full wet. */
+  mix: number;
+}
+
+export interface DelayEffect {
+  /** Delay time in seconds. */
+  time: number;
+  /** Feedback amount in [0, 0.9]. */
+  feedback: number;
+  /** 0 = dry, 1 = full wet. */
+  mix: number;
+}
+
+export interface ReverbEffect {
+  /** 0 = dry, 1 = full wet. */
+  mix: number;
+}
+
+export interface TrackEffects {
+  chorus: ChorusEffect;
+  delay: DelayEffect;
+  reverb: ReverbEffect;
+}
+
+export interface TrackEffectsInput {
+  chorus?: Partial<ChorusEffect>;
+  delay?: Partial<DelayEffect>;
+  reverb?: Partial<ReverbEffect>;
+}
+
+export function createTrackEffects(
+  input: TrackEffectsInput = {}
+): TrackEffects {
+  return {
+    chorus: { mix: input.chorus?.mix ?? 0 },
+    delay: {
+      time: input.delay?.time ?? 0.28,
+      feedback: input.delay?.feedback ?? 0.25,
+      mix: input.delay?.mix ?? 0
+    },
+    reverb: { mix: input.reverb?.mix ?? 0 }
+  };
+}
+
+export function cloneTrackEffects(effects: TrackEffects): TrackEffects {
+  return {
+    chorus: { ...effects.chorus },
+    delay: { ...effects.delay },
+    reverb: { ...effects.reverb }
+  };
+}
+
 export type InstrumentKind = "synth" | "sampler";
 
 export interface InstrumentRef {
@@ -84,6 +137,7 @@ export interface Track {
   ownerId: UserId;
   instrument: InstrumentRef;
   mixer: MixerState;
+  effects: TrackEffects;
   /** Committed content only; drafts are kept separately. */
   content: TrackContent;
   /** Starts at 0 (never committed) and increments on every commit. */
@@ -126,6 +180,7 @@ export interface TrackSnapshot {
   revision: number;
   instrument: InstrumentRef;
   mixer: MixerState;
+  effects: TrackEffects;
   content: TrackContent;
 }
 
@@ -211,6 +266,7 @@ export interface CreateTrackInput {
   id?: TrackId;
   instrument?: InstrumentRef;
   mixer?: Partial<MixerState>;
+  effects?: TrackEffectsInput;
   content?: TrackContent;
 }
 
@@ -226,6 +282,7 @@ export function createTrack(input: CreateTrackInput): Track {
       muted: input.mixer?.muted ?? false,
       soloed: input.mixer?.soloed ?? false
     },
+    effects: createTrackEffects(input.effects),
     content: input.content ?? createEmptyContent(),
     revision: 0,
     committedAt: null,
@@ -297,19 +354,25 @@ export function projectEndTick(project: Project): number {
  * validating `content` and checking `track.revision` against the client's
  * `baseRevision` first.
  *
- * `instrument` defaults to the current one; pass a new ref to commit an
- * instrument change together with the content.
+ * `instrument` and `effects` default to the current ones; pass new values to
+ * commit an instrument/effect change together with the content.
  */
 export function commitTrack(
   track: Track,
   content: TrackContent,
   committedBy: UserId,
   now: number = Date.now(),
-  instrument: InstrumentRef = track.instrument
+  instrument: InstrumentRef = track.instrument,
+  effects: TrackEffects = track.effects
 ): Track {
   return {
     ...track,
     instrument: { ...instrument },
+    effects: {
+      chorus: { ...effects.chorus },
+      delay: { ...effects.delay },
+      reverb: { ...effects.reverb }
+    },
     content: cloneContent(content),
     revision: track.revision + 1,
     committedAt: now,
@@ -368,6 +431,11 @@ export function createPlaybackSnapshot(
         revision: track.revision,
         instrument: { ...track.instrument },
         mixer: { ...track.mixer },
+        effects: {
+          chorus: { ...track.effects.chorus },
+          delay: { ...track.effects.delay },
+          reverb: { ...track.effects.reverb }
+        },
         content: cloneContent(track.content)
       }))
   };

@@ -1,7 +1,8 @@
 import {
   formatBarBeatTick,
   snapshotEndTick,
-  type InstrumentRef
+  type InstrumentRef,
+  type TrackEffects
 } from "@iart/shared";
 import { createAudioEngine } from "./audio/engine.js";
 import { SYNTH_PRESETS } from "./audio/presets.js";
@@ -106,7 +107,91 @@ for (const track of snapshot.tracks) {
     engine.setTrackSoloed(track.trackId, soloed);
   });
 
-  switches.append(muteButton, soloButton);
+  const fxButton = document.createElement("button");
+  fxButton.type = "button";
+  fxButton.className = "ms-btn fx-btn";
+  fxButton.textContent = "FX";
+  fxButton.title = "效果";
+  fxButton.setAttribute("aria-expanded", "false");
+
+  switches.append(muteButton, soloButton, fxButton);
+
+  const effects: TrackEffects = {
+    chorus: { ...track.effects.chorus },
+    delay: { ...track.effects.delay },
+    reverb: { ...track.effects.reverb }
+  };
+  fxButton.classList.toggle(
+    "active",
+    effects.chorus.mix > 0 ||
+      effects.delay.mix > 0 ||
+      effects.reverb.mix > 0
+  );
+  const fxPanel = document.createElement("div");
+  fxPanel.className = "track-fx";
+  fxPanel.hidden = true;
+
+  const applyEffects = (): void => {
+    engine.setTrackEffects(track.trackId, effects);
+    const active =
+      effects.chorus.mix > 0 ||
+      effects.delay.mix > 0 ||
+      effects.reverb.mix > 0;
+    fxButton.classList.toggle("active", active);
+  };
+
+  const makeFxControl = (
+    label: string,
+    value: number,
+    max: number,
+    onChange: (next: number) => void
+  ): HTMLLabelElement => {
+    const wrapper = document.createElement("label");
+    wrapper.className = "fx-control";
+    const text = document.createElement("span");
+    text.textContent = label;
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = "0";
+    input.max = String(max);
+    input.step = "0.01";
+    input.value = String(value);
+    const output = document.createElement("span");
+    output.className = "fx-value";
+    output.textContent = value.toFixed(2);
+    input.addEventListener("input", () => {
+      const next = Number(input.value);
+      output.textContent = next.toFixed(2);
+      onChange(next);
+    });
+    wrapper.append(text, input, output);
+    return wrapper;
+  };
+
+  fxPanel.append(
+    makeFxControl("Chorus", effects.chorus.mix, 1, (value) => {
+      effects.chorus.mix = value;
+      applyEffects();
+    }),
+    makeFxControl("Delay", effects.delay.mix, 1, (value) => {
+      effects.delay.mix = value;
+      applyEffects();
+    }),
+    makeFxControl("Feedback", effects.delay.feedback, 0.85, (value) => {
+      effects.delay.feedback = value;
+      applyEffects();
+    }),
+    makeFxControl("Reverb", effects.reverb.mix, 1, (value) => {
+      effects.reverb.mix = value;
+      applyEffects();
+    })
+  );
+
+  fxButton.addEventListener("click", () => {
+    const open = fxPanel.hidden;
+    fxPanel.hidden = !open;
+    fxButton.setAttribute("aria-expanded", String(open));
+  });
 
   const instrument = document.createElement("select");
   instrument.title = "音色";
@@ -171,7 +256,10 @@ for (const track of snapshot.tracks) {
   });
 
   row.append(name, switches, instrument, volume, pan, value);
-  mixerEl.append(row);
+  const block = document.createElement("div");
+  block.className = "track-block";
+  block.append(row, fxPanel);
+  mixerEl.append(block);
 }
 
 must<HTMLButtonElement>("play").addEventListener("click", () => {

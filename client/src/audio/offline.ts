@@ -51,6 +51,7 @@ export async function renderSnapshotToBuffer(
         ctx,
         master,
         track.mixer,
+        track.effects,
         (destination) =>
           createInstrument(ctx, destination, track.instrument)
       )

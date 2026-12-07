@@ -77,9 +77,36 @@
       }
       .track {
         display: grid;
-        grid-template-columns: 64px 64px 150px 1fr 1fr 160px;
+        grid-template-columns: 64px 96px 150px 1fr 1fr 160px;
         gap: 12px;
         align-items: center;
+      }
+      .track-block {
+        display: grid;
+        gap: 4px;
+      }
+      .track-fx {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        padding: 6px 0 10px 76px;
+        border-top: 1px dashed var(--line);
+      }
+      .fx-control {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .fx-control input {
+        width: 100%;
+        accent-color: var(--accent);
+      }
+      .fx-value {
+        min-width: 32px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
       }
       .track-name {
         font-weight: 600;
@@ -101,6 +128,10 @@
         background: var(--accent);
         border-color: var(--accent);
         color: #fff;
+      }
+      .fx-btn {
+        width: 34px;
+        font-size: 10px;
       }
       .track select {
         width: 100%;
