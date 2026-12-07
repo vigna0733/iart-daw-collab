@@ -77,12 +77,20 @@
       }
       .track {
         display: grid;
-        grid-template-columns: 64px 1fr 1fr 160px;
+        grid-template-columns: 64px 150px 1fr 1fr 160px;
         gap: 12px;
         align-items: center;
       }
       .track-name {
         font-weight: 600;
+      }
+      .track select {
+        width: 100%;
+        background: #232a34;
+        color: var(--text);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 4px 6px;
       }
       .track input {
         width: 100%;

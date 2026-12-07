@@ -1,5 +1,11 @@
-import { formatBarBeatTick, snapshotEndTick } from "@iart/shared";
+import {
+  formatBarBeatTick,
+  snapshotEndTick,
+  type InstrumentRef
+} from "@iart/shared";
 import { createAudioEngine } from "./audio/engine.js";
+import { SYNTH_PRESETS } from "./audio/presets.js";
+import { SAMPLER_DEFINITIONS } from "./audio/sampler.js";
 import { createDemoSnapshot } from "./demo.js";
 
 const snapshot = createDemoSnapshot();
@@ -46,6 +52,23 @@ engine.onEnded(() => {
   statusEl.textContent = "播放结束";
 });
 
+const instrumentOptions: Array<{
+  value: string;
+  label: string;
+  ref: InstrumentRef;
+}> = [
+  ...Object.values(SYNTH_PRESETS).map((preset) => ({
+    value: `synth:${preset.id}`,
+    label: `Synth · ${preset.label}`,
+    ref: { kind: "synth" as const, preset: preset.id }
+  })),
+  ...Object.values(SAMPLER_DEFINITIONS).map((definition) => ({
+    value: `sampler:${definition.id}`,
+    label: `Sample · ${definition.label}`,
+    ref: { kind: "sampler" as const, preset: definition.id }
+  }))
+];
+
 for (const track of snapshot.tracks) {
   const row = document.createElement("div");
   row.className = "track";
@@ -53,6 +76,34 @@ for (const track of snapshot.tracks) {
   const name = document.createElement("span");
   name.className = "track-name";
   name.textContent = track.name;
+
+  const instrument = document.createElement("select");
+  instrument.title = "音色";
+  for (const option of instrumentOptions) {
+    const element = document.createElement("option");
+    element.value = option.value;
+    element.textContent = option.label;
+    instrument.append(element);
+  }
+  instrument.value = `${track.instrument.kind}:${track.instrument.preset}`;
+  instrument.addEventListener("change", () => {
+    const selected = instrumentOptions.find(
+      (option) => option.value === instrument.value
+    );
+    if (!selected) {
+      return;
+    }
+    statusEl.textContent = "切换音色 / 加载中…";
+    engine
+      .setTrackInstrument(track.trackId, selected.ref)
+      .then(() => {
+        statusEl.textContent = engine.isPlaying() ? "播放中" : "已切换";
+      })
+      .catch((error: unknown) => {
+        console.error(error);
+        statusEl.textContent = "音色切换失败";
+      });
+  });
 
   const volume = document.createElement("input");
   volume.type = "range";
@@ -88,7 +139,7 @@ for (const track of snapshot.tracks) {
     updateValue();
   });
 
-  row.append(name, volume, pan, value);
+  row.append(name, instrument, volume, pan, value);
   mixerEl.append(row);
 }
 

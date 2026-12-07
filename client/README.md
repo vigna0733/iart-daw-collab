@@ -25,6 +25,12 @@ engine.stop();
 engine.setTrackMix(trackId, { volume: 0.6, pan: -0.3 }); // 20Hz 调用安全
 await engine.previewNote(trackId, 60, 100);
 
+// 单轨换音色：保留音量/声相；播放中会从当前 tick 继续
+await engine.setTrackInstrument(trackId, {
+  kind: "sampler",
+  preset: "strings-cc0"
+});
+
 engine.onPosition((tick) => { /* 更新播放指针 */ });
 engine.onEnded(() => { /* 回到起点 */ });
 ```
@@ -38,6 +44,7 @@ engine.onEnded(() => { /* 回到起点 */ });
 - **快照不可变**：播放计划来自 `PlaybackSnapshot`，播放中编辑工程不会改变当前声音。
 - **声部上限**：每轨默认 32 个复音，超出时淘汰最老的声部。
 - **异步音源**：`play()` 会等待所有采样 `ready`；加载期间 `stop()` 可以取消等待。
+- **单轨换音色**：`setTrackInstrument()` 只替换一条轨的乐器，保留音量/声相；播放中会暂停并从当前 tick 继续。自测页每条轨有音色下拉框。
 
 ## 采样音源
 

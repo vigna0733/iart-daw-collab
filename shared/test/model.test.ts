@@ -86,6 +86,23 @@ describe("commitTrack", () => {
     expect(draft.updatedAt).toBe(6000);
     expect(draft.content).not.toBe(committed.content);
   });
+
+  it("can commit an instrument change together with content", () => {
+    const track = trackWithNote();
+    const committed = commitTrack(
+      track,
+      track.content,
+      "user_1",
+      7000,
+      { kind: "sampler", preset: "piano" }
+    );
+    expect(committed.instrument).toEqual({
+      kind: "sampler",
+      preset: "piano"
+    });
+    expect(committed.revision).toBe(1);
+    expect(track.instrument.kind).toBe("synth");
+  });
 });
 
 describe("playback snapshots", () => {

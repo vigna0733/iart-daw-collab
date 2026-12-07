@@ -9,6 +9,7 @@
 
 import type {
   GridDivision,
+  InstrumentRef,
   PlaybackSnapshot,
   Project,
   SnapshotId,
@@ -68,6 +69,8 @@ export interface TrackCommitMessage {
   trackId: TrackId;
   baseRevision: number;
   content: TrackContent;
+  /** Optional instrument change committed together with the content. */
+  instrument?: InstrumentRef;
 }
 
 export interface PlayRequestMessage {
@@ -147,6 +150,7 @@ export interface TrackCommittedMessage {
   revision: number;
   baseRevision: number;
   content: TrackContent;
+  instrument: InstrumentRef;
   committedBy: UserId;
   committedAt: number;
 }

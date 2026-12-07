@@ -296,15 +296,20 @@ export function projectEndTick(project: Project): number {
  * Produces the next committed track state. The caller is responsible for
  * validating `content` and checking `track.revision` against the client's
  * `baseRevision` first.
+ *
+ * `instrument` defaults to the current one; pass a new ref to commit an
+ * instrument change together with the content.
  */
 export function commitTrack(
   track: Track,
   content: TrackContent,
   committedBy: UserId,
-  now: number = Date.now()
+  now: number = Date.now(),
+  instrument: InstrumentRef = track.instrument
 ): Track {
   return {
     ...track,
+    instrument: { ...instrument },
     content: cloneContent(content),
     revision: track.revision + 1,
     committedAt: now,

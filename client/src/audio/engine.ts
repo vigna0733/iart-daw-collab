@@ -170,6 +170,73 @@ export class WebAudioEngine implements AudioEngine {
     this.emitPosition(this.getPositionTick());
   }
 
+  async setTrackInstrument(
+    trackId: TrackId,
+    instrument: InstrumentRef
+  ): Promise<void> {
+    if (!this.snapshot) {
+      return;
+    }
+    const index = this.snapshot.tracks.findIndex(
+      (track) => track.trackId === trackId
+    );
+    if (index < 0) {
+      throw new Error(`unknown track: ${trackId}`);
+    }
+
+    const wasPlaying = this.playing;
+    const at = this.getPositionTick();
+    if (wasPlaying) {
+      this.pause();
+    } else {
+      // Cancel a play request that is still loading the old instrument.
+      this.playRequest += 1;
+    }
+
+    const nextTracks = this.snapshot.tracks.map((track, trackIndex) =>
+      trackIndex === index
+        ? { ...track, instrument: { ...instrument } }
+        : track
+    );
+    this.snapshot = { ...this.snapshot, tracks: nextTracks };
+    const track = nextTracks[index]!;
+
+    if (!this.ctx || !this.master) {
+      return;
+    }
+
+    const previous = this.channels.get(trackId);
+    const mixer = previous
+      ? { ...previous.getMix(), soloed: track.mixer.soloed }
+      : track.mixer;
+    const channel = new TrackChannel(
+      this.ctx,
+      this.master,
+      mixer,
+      createInstrument(
+        this.ctx,
+        this.master,
+        track.instrument,
+        this.maxVoicesPerTrack
+      )
+    );
+
+    previous?.instrument.allNotesOff(this.ctx.currentTime);
+    previous?.dispose();
+    this.channels.set(trackId, channel);
+
+    const pending = this.pendingMixes.get(trackId);
+    if (pending) {
+      channel.setMix(pending);
+      this.pendingMixes.delete(trackId);
+    }
+
+    await channel.ready;
+    if (wasPlaying) {
+      await this.play(at);
+    }
+  }
+
   async previewNote(
     trackId: TrackId,
     pitch: number,

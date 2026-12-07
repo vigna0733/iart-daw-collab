@@ -1,4 +1,9 @@
-import type { PlaybackSnapshot, Tick, TrackId } from "@iart/shared";
+import type {
+  InstrumentRef,
+  PlaybackSnapshot,
+  Tick,
+  TrackId
+} from "@iart/shared";
 
 /** Partial mixer update, e.g. from a sensor frame. */
 export interface TrackMix {
@@ -43,6 +48,11 @@ export interface AudioEngine {
   pause(): void;
   stop(): void;
   seek(tick: Tick): void;
+  /** Replaces one track's instrument, preserving mixer and transport. */
+  setTrackInstrument(
+    trackId: TrackId,
+    instrument: InstrumentRef
+  ): Promise<void>;
   previewNote(trackId: TrackId, pitch: number, velocity?: number): Promise<void>;
   /** Applies a smoothed volume/pan update; safe to call at sensor rate. */
   setTrackMix(trackId: TrackId, mix: TrackMix): void;

@@ -58,6 +58,15 @@ export class TrackChannel {
     return this.instrument.ready;
   }
 
+  /** Current mixer values, used when replacing the instrument in place. */
+  getMix(): { volume: number; pan: number; muted: boolean } {
+    return {
+      volume: this.volume,
+      pan: this.pan,
+      muted: this.muted
+    };
+  }
+
   setMix(mix: TrackMix, when: number = this.ctx.currentTime): void {
     if (mix.volume !== undefined) {
       this.volume = clamp01(mix.volume);

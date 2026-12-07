@@ -76,6 +76,7 @@ pnpm --filter @iart/shared build
 
 - `session:join` → `session:joined`（返回完整工程与在线成员）
 - `track:draft` 只发给服务端，不广播；`track:commit` 成功后广播 `track:committed`
+- `track:commit` 可带可选 `instrument`，用于提交音色变更；`track:committed` 会带回 `instrument`
 - `play:request` → `play:snapshot`（服务端生成快照）；`play:stop` → `play:stopped`
 - `live:control` 客户端带 `seq`，服务端补充 `userId` 与 `serverTime` 后广播
 - 所有消息带 `v: 1`；错误统一为 `error` + `ProtocolErrorCode`
