@@ -285,3 +285,11 @@ server/          占位（F 组）
 - **播放以 `PlaybackSnapshot` 为准**；不要在播放时直接读编辑中的草稿。
 - **契约变更走 Issue/PR**，同时更新 `shared/README.md` 和消费方。
 - **`client/src/main.ts` 是临时自测页**，C/D 正式 UI 应替换它，而不是在它上面堆功能。
+
+## 8. 对应 GitHub Issues
+
+- [#1 C：DAW 主界面](https://github.com/vigna0733/iart-daw-collab/issues/1)
+- [#2 D：钢琴窗编辑器](https://github.com/vigna0733/iart-daw-collab/issues/2)
+- [#3 F：协作后端](https://github.com/vigna0733/iart-daw-collab/issues/3)
+- [#4 G：传感器表演端](https://github.com/vigna0733/iart-daw-collab/issues/4)
+- [#5 H：CI / E2E / 部署](https://github.com/vigna0733/iart-daw-collab/issues/5)
