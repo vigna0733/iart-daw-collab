@@ -1,0 +1,287 @@
+# 项目进度与交接说明
+
+> 快照日期：2026-12-08
+> 基线提交：`e72552d`（本文档提交之后以最新 `main` 为准）
+> 当前分支：`main`，工作区干净
+> 测试：**61 passed**（shared 45 + client 16）
+
+本文用于让 C / D / F / G / H 组直接接手当前成果。E 组（BE）已经完成了模型、音频引擎、采样/合成音源、混音和效果的基础能力。
+
+---
+
+## 1. 当前可运行的东西
+
+```bash
+pnpm install
+pnpm dev
+# http://127.0.0.1:5173
+```
+
+自测页（`client/src/main.ts`）目前是 E 组临时页面，不是正式 DAW UI：
+
+- 播放 / 暂停 / 停止 / 定位
+- BPM 120、4/4 的演示工程
+- 5 条音轨：Lead / Strings / Bass / Piano / Drums
+- 每轨：M（静音）、S（独奏）、FX（效果）、音色下拉框、音量、声相
+- 试听钢琴 C4
+- 播放指针与 tick 显示
+
+---
+
+## 2. 已实现功能
+
+### 2.1 共享模型与契约（`shared/`）
+
+| 能力 | 文件 | 说明 |
+| --- | --- | --- |
+| 工程/音轨/块/音符类型 | `src/model.ts` | `Project → Track → Clip → Note` |
+| tick / 秒 / 拍 / 小节换算 | `src/time.ts` | PPQ=960，网格 1/4～1/32 |
+| 音符/Clip/工程校验 | `src/validation.ts` | 稳定错误码 + JSON path |
+| 提交与播放快照 | `src/model.ts` | `commitTrack`、`createPlaybackSnapshot` |
+| 每轨音色/效果 | `src/model.ts` | `InstrumentRef`、`TrackEffects` |
+| WebSocket 协议类型 | `src/protocol.ts` | 客户端/服务端消息联合类型 |
+| 单元测试 | `test/*.test.ts` | 45 个 |
+
+关键语义：
+
+- `Clip.start` 是工程绝对 tick；`Note.start` 是相对 Clip 的 tick；
+- 音符长度必须是网格整数倍，默认起点也对齐；
+- `Track.content` 只存**已提交**内容；草稿在 `TrackDraft`；
+- `revision = 0` 表示从未提交，`PlaybackSnapshot` 自动排除；
+- 快照包含每轨的 `instrument / mixer / effects`，且深拷贝；
+- `track:commit` 可带可选 `instrument` / `effects`；
+- 暂不引入 CRDT，服务端 `baseRevision + commit` 足够。
+
+### 2.2 音频引擎（`client/src/audio/`）
+
+| 能力 | 文件 | 说明 |
+| --- | --- | --- |
+| 播放控制 | `engine.ts` | play/pause/stop/seek、位置回调、结束回调 |
+| 调度 | `scheduler.ts` | 25ms 扫描未来 120ms，按音频时钟排程 |
+| 合成器 | `synth.ts` | PolySynth、ADSR、滤波、声部淘汰 |
+| 采样器 | `sampler.ts` | smplr + Soundfont2，异步 ready，失败回退合成器 |
+| 音源工厂 | `instruments.ts` | 按 `InstrumentRef` 创建 synth/sampler |
+| 混音/独奏/静音 | `channel.ts` | 增益、声相、全局 solo/mute 计算 |
+| 每轨效果 | `effects.ts` | Chorus / Delay / Reverb，程序生成 IR |
+| 离线渲染 | `offline.ts` | `renderSnapshotToBuffer`，支持采样/合成/效果 |
+| 测试 | `test/*.test.ts` | 16 个 |
+
+音频链路：
+
+```
+Instrument
+  → TrackEffectsChain (Chorus / Delay / Reverb)
+  → Gain
+  → StereoPanner
+  → master
+  → limiter
+  → destination
+```
+
+能力细节：
+
+- **音色切换**：`setTrackInstrument(trackId, ref)`，保留音量/声相/效果；播放中会从当前 tick 继续；
+- **solo/mute**：任一轨 solo 时，只播放 solo 且未静音的轨；
+- **效果**：`setTrackEffects(trackId, effects)`，参数平滑；
+- **异步音源**：`play()` 等待所有采样 ready；
+- **失败回退**：采样加载失败自动用合成器，播放流程不中断；
+- **离线渲染**：与实时播放共用音源/通道/效果逻辑。
+
+### 2.3 内置音源（全部 CC0 / 公共领域）
+
+| id | 音源 | 授权 | 位置 |
+| --- | --- | --- | --- |
+| `piano` | FreePats Upright Piano KW | CC0 | 本地 SF2，9.0MB |
+| `strings-cc0` | FreePats Synth Strings #1 | CC0 | 本地 SF2，5.6MB |
+| `drums-cc0` | FreePats Synth Percussion | CC0 | 本地 SF2，1.6MB |
+| synth 预设 | Basic Saw / Square / Triangle / Sine / Pluck / Pad | 自有代码 | 无采样 |
+
+许可证汇总见 `THIRD_PARTY_NOTICES.md`。
+
+### 2.4 已验证的场景
+
+- 5 轨同时播放、暂停、停止、seek；
+- 5 轨分别 mute / solo；
+- 播放中切换音色（Piano ↔ Strings ↔ Synth）；
+- 每轨 Chorus / Delay / Reverb 实时调整；
+- 切音色保留当前效果；
+- 离线渲染（4.5 秒约 250ms，峰值正常）；
+- 无 console 错误。
+
+---
+
+## 3. 尚未实现
+
+| 组 | 未实现 |
+| --- | --- |
+| C | 正式 DAW 主界面：时间轴、音轨列表、块窗、传输控件、BPM/拍号编辑 |
+| D | 钢琴窗：网格、音符增删改、力度、撤销、只读模式 |
+| F | 服务端：房间、WebSocket、revision、提交、播放快照广播、在线成员 |
+| G | 传感器表演页：权限、标定、方位→声相/音量映射、限频 |
+| H | CI、E2E、开发环境文档、部署、兼容性测试 |
+| E | SF3、用户采样 manifest、音色/效果预设、移动端性能测试 |
+
+当前限制：
+
+- solo/mute/效果的改动是**本地状态**，还没有提交/广播；
+- 只有 `PlaybackSnapshot` 驱动播放，没有 WebSocket 客户端；
+- 自测页不是正式 UI，C/D 应替换而不是继续扩展；
+- 效果顺序固定为 Chorus → Delay → Reverb 并联，没有旁通/预设；
+- 没有音频轨（AudioClip），只有 MIDI/音符轨；
+- 自动化测试只覆盖纯函数，真实音频靠人工验收。
+
+---
+
+## 4. 各组启动清单
+
+### C 组：DAW 主界面
+
+**目标**：把 `client/src/main.ts` 的临时页替换为正式主界面。
+
+先读：
+
+- `shared/README.md`
+- `client/README.md`
+- `client/src/audio/types.ts`
+- `shared/src/model.ts`
+
+可直接使用：
+
+```ts
+engine.loadSnapshot(snapshot);
+engine.onPosition((tick) => { /* 播放指针 */ });
+engine.onEnded(() => { /* 回到起点 */ });
+
+engine.setTrackMix(trackId, { volume, pan });
+engine.setTrackMuted(trackId, muted);
+engine.setTrackSoloed(trackId, soloed);
+engine.setTrackEffects(trackId, effects);
+await engine.setTrackInstrument(trackId, ref);
+```
+
+最小验收：
+
+1. 时间轴（至少 8 小节）与刻度；
+2. 播放指针与音频同步；
+3. BPM / 拍号显示（编辑可后置）；
+4. 音轨列表 + 块式 Clip 窗；
+5. 播放/暂停/停止/定位；
+6. 点击音轨进入 D 的钢琴窗；
+7. 只读查看他人已提交音轨的入口。
+
+建议先选择 React / Svelte / 原生 TS 之一，再建 `client/src/features/` 目录；不要复制 `main.ts` 的临时布局。
+
+### D 组：钢琴窗
+
+**目标**：编辑 `Clip` 内的 `Note`，并保证输出合法。
+
+先读：
+
+- `shared/src/model.ts`（`Note`、`Clip`、`grid`）
+- `shared/src/time.ts`（`ticksPerGrid`、`snapTick`）
+- `shared/src/validation.ts`（`validateNote`）
+- `engine.previewNote()`
+
+最小验收：
+
+1. 网格渲染与缩放/滚动；
+2. 绘制/拖动/改长度/删除；
+3. 吸附到网格，所有写入经过 `validateNote`；
+4. 力度编辑；
+5. 撤销/重做；
+6. 只读模式查看他人提交内容。
+
+### F 组：协作后端
+
+**目标**：实现 `shared/protocol.ts` 的服务端。
+
+先读：
+
+- `shared/src/protocol.ts`
+- `shared/src/model.ts`（`commitTrack`、`createPlaybackSnapshot`）
+- `shared/src/validation.ts`
+
+最小验收：
+
+1. 创建/加入房间；
+2. WebSocket 连接、心跳、断线重连；
+3. 每轨 `revision` 与 `baseRevision` 冲突处理；
+4. `track:commit` 接收 `content` + 可选 `instrument/effects`；
+5. `play:request` 生成 `PlaybackSnapshot` 并广播；
+6. 只读订阅；
+7. `live:control` 转发（不落库）。
+
+建议先做**单房间、内存状态**，不要一开始上数据库/CRDT。
+
+### G 组：传感器表演端
+
+**目标**：移动端页面，用设备方位实时控制混音。
+
+先读：
+
+- `client/src/audio/types.ts`（`setTrackMix`）
+- `shared/src/protocol.ts`（`live:control`）
+
+最小验收：
+
+1. iOS 用户手势授权 / Android 降级；
+2. 初始位置标定；
+3. 相对姿态 → pan/volume；
+4. 20～30Hz 发送，平滑/死区/限幅；
+5. 后台切换后恢复；
+6. 无权限时给出可用降级。
+
+### H 组：集成 / QA / DevOps
+
+**目标**：让任何人 30 分钟内跑起来，并保证 `main` 可构建。
+
+最小验收：
+
+1. `pnpm install && pnpm dev` 一条命令；
+2. CI：typecheck + test + build；
+3. Playwright：建房 → 编辑 → 提交 → 播放 → 只读查看；
+4. 固定演示浏览器/设备；
+5. 部署演示环境；
+6. `docs/dev-setup.md`。
+
+---
+
+## 5. 需要团队决定的事
+
+1. **项目 LICENSE**：仓库目前没有 LICENSE；这会影响是否能采用 GPL/AGPL 的音源/效果代码。
+2. **UI 框架**：C/D 需要统一（当前 client 是原生 TS + Vite）。
+3. **提交范围**：solo/mute/效果是否进入 `track:commit`（协议已给 `effects` 留了可选字段，mixer 还没有）。
+4. **同步方案**：确认服务端权威 revision + 快照，还是引入 CRDT。
+5. **目标设备**：桌面优先还是移动端优先；iOS Safari 需要最早验证。
+6. **资产策略**：当前仓库已有约 16MB SF2；继续加音源时用 Git LFS 还是外部 CDN。
+
+---
+
+## 6. 命令与检查
+
+```bash
+pnpm test        # 61 tests
+pnpm typecheck
+pnpm build
+pnpm dev
+```
+
+目录：
+
+```
+shared/          模型、时间、校验、协议
+client/          音频引擎、音源、效果、自测页
+client/public/   CC0 SF2 资产
+docs/            分工、调研、采样规格、进度
+server/          占位（F 组）
+```
+
+---
+
+## 7. 交接原则
+
+- **不要复制 `shared` 的类型**；所有组从 `@iart/shared` 引入。
+- **不要绕过 `validateNote` 写音符**；编辑器所有写入路径都要校验。
+- **播放以 `PlaybackSnapshot` 为准**；不要在播放时直接读编辑中的草稿。
+- **契约变更走 Issue/PR**，同时更新 `shared/README.md` 和消费方。
+- **`client/src/main.ts` 是临时自测页**，C/D 正式 UI 应替换它，而不是在它上面堆功能。

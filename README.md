@@ -37,6 +37,7 @@
 - [采样交付规格](docs/sample-spec.md)：WAV/SF2/SFZ 的格式、映射、命名、打包与验收
 - [可授权采样来源](docs/sample-sources.md)：CC0/CC BY 音源、SF2 选择与授权检查清单
 - [第三方声明](THIRD_PARTY_NOTICES.md)：当前内置音源与库的许可证
+- [项目进度与交接](docs/status.md)：已实现功能、各组启动清单、待决策
 
 ## 协作方式
 
