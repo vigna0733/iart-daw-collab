@@ -71,8 +71,21 @@ export function createDemoRoom(): RoomGateway {
     },
     async updateTrackSettings(trackId, patch) {
       const track = getTrack(trackId);
-      const next = { ...track, mixer: { ...track.mixer, ...patch } };
-      assertValid(validateTrack(next, state.project), '混音设置无效');
+      const { instrument, effects, ...mixer } = patch;
+      if ((instrument || effects) && track.ownerId !== selfId) {
+        throw new Error('这条音轨仅供只读查看。');
+      }
+      const next: Track = {
+        ...track,
+        ...(instrument ? { instrument: { ...instrument } } : {}),
+        ...(effects ? { effects: {
+          chorus: { ...effects.chorus },
+          delay: { ...effects.delay },
+          reverb: { ...effects.reverb }
+        } } : {}),
+        mixer: { ...track.mixer, ...mixer }
+      };
+      assertValid(validateTrack(next, state.project), '音轨设置无效');
       replaceTrack(next);
     },
     async saveClip(trackId, clip) {

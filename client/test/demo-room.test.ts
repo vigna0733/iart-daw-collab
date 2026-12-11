@@ -30,6 +30,26 @@ describe('arrangement demo and shared model', () => {
     expect(first.tracks).toHaveLength(3);
   });
 
+  it('updates the owned track sound and effects but keeps read-only tracks on local mix only', async () => {
+    const room = createDemoRoom();
+    await room.updateTrackSettings('drums', {
+      instrument: { kind: 'sampler', preset: 'piano' },
+      effects: { chorus: { mix: 0.3 }, delay: { time: 0.4, feedback: 0.2, mix: 0.1 }, reverb: { mix: 0.25 } },
+      volume: 0.55,
+      pan: -0.2
+    });
+    const drums = room.getProject().tracks.find((track) => track.id === 'drums');
+    expect(drums?.instrument).toEqual({ kind: 'sampler', preset: 'piano' });
+    expect(drums?.effects.chorus.mix).toBe(0.3);
+    expect(drums?.mixer).toMatchObject({ volume: 0.55, pan: -0.2 });
+
+    await expect(room.updateTrackSettings('keys', {
+      instrument: { kind: 'synth', preset: 'pad' }
+    })).rejects.toThrow('只读');
+    await room.updateTrackSettings('keys', { pan: 0.4 });
+    expect(room.getProject().tracks.find((track) => track.id === 'keys')?.mixer.pan).toBe(0.4);
+  });
+
   it('keeps the previous grid and draft when changing the grid would invalidate notes', async () => {
     const room = createDemoRoom();
     const initial = room.getProject();

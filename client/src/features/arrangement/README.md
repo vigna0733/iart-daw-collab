@@ -1,6 +1,6 @@
 # 模块 2 · DAW 主界面
 
-模块 2 负责工程编排工作台。使用者可以在时间轴上编排音轨和片段，进入钢琴窗编辑或查看，在同一界面提交音轨、控制工程播放和调节基础混音。
+模块 2 负责工程编排工作台。使用者可以在时间轴上编排音轨和片段，进入钢琴窗编辑或查看，在同一界面提交音轨、控制工程播放、切换音色并调节混音与效果。
 
 > 工作台接入了共享模型、D 组画布钢琴窗和 E 组 Web Audio 引擎。演示房间支持在单个浏览器中试用，正式协作房间通过接口接入。[音频引擎说明](../../../README.md)
 
@@ -10,7 +10,8 @@
 | --- | --- |
 | 时间轴 | 按小节和拍绘制标尺，支持缩放、定位和跟随播放指针。 |
 | 传输控制 | 播放、暂停、继续、停止和回到开头。支持设置 BPM、拍号及吸附网格。 |
-| 音轨与片段 | 新增和删除音轨，调节音量、静音及独奏。创建、移动和缩放片段，并打开钢琴窗。 |
+| 音轨与片段 | 新增和删除音轨，调节音量、声相、静音及独奏。创建、移动和缩放片段，并打开钢琴窗。 |
+| 音色与效果 | 在编辑器通道条切换采样器/合成器音色，调整合唱、延迟和混响。换音色保留当前混音与效果，播放中从当前 tick 继续。 |
 | 草稿与共享 | 编辑本人的草稿，提交后生成新版本。通过只读入口查看同伴的已提交片段。 |
 | 工程播放 | 请求包含已提交内容的播放快照。播放期间提交的新版从下一轮生效。 |
 
@@ -29,6 +30,7 @@ pnpm dev
 2. 在播放中选中 `Blue Vibes` 并提交。确认本轮仍显示三轨。停止并重新播放，确认快照变为四轨。
 3. 打开 `Comp Piano` 的片段，确认可以查看和试听，编辑、删除和提交入口受只读权限限制。
 4. 选中自己的片段后拖动或缩放，确认位置和长度按网格吸附。有十六分音符时尝试切换到八分网格，确认界面提示冲突并保留原网格。
+5. 在通道条把 `Brush Kit` 换成钢琴音色，播放中确认从当前 tick 继续；展开「效果」调整合唱/延迟/混响，确认声音变化且刷新后保留。只读音轨只能调音量与声相。
 
 ```sh
 pnpm typecheck
@@ -42,12 +44,14 @@ pnpm build
 
 从停止状态发起播放时，工作台把指针位置传给 `requestPlayback(startTick)`。返回的 `PlaybackSnapshot` 锁定本轮的音轨版本、音色、基础混音和每轨效果。音频适配器把它交给引擎，并通过 `onPosition` 向界面提供当前 tick 和播放状态。静音/独奏和效果由引擎在通道上计算，工作台只推送完整 `MixerState`。
 
+编辑器上方的 `ChannelStrip.tsx` 把 `Track.instrument`、音量/声相和 `Track.effects` 集中到一条通道条。改动先写入 `RoomGateway.updateTrackSettings()`，再同步到正在播放的通道：`setTrackInstrument()` 会重建该轨乐器并从当前 tick 继续，`setTrackEffects()` 实时更新插入效果。只读音轨的音色和效果被锁定，音量/声相仍可本地监听。
+
 | 对接模块 | 模块 2 使用的接口 |
 | --- | --- |
 | 音乐模型与时间核心 | 从 `@iart/shared` 调用 `ticksPerBar`、`ticksPerGrid`、`snapTick`、`ticksToSeconds` 和 `validateClip`。 |
 | 钢琴窗 | `PianoRollProps` 提供 `clip`、`timing`、`mode` 和 `onPreview`。编辑模式通过 `onChange` 回传修改，音符和试听力度使用 MIDI `0–127`。 |
-| 音频引擎 | `AudioEnginePort` 提供 `unlock`、`loadSnapshot`、`play`、`pause`、`stop`、`seek`、`onPosition`、`setTrackMix` 和 `previewNote`。 |
-| 协作房间 | `RoomGateway` 提供 `getProject`、`subscribe`、`setTiming`、`saveClip`、`commitTrack`、`requestPlayback(startTick)` 以及音轨和混音操作。 |
+| 音频引擎 | `AudioEnginePort` 提供 `unlock`、`loadSnapshot`、`play`、`pause`、`stop`、`seek`、`onPosition`、`setTrackMix`、`setTrackInstrument`、`setTrackEffects` 和 `previewNote`。 |
+| 协作房间 | `RoomGateway` 提供 `getProject`、`subscribe`、`setTiming`、`saveClip`、`commitTrack`、`requestPlayback(startTick)`；`updateTrackSettings` 接受混音、音色和效果。 |
 
 ## 当前集成状态
 
@@ -55,4 +59,5 @@ pnpm build
 
 1. **已接入**：`client/src/main.tsx` 挂载 `ArrangementPage({ room, audio, PianoRoll })`，切换工程时按 `roomId` 重建页面。
 2. **已接入**：`PianoRollView.tsx` 把 D 组画布编辑器注入 `PianoRoll` 插槽；`audio-adapter.ts` 驱动 E 组 `createAudioEngine()`，把 tick 和结束事件转换成 `{ tick, state }`。[音频引擎接口](../../../README.md#音频引擎-api)
-3. **待接入**：用 F 组真实 `RoomGateway` 替换 `createDemoRoom()`。提交时携带草稿的 `baseRevision`，播放请求与 `play:snapshot` 按 `requestId` 对应。用两个浏览器验收草稿权限、只读共享和快照版本。
+3. **已接入**：`ChannelStrip.tsx` 暴露内置音色库、音量/声相与每轨效果；音色和效果写入 `Track`，并通过引擎的 `setTrackInstrument` / `setTrackEffects` 立即生效。
+4. **待接入**：用 F 组真实 `RoomGateway` 替换 `createDemoRoom()`。提交时携带草稿的 `baseRevision`，播放请求与 `play:snapshot` 按 `requestId` 对应。用两个浏览器验收草稿权限、只读共享和快照版本。

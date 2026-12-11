@@ -26,7 +26,9 @@ pnpm dev
 - 播放从 `requestPlayback(startTick)` 生成 `PlaybackSnapshot`，只包含已提交音轨；
 - 音频适配器 `features/arrangement/audio-adapter.ts` 直接驱动 E 组 `AudioEngine`；
 - 钢琴窗通过 `features/pianoroll/PianoRollView.tsx` 注入 D 组画布编辑器；
-- 音量、静音、独奏作用于当前播放通道，引擎负责全局 solo/mute 可听性。
+- 编辑器通道条 `features/arrangement/ChannelStrip.tsx` 提供音色切换、音量/声相和每轨效果；
+- 音量、静音、独奏作用于当前播放通道，引擎负责全局 solo/mute 可听性；
+- 换音色通过引擎 `setTrackInstrument` 保留混音/效果并从当前 tick 继续，效果通过 `setTrackEffects` 实时更新。
 
 ## 音频引擎 API
 

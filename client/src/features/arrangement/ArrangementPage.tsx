@@ -1,8 +1,9 @@
 import { createClip, isCommitted, snapTick, ticksPerBar, ticksPerGrid, validateClip } from '@iart/shared';
-import type { Clip, MixerState, PlaybackSnapshot } from '@iart/shared';
+import type { Clip, InstrumentRef, MixerState, PlaybackSnapshot, TrackEffects } from '@iart/shared';
 import { ArrowUpFromLine, AudioLines, ChevronDown, CircleHelp, FolderClosed, LockKeyhole, Minus, Music2, PanelBottom, Plus, Trash2, Waves } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ArrangementPageProps, ArrangementTrack, PlaybackPosition, Timing } from './contracts';
+import { ChannelStrip } from './ChannelStrip';
 import { hasDraftChanges, instrumentName, positionLabel, projectBars, visibleClips } from './project-view';
 import { Timeline } from './Timeline';
 import type { Selection } from './Timeline';
@@ -167,6 +168,26 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
     });
   }
 
+  function changeInstrument(trackId: string, instrument: InstrumentRef) {
+    void run(async () => {
+      await room.updateTrackSettings(trackId, { instrument });
+      // The engine only knows committed snapshot tracks; a draft picks up the
+      // new sound on the next playback request.
+      if (activeSnapshot.current?.tracks.some((entry) => entry.trackId === trackId)) {
+        await audio.setTrackInstrument(trackId, instrument);
+      }
+    });
+  }
+
+  function changeEffects(trackId: string, effects: TrackEffects) {
+    void run(async () => {
+      await room.updateTrackSettings(trackId, { effects });
+      if (activeSnapshot.current?.tracks.some((entry) => entry.trackId === trackId)) {
+        audio.setTrackEffects(trackId, effects);
+      }
+    });
+  }
+
   function changeTiming(next: Timing) {
     if (project.canEditTiming) void run(() => room.setTiming(next));
   }
@@ -223,7 +244,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
             <button type="button" className="commit-button" disabled={!track || !hasDraftChanges(track) || committing} onClick={() => void commit()}><ArrowUpFromLine size={15} />{committing ? '提交中' : '提交音轨'}</button>
           </div>
         </div>
-        <Timeline project={project} selection={selection} position={position.tick} bars={bars} zoom={zoomLevels[zoomIndex] ?? 100} onSelect={choose} onSeek={(tick) => { if (!playRequest.current) audio.seek(tick); }} onAddTrack={addTrack} onCreateClip={createNewClip} onEditClip={updateClip} onMix={changeMix} onOpenClip={() => setEditorOpen(true)} />
+        <Timeline project={project} selection={selection} position={position.tick} bars={bars} zoom={zoomLevels[zoomIndex] ?? 100} onSelect={choose} onSeek={(tick) => { if (!playRequest.current) audio.seek(tick); }} onAddTrack={addTrack} onCreateClip={createNewClip} onEditClip={updateClip} onMix={changeMix} onOpenMixer={(trackId) => { choose({ trackId }); setEditorOpen(true); }} onOpenClip={() => setEditorOpen(true)} />
 
         <div className="editor">
           <div className="editor-header">
@@ -233,6 +254,12 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
           </div>
           {editorOpen && (
             <div className="editor-body" id="clip-editor">
+              {track && (
+                <ChannelStrip key={track.id} track={track}
+                  onMix={(patch) => changeMix(track.id, patch)}
+                  onInstrument={(instrument) => changeInstrument(track.id, instrument)}
+                  onEffects={(effects) => changeEffects(track.id, effects)} />
+              )}
               <aside className="editor-info">
                 <span className={`editor-art${track ? ` color-${track.color}` : ''}`}><Music2 size={19} /></span>
                 <div><strong>{clip?.name ?? track?.name ?? '片段'}</strong><p>{track ? `${track.name}${clip ? ` · ${positionLabel(clip.start, timing)}` : ` · ${instrumentName(track.instrument)}`}` : '从时间轴中选择'}</p></div>

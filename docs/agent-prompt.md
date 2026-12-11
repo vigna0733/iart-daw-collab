@@ -66,7 +66,8 @@
 - 基础版本已完成：`client/src/features/arrangement/` + `client/src/main.tsx`；
 - 当前用 `createDemoRoom()` 本地房间，下一步替换为 F 组真实 `RoomGateway`；
 - 保持 `PlaybackSnapshot` 驱动播放，不直接读编辑草稿；
-- 混音/独奏/效果变更通过 `AudioEnginePort.setTrackMix` 下发，引擎负责可听性。
+- 混音/独奏变更通过 `AudioEnginePort.setTrackMix` 下发，引擎负责可听性；
+- `ChannelStrip.tsx` 已接入音色切换与每轨效果：`setTrackInstrument` / `setTrackEffects`，设置写入 `updateTrackSettings()`。
 
 ### D 组：钢琴窗
 

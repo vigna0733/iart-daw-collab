@@ -1,6 +1,6 @@
 import { isCommitted, snapTick, ticksPerBar, ticksPerGrid } from '@iart/shared';
 import type { Clip, MixerState } from '@iart/shared';
-import { AudioLines, Drum, Layers2, LockKeyhole, Piano, Plus, Volume2, Waves } from 'lucide-react';
+import { AudioLines, Drum, Layers2, LockKeyhole, Piano, Plus, SlidersHorizontal, Volume2, Waves } from 'lucide-react';
 import { Fragment, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import type { ArrangementProject, ArrangementTrack } from './contracts';
@@ -20,6 +20,7 @@ interface Props {
   onCreateClip(track: ArrangementTrack, tick: number): void;
   onEditClip(track: ArrangementTrack, clip: Clip): void;
   onMix(trackId: string, patch: Partial<MixerState>): void;
+  onOpenMixer(trackId: string): void;
   onOpenClip(): void;
 }
 
@@ -31,7 +32,7 @@ function fits(track: ArrangementTrack, clip: Clip, total: number) {
     && visibleClips(track).every((other) => other.id === clip.id || other.start >= clip.start + clip.duration || other.start + other.duration <= clip.start);
 }
 
-export function Timeline({ project, selection, position, bars, zoom, onSelect, onSeek, onAddTrack, onCreateClip, onEditClip, onMix, onOpenClip }: Props) {
+export function Timeline({ project, selection, position, bars, zoom, onSelect, onSeek, onAddTrack, onCreateClip, onEditClip, onMix, onOpenMixer, onOpenClip }: Props) {
   const scroll = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const autoFollow = useRef(0);
@@ -137,6 +138,7 @@ export function Timeline({ project, selection, position, bars, zoom, onSelect, o
                   <span className="track-number">{String(index + 1).padStart(2, '0')}</span>
                   <button type="button" className="mix-toggle" aria-pressed={track.mixer.muted} aria-label={`静音 ${track.name}`} title="静音" onClick={() => onMix(track.id, { muted: !track.mixer.muted })}>M</button>
                   <button type="button" className="mix-toggle" aria-pressed={track.mixer.soloed} aria-label={`独奏 ${track.name}`} title="独奏" onClick={() => onMix(track.id, { soloed: !track.mixer.soloed })}>S</button>
+                  <button type="button" className="mix-toggle mixer-toggle" aria-label={`音色与效果 ${track.name}`} title="音色与效果" onClick={() => onOpenMixer(track.id)}><SlidersHorizontal size={12} /></button>
                   <label className="volume-control"><Volume2 size={12} /><input type="range" min={0} max={1} step={0.01} value={track.mixer.volume} style={{ '--volume': `${track.mixer.volume * 100}%` } as CSSProperties} aria-label={`${track.name} 音量`} title={`音量 ${Math.round(track.mixer.volume * 100)}%`} onChange={(event) => onMix(track.id, { volume: Number(event.target.value) })} /></label>
                 </div>
               </div>

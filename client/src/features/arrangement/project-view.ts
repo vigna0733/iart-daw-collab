@@ -57,6 +57,54 @@ const instrumentNames: Record<string, string> = {
   pad: '氛围合成器'
 };
 
+export interface InstrumentOption {
+  value: string;
+  label: string;
+  ref: InstrumentRef;
+}
+
+function option(preset: string, label: string, kind: InstrumentRef['kind']): InstrumentOption {
+  return { value: `${kind}:${preset}`, label, ref: { kind, preset } };
+}
+
+/** Built-in sound library exposed by the workbench channel strip. */
+export const instrumentGroups: { label: string; items: InstrumentOption[] }[] = [
+  {
+    label: '采样器',
+    items: [
+      option('piano', '钢琴 · Upright KW', 'sampler'),
+      option('strings-cc0', '弦乐 · Synth Strings', 'sampler'),
+      option('drums-cc0', '鼓组 · Synth Percussion', 'sampler')
+    ]
+  },
+  {
+    label: '合成器',
+    items: [
+      option('basic-saw', '锯齿波', 'synth'),
+      option('basic-square', '方波', 'synth'),
+      option('soft-triangle', '三角波', 'synth'),
+      option('basic-sine', '正弦波', 'synth'),
+      option('pluck', '拨弦', 'synth'),
+      option('pad', '氛围 Pad', 'synth')
+    ]
+  }
+];
+
+export const instrumentOptions = instrumentGroups.flatMap((group) => group.items);
+
+export function instrumentValue(instrument: InstrumentRef) {
+  return `${instrument.kind}:${instrument.preset}`;
+}
+
+export function instrumentFromValue(value: string): InstrumentRef | undefined {
+  const separator = value.indexOf(':');
+  if (separator < 0) return undefined;
+  const kind = value.slice(0, separator);
+  const preset = value.slice(separator + 1);
+  if ((kind !== 'sampler' && kind !== 'synth') || !preset) return undefined;
+  return { kind, preset };
+}
+
 export function instrumentFamily(instrument: InstrumentRef) {
   return instrumentFamilies[instrument.preset] ?? 'other';
 }

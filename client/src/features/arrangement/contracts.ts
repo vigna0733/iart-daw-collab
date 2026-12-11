@@ -1,9 +1,11 @@
-import type { Clip, MixerState, PlaybackSnapshot, Project, Tick, Track, TrackDraft } from '@iart/shared';
+import type { Clip, InstrumentRef, MixerState, PlaybackSnapshot, Project, Tick, Track, TrackDraft, TrackEffects } from '@iart/shared';
 import type { ComponentType } from 'react';
 
 export type TrackColor = 'amber' | 'teal' | 'lilac' | 'rose';
 export type Timing = Pick<Project, 'bpm' | 'timeSignature' | 'grid' | 'ppq'>;
 export type TrackMix = Pick<MixerState, 'volume' | 'pan' | 'muted' | 'soloed'>;
+/** Local track settings: channel strip mixer plus the track's sound and inserts. */
+export type TrackSettingsPatch = Partial<MixerState> & Partial<Pick<Track, 'instrument' | 'effects'>>;
 
 export interface ArrangementTrack extends Track {
   ownerName: string;
@@ -26,7 +28,7 @@ export interface RoomGateway {
   setTiming(timing: Timing): Promise<void>;
   addTrack(): Promise<string>;
   removeTrack(trackId: string): Promise<void>;
-  updateTrackSettings(trackId: string, patch: Partial<MixerState>): Promise<void>;
+  updateTrackSettings(trackId: string, patch: TrackSettingsPatch): Promise<void>;
   saveClip(trackId: string, clip: Clip): Promise<void>;
   removeClip(trackId: string, clipId: string): Promise<void>;
   commitTrack(trackId: string): Promise<Track>;
@@ -44,6 +46,8 @@ export interface AudioEnginePort {
   seek(tick: number): void;
   onPosition(listener: (position: PlaybackPosition) => void): () => void;
   setTrackMix(trackId: string, mix: TrackMix): void;
+  setTrackInstrument(trackId: string, instrument: InstrumentRef): Promise<void>;
+  setTrackEffects(trackId: string, effects: TrackEffects): void;
   previewNote(trackId: string, pitch: number, velocity: number): Promise<void>;
 }
 

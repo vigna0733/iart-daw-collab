@@ -2,7 +2,7 @@
 
 > 快照日期：2026-12-11
 > 基线提交：`96e6d8b` + 工作台集成分支 `feat/arrangement-workspace-rebased`
-> 测试：**78 passed**（shared 45 + client 33）
+> 测试：**79 passed**（shared 45 + client 34）
 
 本文用于让 F / G / H 组直接接手当前成果。E 组（BE）完成了模型、音频引擎、采样/合成音源、混音和效果；C 组的 DAW 工作台与 D 组的钢琴窗已合并进同一前端。
 
@@ -71,7 +71,7 @@ DAW 工作台（`Blue Hour`，12 小节爵士蓝调，132 BPM）：
 | 混音/独奏/静音 | `channel.ts` | 增益、声相、全局 solo/mute 计算 |
 | 每轨效果 | `effects.ts` | Chorus / Delay / Reverb，程序生成 IR |
 | 离线渲染 | `offline.ts` | `renderSnapshotToBuffer`，支持采样/合成/效果 |
-| 测试 | `test/*.test.ts` | 33 个 |
+| 测试 | `test/*.test.ts` | 34 个 |
 
 音频链路：
 
@@ -115,6 +115,9 @@ Instrument
 - 离线渲染（4.5 秒约 250ms，峰值正常）；
 - DAW 工作台加载、播放、暂停、停止、BPM/拍号显示；
 - 播放中 M/S 实时改变通道增益，solo 只保留目标轨；
+- 工作台通道条切换音色，播放中从当前 tick 继续并保留混音/效果；
+- 工作台调整音量/声相与合唱/延迟/混响，写入 `Track` 并实时生效；
+- 只读音轨锁定音色和效果，音量/声相仍可本地监听；
 - D 组画布钢琴窗在 DAW 编辑器区域挂载，点击空白格写入草稿；
 - `/audio-demo.html` 与 `/pianoroll.html` 独立入口；
 - 无 console 错误（真实用户操作路径）。
