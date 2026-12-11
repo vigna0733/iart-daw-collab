@@ -4,7 +4,7 @@ import type { TrackColor } from '../features/arrangement/contracts';
 import { createSeed, demoInstrument, linId, selfId, trackPalette } from './project';
 import type { DemoState } from './project';
 
-const storageKey = 'iart:night-signals:arrangement-v3';
+const storageKey = 'iart:night-signals:arrangement-v4';
 const previousKey = 'iart:night-signals:arrangement-v2';
 const legacyKey = 'iart:night-signals:arrangement-v1';
 

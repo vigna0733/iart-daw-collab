@@ -24,10 +24,10 @@ pnpm dev
 | 音频自测 | `/audio-demo.html` | E 组临时自测页：5 轨、M/S、FX、音色、音量/声相 |
 | 钢琴窗自测 | `/pianoroll.html` | D 组画布编辑器独立页 |
 
-DAW 工作台（`Night Signals`，8 小节）：
+DAW 工作台（`Blue Hour`，12 小节爵士蓝调，132 BPM）：
 
 - 时间轴、播放指针、缩放、定位、BPM/拍号/网格；
-- 4 条音轨：Circuit Drums / Sub Bass / Glass Keys（只读）/ Afterimage（草稿）；
+- 4 条音轨：Brush Kit / Walking Bass / Comp Piano（只读）/ Blue Vibes（草稿）；
 - 片段创建、移动、缩放，双击打开钢琴窗；
 - 草稿保存、提交、revision、只读查看；
 - 播放快照只包含已提交音轨；播放中提交不影响本轮；

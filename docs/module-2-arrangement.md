@@ -9,7 +9,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-通过 Vite 打印的地址打开 `Night Signals`。`Glass Keys` 是同伴的只读音轨，`Afterimage` 初始只有草稿。示例草稿和提交版本保存在当前浏览器（`iart:night-signals:arrangement-v3`），旧 v1/v2 数据会在读入时迁移。若旧网格比已保存的音符更粗，迁移会选择能保留原位置和长度的细网格。`/audio-demo.html` 是 E 组音频自测页，`/pianoroll.html` 是 D 组钢琴窗自测页。
+通过 Vite 打印的地址打开 `Blue Hour`：132 BPM、12 小节 F 爵士蓝调，`Brush Kit` / `Walking Bass` / `Comp Piano` 已提交，`Blue Vibes` 初始只有草稿。`Comp Piano` 是同伴的只读音轨。示例草稿和提交版本保存在当前浏览器（`iart:night-signals:arrangement-v4`），旧 v2/v1 数据会在读入时迁移。若旧网格比已保存的音符更粗，迁移会选择能保留原位置和长度的细网格。`/audio-demo.html` 是 E 组音频自测页，`/pianoroll.html` 是 D 组钢琴窗自测页。
 
 ```sh
 pnpm typecheck
@@ -52,7 +52,7 @@ pnpm build
 
 ## 验收
 
-- 播放初始示例，快照有三轨。播放中提交 `Afterimage`，本轮继续播放原快照。停止后再次播放，快照有四轨。
-- 打开 `Glass Keys` 的片段，确认只读标记、试听和编辑限制。移动本人的片段时，确认边界和音符采用同一套 tick 网格。
+- 播放初始示例，快照有三轨。播放中提交 `Blue Vibes`，本轮继续播放原快照。停止后再次播放，快照有四轨。
+- 打开 `Comp Piano` 的片段，确认只读标记、试听和编辑限制。移动本人的片段时，确认边界和音符采用同一套 tick 网格。
 - 在有十六分音符的示例中尝试改用八分网格，确认界面提示冲突且原网格保留。
 - 正式房间接入后，再用两个浏览器验证只读订阅和版本冲突，用手机验证实时混音。

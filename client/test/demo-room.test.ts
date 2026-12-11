@@ -66,7 +66,7 @@ describe('arrangement demo and shared model', () => {
       preset: 'piano'
     });
     expect(project.tracks.every((track) => track.effects !== undefined)).toBe(true);
-    expect(storage.has('iart:night-signals:arrangement-v3')).toBe(true);
+    expect(storage.has('iart:night-signals:arrangement-v4')).toBe(true);
   });
 
   it('migrates an older draft and committed revision without moving their notes', () => {
@@ -91,6 +91,6 @@ describe('arrangement demo and shared model', () => {
     expect(track?.content.clips[0]?.notes[0]).toEqual({ id: 'old-note', pitch: 60, start: 240, duration: 240, velocity: 64 });
     expect(track?.draft?.baseRevision).toBe(3);
     expect(track?.draft?.content.clips[0]?.notes[0]?.pitch).toBe(62);
-    expect(storage.has('iart:night-signals:arrangement-v3')).toBe(true);
+    expect(storage.has('iart:night-signals:arrangement-v4')).toBe(true);
   });
 });

@@ -20,7 +20,7 @@ pnpm dev
 
 ## DAW 工作台
 
-- 时间轴、播放指针、8 小节演示工程 `Night Signals`；
+- 时间轴、播放指针、12 小节爵士蓝调演示工程 `Blue Hour`（132 BPM）；
 - 音轨/片段创建、移动、缩放、双击打开钢琴窗；
 - 本地演示房间：草稿、提交、revision、只读查看；
 - 播放从 `requestPlayback(startTick)` 生成 `PlaybackSnapshot`，只包含已提交音轨；
@@ -109,7 +109,7 @@ src/audio/
   types.ts      AudioEngine / InstrumentAdapter 接口
 src/features/arrangement/  DAW 工作台（C 组）：时间轴、传输、房间、音频适配器
 src/features/pianoroll/   钢琴窗（D 组）+ PianoRollView React 适配器
-src/demo/                  Night Signals 本地演示房间与种子工程
+src/demo/                  Blue Hour 本地演示房间与爵士蓝调种子工程
 src/demo.ts                E 组 5 轨快照演示
 src/main.tsx               DAW 入口（React）
 src/main.ts               E 组自测页入口（/audio-demo.html）
