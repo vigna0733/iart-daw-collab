@@ -5,6 +5,9 @@ export default defineConfig({
     port: 5173
   },
   build: {
-    target: "es2022"
+    target: "es2022",
+    rolldownOptions: {
+      input: { main: "index.html", performance: "performance.html" }
+    }
   }
 });
