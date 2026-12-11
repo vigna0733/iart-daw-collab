@@ -12,6 +12,8 @@ pnpm dev
 
 `pnpm dev` 会先构建 `@iart/shared`，再启动 Vite。首次点击「播放」才会创建 `AudioContext`（浏览器自动播放策略要求用户手势）。
 
+联调房间时，另开一个终端运行 `pnpm dev:server`，再从工作台顶部展开「协作房间」。创建房间后可用房间 ID 和编辑或只读邀请码在另一个浏览器加入。[后端接口与本地联调](../server/README.md)
+
 | 页面 | 地址 | 用途 |
 | --- | --- | --- |
 | DAW 工作台 | `/` | C 组编排界面 + D 组钢琴窗 + E 组音频引擎 |
@@ -22,13 +24,13 @@ pnpm dev
 
 - 时间轴、播放指针、12 小节爵士蓝调演示工程 `Blue Hour`（132 BPM）；
 - 音轨/片段创建、移动、缩放、双击打开钢琴窗；
-- 本地演示房间：草稿、提交、revision、只读查看；
+- 本地演示与协作房间均支持草稿、提交、revision 和只读查看；
 - 播放从 `requestPlayback(startTick)` 生成 `PlaybackSnapshot`，只包含已提交音轨；
 - 音频适配器 `features/arrangement/audio-adapter.ts` 直接驱动 E 组 `AudioEngine`；
 - 钢琴窗通过 `features/pianoroll/PianoRollView.tsx` 注入 D 组画布编辑器；
 - 编辑器通道条 `features/arrangement/ChannelStrip.tsx` 提供音色切换、音量/声相和每轨效果；
 - 音量、静音、独奏作用于当前播放通道，引擎负责全局 solo/mute 可听性；
-- 换音色通过引擎 `setTrackInstrument` 保留混音/效果并从当前 tick 继续，效果通过 `setTrackEffects` 实时更新。
+- 本地演示支持实时换音色和效果。协作房间把音色和效果作为草稿随音轨提交，从下一轮快照生效。
 
 ## 音频引擎 API
 
@@ -71,7 +73,7 @@ engine.onEnded(() => { /* 回到起点 */ });
 - **声部上限**：每轨默认 32 个复音，超出时淘汰最老的声部。
 - **异步音源**：`play()` 会等待所有采样 `ready`；加载期间 `stop()` 可以取消等待。
 - **单轨换音色**：`setTrackInstrument()` 只替换一条轨的乐器，保留音量/声相；播放中会暂停并从当前 tick 继续。自测页每条轨有音色下拉框。
-- **solo / mute**：引擎按全局状态计算可听性；任一轨 solo 时，只播放 solo 且未静音的轨。自测页每条轨有 M/S 按钮。当前为本地混音状态，尚未提交/广播。
+- **solo / mute**：引擎按全局状态计算可听性。自测页保存本地混音，协作房间通过 `track:mix` 同步基础混音。
 - **每轨效果**：`Instrument → Chorus/Delay/Reverb → Gain → Pan → master`。效果为并联湿声，干声保持 1；混响用程序生成 IR，不依赖外部文件。自测页每条轨有 FX 面板。
 
 ## 采样音源
@@ -131,7 +133,6 @@ pnpm --filter @iart/client typecheck
 
 - SF3 与 `spessasynth` 路径（SF2 已通过 `smplr` 的 `Soundfont2` 接入）；
 - 用户采样 manifest 加载器与 SFZ 子集解析；
-- 音色/效果/混音变更的提交与广播（F 服务端）；
 - 导出 `.wav`（`renderSnapshotToBuffer` 已支持采样、合成与效果）；
-- 与 F 组的 `play:snapshot` 消息对接；
+- 手机表演页接入同一房间并完成真机验收；
 - 音频链路的自动化测试（OfflineAudioContext 渲染 + RMS 断言）。

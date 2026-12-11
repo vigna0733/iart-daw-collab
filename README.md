@@ -2,7 +2,7 @@
 
 一个**类同步文档的网页音乐即兴工作站**：多名用户可同时编辑同一首音乐工程，并实时演奏。
 
-> 当前已有可运行的 DAW 工作台（本地演示房间）、钢琴窗和 Web Audio 音频引擎；协作后端与传感器表演端仍在开发。
+> 本地集成版提供 DAW 工作台、画布钢琴窗、Web Audio 音频引擎及 WebSocket 房间。
 
 ## 目标功能
 
@@ -25,7 +25,7 @@
 └── README.md
 ```
 
-> `shared/` 已完成模型、时间换算、校验与协议；`client/` 已有 DAW 工作台、钢琴窗、音频引擎与采样/合成音源（见 [client/README.md](client/README.md)）；`server/` 仍为占位。
+> `shared/` 提供模型、校验和协议。`client/` 提供工作台和自测页。`server/` 提供内存房间、版本提交与实时混音转发。
 
 ## 文档
 
@@ -34,6 +34,7 @@
 - [共享模型契约](shared/README.md)：tick/网格约定、提交与快照语义、协议消息
 - [前端说明](client/README.md)：DAW 工作台、钢琴窗、播放调度、混音与自测页
 - [DAW 工作台交接](docs/module-2-arrangement.md)：编排界面、房间接口与验收
+- [协作后端](server/README.md)：房间 API、权限、播放和混音协议
 - [内置音源与合成评估](docs/instrument-feasibility.md)：采样/SF2/SFZ、WebCLAP、VCV Rack 与推荐路线
 - [采样交付规格](docs/sample-spec.md)：WAV/SF2/SFZ 的格式、映射、命名、打包与验收
 - [可授权采样来源](docs/sample-sources.md)：CC0/CC BY 音源、SF2 选择与授权检查清单
@@ -59,9 +60,9 @@
 - [x] 每轨效果：Chorus / Delay / Reverb + FX 面板
 - [x] C 组 DAW 工作台：时间轴、传输、片段、草稿/提交、本地演示房间
 - [x] D 组钢琴窗：画布网格、音符编辑、力度、撤销、只读
-- [ ] C 组接入 F 组真实房间（当前为 `createDemoRoom()`）
+- [x] C 组接入 F 组 WebSocket 房间并完成本地联调
 - [ ] SF3 与用户采样 manifest 加载器（SF2 已接入）
-- [ ] 实时协作传输：WebSocket / WebRTC
+- [x] 实时协作传输首版：WebSocket
 - [ ] 传感器数据来源与映射（DeviceOrientation、陀螺仪、外部硬件）
 - [x] 节拍网格与音符量化的数据结构（`shared/`）
 

@@ -1,8 +1,8 @@
 # 项目进度与交接说明
 
 > 快照日期：2026-12-11
-> 基线提交：`96e6d8b` + 工作台集成分支 `feat/arrangement-workspace-rebased`
-> 测试：**79 passed**（shared 45 + client 34）
+> 基线提交：`40557da`，本地 C/F 集成分支 `feat/local-daw-collaboration`
+> 测试：**83 passed**（shared 45 + client 34 + server 4）
 
 本文用于让 F / G / H 组直接接手当前成果。E 组（BE）完成了模型、音频引擎、采样/合成音源、混音和效果；C 组的 DAW 工作台与 D 组的钢琴窗已合并进同一前端。
 
@@ -32,6 +32,8 @@ DAW 工作台（`Blue Hour`，12 小节爵士蓝调，132 BPM）：
 - 草稿保存、提交、revision、只读查看；
 - 播放快照只包含已提交音轨；播放中提交不影响本轮；
 - 每轨音量、静音、独奏；引擎按全局 solo/mute 计算可听性。
+
+协作联调另开终端运行 `pnpm dev:server`，再打开工作台的「协作房间」。本地可建房、用邀请码加入、私有编辑、提交和只读订阅。播放由发起端出声，其他端显示快照状态。[联调步骤](module-2-arrangement.md)
 
 ---
 
@@ -128,21 +130,19 @@ Instrument
 
 | 组 | 未实现 |
 | --- | --- |
-| C | 正式房间接入（F 服务端）；当前为本地演示房间 |
-| D | 与 C 的正式房间联调；当前画布编辑器已注入 DAW |
-| F | 服务端：房间、WebSocket、revision、提交、播放快照广播、在线成员 |
-| G | 传感器表演页：权限、标定、方位→声相/音量映射、限频 |
+| C / D | 本地房间联调已通过。正式部署与团队集成验收待进行。 |
+| F | 已实现内存房间。进程重启后状态恢复待完善。 |
+| G | 手机表演页正式接入房间及真机验收待进行。 |
 | H | CI、E2E、开发环境文档、部署、兼容性测试 |
 | E | SF3、用户采样 manifest、音色/效果预设、移动端性能测试 |
 
 当前限制：
 
-- solo/mute/效果的改动是**本地状态**，还没有提交/广播；
-- 只有 `PlaybackSnapshot` 驱动播放，没有 WebSocket 客户端；
-- DAW 工作台使用 `createDemoRoom()` 本地演示房间，F 服务端完成后需替换 `RoomGateway`；
+- 协作房间广播基础混音，音色与效果随音轨提交，下一轮快照生效；
+- 房间状态在服务端内存中，播放由发起端渲染；
 - 效果顺序固定为 Chorus → Delay → Reverb 并联，没有旁通/预设；
 - 没有音频轨（AudioClip），只有 MIDI/音符轨；
-- 自动化测试只覆盖纯函数，真实音频靠人工验收。
+- 已有本地服务器集成测试和双浏览器验收，浏览器 CI 与音频质量测试待补。
 
 ---
 
@@ -150,7 +150,7 @@ Instrument
 
 ### C 组：DAW 主界面
 
-**状态**：基础版本已完成，入口 `client/src/main.tsx`，代码在 `client/src/features/arrangement/`。当前使用 `createDemoRoom()` 本地房间，下一步替换为 F 组真实房间。
+**状态**：入口在 `client/src/main.tsx`。默认打开本地演示，从「协作房间」使用 `WebSocketRoomGateway` 接入 F 组服务。
 
 先读：
 
@@ -187,7 +187,7 @@ await engine.setTrackInstrument(trackId, ref);
 
 ### D 组：钢琴窗
 
-**状态**：已完成并合并（PR #6），通过 `client/src/features/pianoroll/PianoRollView.tsx` 注入 DAW。下一步与 C 的正式房间联调并补充 E2E。
+**状态**：已完成并合并（PR #6），通过 `PianoRollView.tsx` 注入 DAW，已在两个本地浏览器会话中验证编辑与只读。
 
 先读：
 
@@ -225,7 +225,7 @@ await engine.setTrackInstrument(trackId, ref);
 6. 只读订阅；
 7. `live:control` 转发（不落库）。
 
-建议先做**单房间、内存状态**，不要一开始上数据库/CRDT。
+本地已实现内存房间。HTTP 签发编辑、只读和表演令牌，WebSocket 负责房间状态与事件。详见 [运行与接口](../server/README.md)。
 
 ### G 组：传感器表演端
 
@@ -274,7 +274,7 @@ await engine.setTrackInstrument(trackId, ref);
 ## 6. 命令与检查
 
 ```bash
-pnpm test        # 61 tests
+pnpm test        # 83 tests
 pnpm typecheck
 pnpm build
 pnpm dev
@@ -287,7 +287,7 @@ shared/          模型、时间、校验、协议
 client/          音频引擎、音源、效果、自测页
 client/public/   CC0 SF2 资产
 docs/            分工、调研、采样规格、进度
-server/          占位（F 组）
+server/          内存房间、WebSocket、版本与实时混音（F 组）
 ```
 
 ---

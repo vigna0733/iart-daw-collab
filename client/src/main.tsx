@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { createAudioEngine } from './audio/engine';
 import { createDemoRoom } from './demo/room';
-import { ArrangementPage } from './features/arrangement/ArrangementPage';
+import { RoomWorkbench } from './features/arrangement/RoomWorkbench';
 import { createArrangementAudio } from './features/arrangement/audio-adapter';
 import { PianoRollView } from './features/pianoroll/PianoRollView';
 
@@ -15,8 +15,8 @@ if (import.meta.env.DEV) {
 }
 
 createRoot(root).render(
-  <ArrangementPage
-    room={createDemoRoom()}
+  <RoomWorkbench
+    demoRoom={createDemoRoom()}
     audio={createArrangementAudio(engine)}
     PianoRoll={PianoRollView}
   />

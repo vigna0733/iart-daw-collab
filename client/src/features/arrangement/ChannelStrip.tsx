@@ -47,6 +47,7 @@ function EffectSlider({ label, value, min, max, step, display, disabled, onChang
 export function ChannelStrip({ track, onMix, onInstrument, onEffects }: Props) {
   const [fxOpen, setFxOpen] = useState(false);
   const editable = track.canEdit;
+  const mixerLocked = track.canMix === false;
   const current = instrumentValue(track.instrument);
   const known = instrumentOptions.some((option) => option.value === current);
   const effects = track.effects;
@@ -71,7 +72,7 @@ export function ChannelStrip({ track, onMix, onInstrument, onEffects }: Props) {
         <span className="channel-hint"><SlidersHorizontal size={15} /></span>
         <div>
           <strong>{track.name}</strong>
-          <small>{editable ? '音色与效果可编辑' : '只读音轨 · 可调监听混音'}</small>
+          <small>{editable ? '音色与效果可编辑' : mixerLocked ? '只读音轨' : '只读音轨 · 可调监听混音'}</small>
         </div>
       </div>
 
@@ -95,6 +96,7 @@ export function ChannelStrip({ track, onMix, onInstrument, onEffects }: Props) {
         <Volume2 size={12} />
         <span>音量</span>
         <input type="range" min={0} max={1} step={0.01} value={track.mixer.volume}
+          disabled={mixerLocked}
           style={{ '--volume': `${track.mixer.volume * 100}%` } as CSSProperties}
           aria-label={`${track.name} 音量`}
           onChange={(event) => onMix({ volume: Number(event.target.value) })} />
@@ -104,6 +106,7 @@ export function ChannelStrip({ track, onMix, onInstrument, onEffects }: Props) {
       <label className="channel-slider">
         <span>声相</span>
         <input type="range" min={-1} max={1} step={0.01} value={track.mixer.pan}
+          disabled={mixerLocked}
           aria-label={`${track.name} 声相`}
           onChange={(event) => onMix({ pan: Number(event.target.value) })} />
         <output>{panLabel(track.mixer.pan)}</output>

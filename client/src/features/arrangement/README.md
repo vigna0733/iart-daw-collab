@@ -2,7 +2,7 @@
 
 模块 2 负责工程编排工作台。使用者可以在时间轴上编排音轨和片段，进入钢琴窗编辑或查看，在同一界面提交音轨、控制工程播放、切换音色并调节混音与效果。
 
-> 工作台接入了共享模型、D 组画布钢琴窗和 E 组 Web Audio 引擎。演示房间支持在单个浏览器中试用，正式协作房间通过接口接入。[音频引擎说明](../../../README.md)
+> 工作台接入了共享模型、D 组画布钢琴窗、E 组音频引擎和 F 组 WebSocket 房间。单浏览器可运行 `Blue Hour` 演示，协作房间使用独立的本地后端。[音频引擎说明](../../../README.md) · [协作后端](../../../../server/README.md)
 
 ## 功能
 
@@ -44,7 +44,7 @@ pnpm build
 
 从停止状态发起播放时，工作台把指针位置传给 `requestPlayback(startTick)`。返回的 `PlaybackSnapshot` 锁定本轮的音轨版本、音色、基础混音和每轨效果。音频适配器把它交给引擎，并通过 `onPosition` 向界面提供当前 tick 和播放状态。静音/独奏和效果由引擎在通道上计算，工作台只推送完整 `MixerState`。
 
-编辑器上方的 `ChannelStrip.tsx` 把 `Track.instrument`、音量/声相和 `Track.effects` 集中到一条通道条。改动先写入 `RoomGateway.updateTrackSettings()`，再同步到正在播放的通道：`setTrackInstrument()` 会重建该轨乐器并从当前 tick 继续，`setTrackEffects()` 实时更新插入效果。只读音轨的音色和效果被锁定，音量/声相仍可本地监听。
+`ChannelStrip.tsx` 通过 `RoomGateway.updateTrackSettings()` 更新音色、音量、声相和效果。本地演示即时应用音色和效果，协作房间将它们随音轨提交并在下一轮快照中生效。协作房间的基础混音由音轨负责人更新，并通过服务端广播。
 
 | 对接模块 | 模块 2 使用的接口 |
 | --- | --- |
@@ -59,5 +59,5 @@ pnpm build
 
 1. **已接入**：`client/src/main.tsx` 挂载 `ArrangementPage({ room, audio, PianoRoll })`，切换工程时按 `roomId` 重建页面。
 2. **已接入**：`PianoRollView.tsx` 把 D 组画布编辑器注入 `PianoRoll` 插槽；`audio-adapter.ts` 驱动 E 组 `createAudioEngine()`，把 tick 和结束事件转换成 `{ tick, state }`。[音频引擎接口](../../../README.md#音频引擎-api)
-3. **已接入**：`ChannelStrip.tsx` 暴露内置音色库、音量/声相与每轨效果；音色和效果写入 `Track`，并通过引擎的 `setTrackInstrument` / `setTrackEffects` 立即生效。
-4. **待接入**：用 F 组真实 `RoomGateway` 替换 `createDemoRoom()`。提交时携带草稿的 `baseRevision`，播放请求与 `play:snapshot` 按 `requestId` 对应。用两个浏览器验收草稿权限、只读共享和快照版本。
+3. `ChannelStrip.tsx` 提供内置音色、音量、声相和每轨效果。
+4. `RoomWorkbench.tsx` 在协作房间注入 `WebSocketRoomGateway`。提交携带 `baseRevision`，播放请求与 `play:snapshot` 按 `requestId` 对应。双浏览器已验证草稿隔离、只读共享和快照版本。[联调说明](../../../../docs/module-2-arrangement.md)

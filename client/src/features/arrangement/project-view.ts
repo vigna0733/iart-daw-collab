@@ -8,8 +8,8 @@ export function visibleClips(track: ArrangementTrack) {
 }
 
 export function hasDraftChanges(track: ArrangementTrack) {
-  return track.canEdit && track.draft !== undefined
-    && JSON.stringify(track.draft.content) !== JSON.stringify(track.content);
+  return track.canEdit && (track.hasSoundDraft || (track.draft !== undefined
+    && JSON.stringify(track.draft.content) !== JSON.stringify(track.content)));
 }
 
 export function projectBars(project: ArrangementProject) {

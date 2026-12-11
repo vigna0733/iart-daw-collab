@@ -10,6 +10,7 @@ interface Props {
   position: PlaybackPosition;
   playbackTiming?: Timing;
   pending: boolean;
+  canPlay: boolean;
   onPlayPause(): void;
   onStop(): void;
   onRewind(): void;
@@ -18,7 +19,7 @@ interface Props {
 
 const availableMeters = ['2/4', '3/4', '4/4', '5/4', '6/8', '7/8', '9/8', '12/8'];
 
-export function Transport({ project, position, playbackTiming, pending, onPlayPause, onStop, onRewind, onTiming }: Props) {
+export function Transport({ project, position, playbackTiming, pending, canPlay, onPlayPause, onStop, onRewind, onTiming }: Props) {
   const timing: Timing = { bpm: project.bpm, timeSignature: project.timeSignature, grid: project.grid, ppq: project.ppq };
   const heardTiming = playbackTiming ?? timing;
   const meter = `${timing.timeSignature.numerator}/${timing.timeSignature.denominator}`;
@@ -45,7 +46,7 @@ export function Transport({ project, position, playbackTiming, pending, onPlayPa
     <section className="transport" aria-label="传输控制">
       <div className="transport-buttons">
         <button type="button" className="icon-button transport-side" onClick={onRewind} aria-label="回到开头" title="回到开头" disabled={pending}><Rewind size={17} /></button>
-        <button type="button" className={`play-button ${playing ? 'is-playing' : ''}`} onClick={onPlayPause} aria-label={playing ? '暂停' : position.state === 'paused' ? '继续播放' : '播放'} title={playing ? '暂停' : '播放'} disabled={pending}>
+        <button type="button" className={`play-button ${playing ? 'is-playing' : ''}`} onClick={onPlayPause} aria-label={playing ? '暂停' : position.state === 'paused' ? '继续播放' : '播放'} title={playing ? '暂停' : '播放'} disabled={pending || !canPlay}>
           {playing ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" />}
         </button>
         <button type="button" className="icon-button transport-side" onClick={onStop} aria-label="停止" title="停止" disabled={pending}><Square size={15} /></button>

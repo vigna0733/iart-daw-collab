@@ -49,7 +49,7 @@ pnpm build
 />
 ```
 
-工作台已通过 `audio-adapter.ts` 接入 E 组 Web Audio 引擎，通过 `PianoRollView.tsx` 注入 D 组画布钢琴窗，并在 `ChannelStrip.tsx` 暴露音色切换与每轨效果。`src/demo/` 提供本地房间和种子工程；`src/demo.ts` 保留 E 组 5 轨快照演示。正式房间接入后，增删音轨、混音更新与停止播放语义由 F 组对齐。独立音频自测入口为 `/audio-demo.html`，钢琴窗自测入口为 `/pianoroll.html`。
+工作台通过 `audio-adapter.ts` 接入 E 组音频引擎，通过 `PianoRollView.tsx` 注入 D 组钢琴窗。`RoomWorkbench.tsx` 切换本地演示与协作房间，`websocket-room.ts` 对接 F 组协议。`src/demo/` 保留本地房间和种子工程。独立五轨音频自测入口为 `/audio-demo.html`，钢琴窗自测入口为 `/pianoroll.html`。
 
 ## 验收
 
@@ -57,4 +57,5 @@ pnpm build
 - 打开 `Comp Piano` 的片段，确认只读标记、试听和编辑限制。移动本人的片段时，确认边界和音符采用同一套 tick 网格。
 - 在有十六分音符的示例中尝试改用八分网格，确认界面提示冲突且原网格保留。
 - 播放中把 `Brush Kit` 换成钢琴音色，确认从当前 tick 继续；展开效果调整合唱/延迟/混响，确认实时生效且刷新后保留。`Comp Piano` 为只读，音色和效果应禁用，音量和声相仍可调。
-- 正式房间接入后，再用两个浏览器验证只读订阅和版本冲突，用手机验证实时混音。
+- 协作房间使用 `pnpm dev:server` 加 `pnpm dev` 启动。用两个独立浏览器会话验证建房和加入、草稿隔离、只读、提交和快照广播。播放中的音色与效果按快照锁定，实时混音使用表演端帧。
+- 手机表演页面和移动端真机验收待接入。服务端消息与角色见 [F 组协作后端](../server/README.md)。

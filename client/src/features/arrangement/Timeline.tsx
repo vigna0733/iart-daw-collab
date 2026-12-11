@@ -109,7 +109,7 @@ export function Timeline({ project, selection, position, bars, zoom, onSelect, o
   return (
     <div className="timeline-scroll" ref={scroll} style={style}>
       <div className="timeline-table" style={{ gridTemplateRows: `41px ${'76px '.repeat(project.tracks.length)}minmax(60px, 1fr)` }}>
-        <div className="track-heading sticky-track"><span><Layers2 size={16} /> 音轨 <span className="track-count">{String(project.tracks.length).padStart(2, '0')}</span></span><button type="button" className="icon-button" title="添加音轨" aria-label="添加音轨" onClick={onAddTrack}><Plus size={17} /></button></div>
+        <div className="track-heading sticky-track"><span><Layers2 size={16} /> 音轨 <span className="track-count">{String(project.tracks.length).padStart(2, '0')}</span></span><button type="button" className="icon-button" title="添加音轨" aria-label="添加音轨" onClick={onAddTrack} disabled={project.canAddTracks === false}><Plus size={17} /></button></div>
         <div className="ruler-cell">
           <button className="ruler" type="button" aria-label="时间轴定位" title="点击时间轴定位，方向键移动一格" onClick={(event) => { if (event.detail) onSeek(snappedAt(event.clientX, event.currentTarget)); }} onKeyDown={(event) => {
             if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home') return;
@@ -136,10 +136,10 @@ export function Timeline({ project, selection, position, bars, zoom, onSelect, o
                 <span className="track-badge" title={!track.canEdit ? '只读音轨' : dirty || !committed ? '未提交' : '已提交'}>{!track.canEdit ? <LockKeyhole size={13} /> : <span className={dirty || !committed ? 'draft-dot' : 'published-dot'} />}</span>
                 <div className="track-mix">
                   <span className="track-number">{String(index + 1).padStart(2, '0')}</span>
-                  <button type="button" className="mix-toggle" aria-pressed={track.mixer.muted} aria-label={`静音 ${track.name}`} title="静音" onClick={() => onMix(track.id, { muted: !track.mixer.muted })}>M</button>
-                  <button type="button" className="mix-toggle" aria-pressed={track.mixer.soloed} aria-label={`独奏 ${track.name}`} title="独奏" onClick={() => onMix(track.id, { soloed: !track.mixer.soloed })}>S</button>
+                  <button type="button" className="mix-toggle" disabled={track.canMix === false} aria-pressed={track.mixer.muted} aria-label={`静音 ${track.name}`} title="静音" onClick={() => onMix(track.id, { muted: !track.mixer.muted })}>M</button>
+                  <button type="button" className="mix-toggle" disabled={track.canMix === false} aria-pressed={track.mixer.soloed} aria-label={`独奏 ${track.name}`} title="独奏" onClick={() => onMix(track.id, { soloed: !track.mixer.soloed })}>S</button>
                   <button type="button" className="mix-toggle mixer-toggle" aria-label={`音色与效果 ${track.name}`} title="音色与效果" onClick={() => onOpenMixer(track.id)}><SlidersHorizontal size={12} /></button>
-                  <label className="volume-control"><Volume2 size={12} /><input type="range" min={0} max={1} step={0.01} value={track.mixer.volume} style={{ '--volume': `${track.mixer.volume * 100}%` } as CSSProperties} aria-label={`${track.name} 音量`} title={`音量 ${Math.round(track.mixer.volume * 100)}%`} onChange={(event) => onMix(track.id, { volume: Number(event.target.value) })} /></label>
+                  <label className="volume-control"><Volume2 size={12} /><input type="range" min={0} max={1} step={0.01} value={track.mixer.volume} disabled={track.canMix === false} style={{ '--volume': `${track.mixer.volume * 100}%` } as CSSProperties} aria-label={`${track.name} 音量`} title={`音量 ${Math.round(track.mixer.volume * 100)}%`} onChange={(event) => onMix(track.id, { volume: Number(event.target.value) })} /></label>
                 </div>
               </div>
               <div className={`track-lane color-${track.color}${active ? ' is-active' : ''}`} data-track={track.id} onClick={() => onSelect({ trackId: track.id })} onDoubleClick={(event) => {

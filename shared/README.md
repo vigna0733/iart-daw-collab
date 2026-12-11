@@ -75,11 +75,13 @@ pnpm --filter @iart/shared build
 
 ## 协议要点
 
-- `session:join` → `session:joined`（返回完整工程与在线成员）
-- `track:draft` 只发给服务端，不广播；`track:commit` 成功后广播 `track:committed`
+- `session:join` 携带房间 ID 和服务端签发的 `token`。`session:joined` 返回用户、角色、房主 ID、工程、私有草稿、在线成员和当前播放状态。
+- `track:draft` 返回私有 `track:draft:saved`。`track:commit` 校验 `baseRevision` 后广播 `track:committed`，冲突返回 `REVISION_CONFLICT`。
 - `track:commit` 可带可选 `instrument` / `effects`，用于提交音色或效果变更；`track:committed` 会带回它们
-- `play:request` → `play:snapshot`（服务端生成快照）；`play:stop` → `play:stopped`
-- `live:control` 客户端带 `seq`，服务端补充 `userId` 与 `serverTime` 后广播
+- `track:add`、`track:remove`、`track:mix` 分别产生 `track:added`、`track:removed`、`track:mixed`。
+- `play:request` 生成 `play:snapshot`。暂停、继续和停止携带 `snapshotId`，暂停与继续还携带 `positionTick`。
+- 在线房间的 `live:control` 需要 `snapshotId` 和单调递增的 `seq`，服务端补充 `userId`、`sourceId` 和 `serverTime`。实时混音独立于文档提交。
+- 操作可附 `requestId` 以匹配回包，广播给其他连接时省去请求方的 ID。
 - 所有消息带 `v: 1`；错误统一为 `error` + `ProtocolErrorCode`
 
-详细字段见 `src/protocol.ts`。
+以上是 C/F 本地联调契约，房间身份和传感器接入字段需要 B/F/G 确认。详细字段见 [`src/protocol.ts`](src/protocol.ts)，令牌签发和运行方式见 [服务端说明](../server/README.md)。

@@ -1,4 +1,4 @@
-import type { Clip, InstrumentRef, MixerState, PlaybackSnapshot, Project, Tick, Track, TrackDraft, TrackEffects } from '@iart/shared';
+import type { Clip, InstrumentRef, MixerState, PlaybackSnapshot, Project, RoomPlayback, ServerLiveControlMessage, Tick, Track, TrackDraft, TrackEffects } from '@iart/shared';
 import type { ComponentType } from 'react';
 
 export type TrackColor = 'amber' | 'teal' | 'lilac' | 'rose';
@@ -12,17 +12,26 @@ export interface ArrangementTrack extends Track {
   canEdit: boolean;
   color: TrackColor;
   draft?: TrackDraft;
+  hasSoundDraft?: boolean;
+  canMix?: boolean;
 }
 
 export interface ArrangementProject extends Omit<Project, 'tracks'> {
   memberName: string;
   sessionLabel?: string;
   canEditTiming: boolean;
+  canAddTracks?: boolean;
   bars: number;
   tracks: readonly ArrangementTrack[];
 }
 
 export interface RoomGateway {
+  playback?: {
+    selfId(): string;
+    getState(): RoomPlayback | null;
+    transition(action: 'pause' | 'resume' | 'stop', snapshotId: string, tick: Tick): Promise<void>;
+    subscribeLive(listener: (message: ServerLiveControlMessage) => void): () => void;
+  };
   getProject(): ArrangementProject;
   subscribe(listener: () => void): () => void;
   setTiming(timing: Timing): Promise<void>;

@@ -28,6 +28,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
   const [committing, setCommitting] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const activeSnapshot = useRef<PlaybackSnapshot | null>(null);
+  const liveMix = useRef(new Map<string, Partial<Pick<MixerState, 'pan' | 'volume'>>>());
   const playRequest = useRef<symbol | undefined>(undefined);
   const commitPending = useRef(false);
   const track = project.tracks.find((candidate) => candidate.id === selection?.trackId);
@@ -35,19 +36,66 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
   const bars = projectBars(project);
   const timing: Timing = { bpm: project.bpm, timeSignature: project.timeSignature, grid: project.grid, ppq: project.ppq };
   const barTicks = ticksPerBar(timing.timeSignature, timing.ppq);
+  const roomPlayback = room.playback?.getState();
+  const canPlay = project.canAddTracks !== false && (!roomPlayback || roomPlayback.snapshot.requestedBy === room.playback?.selfId());
 
   useEffect(() => {
+    function applyMix(snapshot: PlaybackSnapshot, trackId: string) {
+      const entry = snapshot.tracks.find((track) => track.trackId === trackId);
+      if (!entry) return;
+      const mixer = room.getProject().tracks.find((track) => track.id === trackId)?.mixer ?? entry.mixer;
+      audio.setTrackMix(trackId, { ...mixer, ...liveMix.current.get(trackId) });
+    }
+
     const unsubscribe = audio.onPosition((next) => {
-      if (next.state === 'stopped') activeSnapshot.current = null;
+      if (next.state === 'stopped' && activeSnapshot.current) {
+        const snapshot = activeSnapshot.current;
+        activeSnapshot.current = null;
+        liveMix.current.clear();
+        if (room.playback?.getState()?.snapshot.id === snapshot.id) {
+          void room.playback.transition('stop', snapshot.id, 0).catch((error: unknown) => {
+            setNotice({ text: error instanceof Error ? error.message : '停止同步失败。', error: true });
+          });
+        }
+      }
       setPosition(next);
+    });
+    const unsubscribeRoom = room.playback ? room.subscribe(() => {
+      const snapshot = activeSnapshot.current;
+      if (!snapshot) return;
+      const current = room.playback?.getState();
+      if (!current || current.snapshot.id !== snapshot.id) {
+        activeSnapshot.current = null;
+        liveMix.current.clear();
+        audio.stop();
+        return;
+      }
+      if (current.state === 'paused') {
+        liveMix.current.clear();
+        audio.pause();
+      }
+      for (const entry of snapshot.tracks) applyMix(snapshot, entry.trackId);
+    }) : undefined;
+    const unsubscribeLive = room.playback?.subscribeLive((message) => {
+      const snapshot = activeSnapshot.current;
+      if (!snapshot || snapshot.id !== message.snapshotId) return;
+      liveMix.current.set(message.trackId, {
+        ...liveMix.current.get(message.trackId),
+        ...(message.pan !== undefined ? { pan: message.pan } : {}),
+        ...(message.volume !== undefined ? { volume: message.volume } : {}),
+      });
+      applyMix(snapshot, message.trackId);
     });
     return () => {
       playRequest.current = undefined;
       activeSnapshot.current = null;
+      liveMix.current.clear();
       unsubscribe();
+      unsubscribeRoom?.();
+      unsubscribeLive?.();
       audio.stop();
     };
-  }, [audio]);
+  }, [audio, room]);
 
   function report(error: unknown) {
     setNotice({ text: error instanceof Error ? error.message : '操作失败，请重试。', error: true });
@@ -59,16 +107,19 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
   }
 
   async function playPause() {
-    if (playRequest.current) return;
-    if (position.state === 'playing') {
-      audio.pause();
-      return;
-    }
+    if (playRequest.current || !canPlay) return;
     const request = Symbol();
     playRequest.current = request;
     setRequesting(true);
+    let activatingAudio = false;
     try {
       setNotice(undefined);
+      const activeId = activeSnapshot.current?.id;
+      if (position.state === 'playing') {
+        if (activeId) await room.playback?.transition('pause', activeId, position.tick);
+        audio.pause();
+        return;
+      }
       await audio.unlock();
       if (playRequest.current !== request) return;
       let startTick = position.tick;
@@ -82,11 +133,15 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
         audio.loadSnapshot(snapshot);
         activeSnapshot.current = snapshot;
         startTick = snapshot.startTick;
+      } else if (activeId) {
+        await room.playback?.transition('resume', activeId, startTick);
+        if (playRequest.current !== request || activeSnapshot.current?.id !== activeId) return;
       }
+      activatingAudio = true;
       await audio.play(startTick);
     } catch (error) {
       if (playRequest.current === request) {
-        audio.stop();
+        if (activatingAudio) audio.stop();
         report(error);
       }
     } finally {
@@ -151,6 +206,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
   function changeMix(trackId: string, patch: Partial<MixerState>) {
     void run(async () => {
       await room.updateTrackSettings(trackId, patch);
+      if (room.playback) return;
       const snapshot = activeSnapshot.current;
       if (!snapshot) return;
       const current = room.getProject().tracks;
@@ -173,7 +229,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
       await room.updateTrackSettings(trackId, { instrument });
       // The engine only knows committed snapshot tracks; a draft picks up the
       // new sound on the next playback request.
-      if (activeSnapshot.current?.tracks.some((entry) => entry.trackId === trackId)) {
+      if (!room.playback && activeSnapshot.current?.tracks.some((entry) => entry.trackId === trackId)) {
         await audio.setTrackInstrument(trackId, instrument);
       }
     });
@@ -182,7 +238,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
   function changeEffects(trackId: string, effects: TrackEffects) {
     void run(async () => {
       await room.updateTrackSettings(trackId, { effects });
-      if (activeSnapshot.current?.tracks.some((entry) => entry.trackId === trackId)) {
+      if (!room.playback && activeSnapshot.current?.tracks.some((entry) => entry.trackId === trackId)) {
         audio.setTrackEffects(trackId, effects);
       }
     });
@@ -229,7 +285,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
         <div className="studio-user"><span className="session-state"><span className="state-dot active" />{project.sessionLabel ?? '协作房间'}</span><span className="avatar" aria-label={`当前用户 ${project.memberName}`}>{project.memberName.slice(0, 1)}</span></div>
       </header>
 
-      <Transport project={project} position={position} playbackTiming={activeSnapshot.current ?? undefined} pending={requesting} onPlayPause={() => void playPause()} onStop={() => audio.stop()} onRewind={() => audio.seek(0)} onTiming={changeTiming} />
+      <Transport project={project} position={position} playbackTiming={activeSnapshot.current ?? undefined} pending={requesting} canPlay={canPlay} onPlayPause={() => void playPause()} onStop={() => audio.stop()} onRewind={() => audio.seek(0)} onTiming={changeTiming} />
 
       <section className="workspace" aria-labelledby="arrangement-heading">
         <div className="workspace-header">
@@ -277,7 +333,9 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
       <footer className="studio-footer">
         <button type="button" className="help-button" aria-expanded={helpOpen} onClick={() => setHelpOpen(!helpOpen)}><CircleHelp size={15} />操作帮助</button>
         <span className={notice?.error ? 'notice error' : 'notice'} role={notice?.error ? 'alert' : 'status'}>{notice?.text}</span>
-        <div className="snapshot-label"><span className="state-dot" />{activeSnapshot.current ? `播放快照 · ${activeSnapshot.current.tracks.length} 轨` : '播放来源 · 已提交版本'}</div>
+        <div className="snapshot-label" role="status"><span className="state-dot" />{activeSnapshot.current
+          ? `播放快照 · ${activeSnapshot.current.tracks.length} 轨`
+          : roomPlayback ? `房间${roomPlayback.state === 'paused' ? '已暂停' : '播放中'} · ${roomPlayback.snapshot.tracks.length} 轨` : '播放来源 · 已提交版本'}</div>
       </footer>
       {helpOpen && <aside className="help-panel"><strong>编排快捷操作</strong><p>双击轨道空白处创建片段。拖动片段移动，拖动右缘调整长度。</p><p>片段获得焦点时，按方向键移动一格，按住 Shift 调整长度。</p><p>点击时间轴定位。钢琴窗中点击空格添加音符，右击音符删除。</p></aside>}
     </main>
