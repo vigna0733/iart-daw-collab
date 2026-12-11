@@ -6,8 +6,11 @@ import {
   gridUnit,
   hitTestNote,
   isBlackKey,
+  KEYBOARD_WIDTH,
   noteToRect,
+  pitchName,
   pitchToY,
+  scrollYForPitch,
   snapToGrid,
   tickToX,
   xToTick,
@@ -36,7 +39,11 @@ export interface PianoRollOptions {
   readonly?: boolean;
   /** Called after a committed edit with the new, validated clip. */
   onChange?: (clip: Clip) => void;
-  /** Called when a note is inspected / previewed (e.g. audio audition). */
+  /**
+   * Audio audition (E's `previewNote`). Fired when the keyboard lane is
+   * played, when a note is grabbed, when a note is created, and whenever a
+   * dragged note crosses into another pitch row.
+   */
   onPreview?: (pitch: number, velocity: number) => void;
 }
 
@@ -62,6 +69,8 @@ interface DragState {
 }
 
 const DEFAULT_VELOCITY = 100;
+/** Fraction of the keyboard lane a black key covers, leaving the white cap. */
+const BLACK_KEY_RATIO = 0.62;
 const THEME = {
   canvasBg: "#191c24",
   blackRow: "#20242e",
@@ -75,7 +84,16 @@ const THEME = {
   noteBorder: "#0b0d12",
   text: "#e6e8ee",
   muted: "#8b93a7",
-  accent: "#8fc0ff"
+  accent: "#8fc0ff",
+  keyboardBg: "#101318",
+  whiteKey: "#dfe4ee",
+  whiteKeyActive: "#ffffff",
+  blackKey: "#171a21",
+  blackKeyActive: "#3d4a63",
+  keyEdge: "#0b0d12",
+  keySeparator: "#b4bccc",
+  keyLabel: "#2b3240",
+  keyLabelActive: "#0b0d12"
 };
 
 const STYLE_ID = "pianoroll-styles";
@@ -86,8 +104,10 @@ const CSS = `
 .pr-toolbar button{background:#232838;color:${THEME.text};border:1px solid #3b4252;border-radius:6px;padding:4px 10px;cursor:pointer;font:inherit;}
 .pr-toolbar button:hover:not(:disabled){background:#2c3346;}
 .pr-toolbar button:disabled{opacity:.45;cursor:default;}
-.pr-toolbar .pr-title{font-weight:600;margin-right:auto;}
-.pr-toolbar .pr-hint{color:${THEME.muted};font-size:12px;}
+.pr-toolbar .pr-title{font-weight:600;margin-right:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pr-toolbar .pr-hint{color:${THEME.muted};font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pr-toolbar .pr-pitch{min-width:38px;padding:2px 6px;border-radius:5px;background:#232838;border:1px solid #3b4252;color:${THEME.accent};font-weight:600;font-variant-numeric:tabular-nums;text-align:center;}
+.pr-toolbar .pr-pitch:empty{visibility:hidden;}
 .pr-canvas{display:block;flex:1;width:100%;height:100%;min-height:240px;cursor:default;touch-action:none;}
 .pr-root.pr-readonly .pr-canvas{cursor:not-allowed;}
 .pr-root.pr-readonly .pr-toolbar .pr-hint::after{content:" · 只读";color:${THEME.accent};}
@@ -132,6 +152,14 @@ export function mountPianoRoll(
   let preview: Clip | null = null;
   let selectedId: string | null = null;
   let drag: DragState | null = null;
+  /** Pitch row under the pointer / being edited, highlighted in the keyboard. */
+  let keyPitch: number | null = null;
+  /** Pointer drag along the keyboard lane (glissando audition). */
+  let keyDrag: { pointerId: number; pitch: number } | null = null;
+  /** Last auditioned pitch, so a drag only retriggers when the row changes. */
+  let auditionedPitch: number | null = null;
+  /** Set once the user scrolls/zooms; stops the automatic vertical centring. */
+  let viewPinned = false;
 
   const history = new EditHistory<Clip>(clip);
   let viewport = createViewport({
@@ -163,11 +191,22 @@ export function mountPianoRoll(
   const zoomIn = document.createElement("button");
   zoomIn.type = "button";
   zoomIn.textContent = "＋";
+  const pitchReadout = document.createElement("span");
+  pitchReadout.className = "pr-pitch";
+  pitchReadout.title = "指针所在的音";
   const hint = document.createElement("span");
   hint.className = "pr-hint";
-  hint.textContent = "拖动音符 · 右缘改长度 · Alt 拖动改力度 · 右键删除 · Ctrl+滚轮缩放";
+  hint.textContent = "琴键试听 · 拖动音符 · 右缘改长度 · Alt 改力度 · 右键删除";
 
-  toolbar.append(title, undoButton, redoButton, zoomOut, zoomIn, hint);
+  toolbar.append(
+    title,
+    pitchReadout,
+    undoButton,
+    redoButton,
+    zoomOut,
+    zoomIn,
+    hint
+  );
 
   const canvas = document.createElement("canvas");
   canvas.className = "pr-canvas";
@@ -191,6 +230,24 @@ export function mountPianoRoll(
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
+  /** Canvas x → grid x (the keyboard lane is not part of the note grid). */
+  function gridX(x: number): number {
+    return x - KEYBOARD_WIDTH;
+  }
+
+  /**
+   * Auditions a pitch through `onPreview` (E's `previewNote`). Repeated calls
+   * with the same pitch are ignored so a drag does not machine-gun the
+   * instrument; `force` retriggers on a fresh gesture.
+   */
+  function audition(pitch: number, velocity: number, force = false): void {
+    if (!force && pitch === auditionedPitch) {
+      return;
+    }
+    auditionedPitch = pitch;
+    options.onPreview?.(pitch, velocity);
+  }
+
   function syncViewportSize(): void {
     const rect = canvas.getBoundingClientRect();
     const width = Math.max(1, Math.floor(rect.width));
@@ -201,7 +258,12 @@ export function mountPianoRoll(
     if (context2d) {
       context2d.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    viewport = { ...viewport, width, height };
+    // The viewport only describes the note grid; the keyboard lane is extra.
+    viewport = {
+      ...viewport,
+      width: Math.max(1, width - KEYBOARD_WIDTH),
+      height
+    };
   }
 
   function render(): void {
@@ -212,9 +274,14 @@ export function mountPianoRoll(
     const height = viewport.height;
     const ctx = context2d;
 
-    ctx.clearRect(0, 0, width, height);
+    ctx.clearRect(0, 0, width + KEYBOARD_WIDTH, height);
     ctx.fillStyle = THEME.canvasBg;
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(0, 0, width + KEYBOARD_WIDTH, height);
+
+    // The note grid is drawn in its own coordinate space; the keyboard lane
+    // owns the left edge and must not scroll horizontally with the grid.
+    ctx.save();
+    ctx.translate(KEYBOARD_WIDTH, 0);
 
     // Pitch rows (top = highest pitch).
     const topPitch = viewport.highPitch;
@@ -264,6 +331,77 @@ export function mountPianoRoll(
       }
       drawNote(ctx, note, rect, note.id === selectedId);
     }
+
+    ctx.restore();
+    drawKeyboard(ctx);
+    pitchReadout.textContent = keyPitch === null ? "" : pitchName(keyPitch);
+  }
+
+  /**
+   * Draws the labelled piano keyboard pinned to the left edge. Every pitch row
+   * gets a white key cap; black keys are painted inset on top, and C rows carry
+   * their octave label so the pitch under the pointer is always readable.
+   */
+  function drawKeyboard(ctx: CanvasRenderingContext2D): void {
+    const height = viewport.height;
+    const keyHeight = viewport.pxPerPitch;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, KEYBOARD_WIDTH, height);
+    ctx.clip();
+    ctx.fillStyle = THEME.keyboardBg;
+    ctx.fillRect(0, 0, KEYBOARD_WIDTH, height);
+
+    for (let pitch = viewport.highPitch; pitch >= viewport.lowPitch; pitch -= 1) {
+      const y = pitchToY(pitch, viewport);
+      if (y + keyHeight < 0 || y > height) {
+        continue;
+      }
+      const active = pitch === keyPitch;
+
+      ctx.fillStyle = active ? THEME.whiteKeyActive : THEME.whiteKey;
+      ctx.fillRect(0, y, KEYBOARD_WIDTH, keyHeight);
+
+      if (isBlackKey(pitch)) {
+        const rect: NoteRect = {
+          x: 0,
+          y: y + 0.5,
+          w: KEYBOARD_WIDTH * BLACK_KEY_RATIO,
+          h: Math.max(1, keyHeight - 1)
+        };
+        ctx.beginPath();
+        drawRoundedRect(ctx, rect, Math.min(3, keyHeight / 3));
+        ctx.fillStyle = active ? THEME.blackKeyActive : THEME.blackKey;
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = active ? THEME.accent : THEME.keyEdge;
+        ctx.stroke();
+      }
+
+      if (keyHeight >= 6) {
+        ctx.strokeStyle = active ? THEME.accent : THEME.keySeparator;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, y + keyHeight - 0.5);
+        ctx.lineTo(KEYBOARD_WIDTH, y + keyHeight - 0.5);
+        ctx.stroke();
+      }
+
+      if (pitch % 12 === 0 && keyHeight >= 9) {
+        ctx.fillStyle = active ? THEME.keyLabelActive : THEME.keyLabel;
+        ctx.font = "600 10px system-ui, sans-serif";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(pitchName(pitch), KEYBOARD_WIDTH - 6, y + keyHeight / 2 + 0.5);
+      }
+    }
+
+    ctx.fillStyle = THEME.keyEdge;
+    ctx.fillRect(KEYBOARD_WIDTH - 1, 0, 1, height);
+    ctx.restore();
+    ctx.textAlign = "start";
+    ctx.textBaseline = "alphabetic";
   }
 
   function drawNote(
@@ -335,18 +473,46 @@ export function mountPianoRoll(
     }
     root.focus();
     const point = localPoint(event);
+
+    // The keyboard lane auditions notes; it never edits the clip.
+    if (point.x < KEYBOARD_WIDTH) {
+      const pitch = yToPitch(point.y, viewport);
+      keyPitch = pitch;
+      keyDrag = { pointerId: event.pointerId, pitch };
+      auditionedPitch = null;
+      audition(pitch, DEFAULT_VELOCITY, true);
+      try {
+        canvas.setPointerCapture(event.pointerId);
+      } catch {
+        // Synthetic pointers and some embedded browsers have no active capture.
+      }
+      render();
+      return;
+    }
+
     const clipped = currentClip();
-    const hit = hitTestNote(clipped.notes, point.x, point.y, viewport);
+    const hit = hitTestNote(
+      clipped.notes,
+      gridX(point.x),
+      point.y,
+      viewport
+    );
 
     if (readonly) {
       if (hit) {
-        options.onPreview?.(hit.note.pitch, hit.note.velocity);
+        keyPitch = hit.note.pitch;
+        auditionedPitch = null;
+        audition(hit.note.pitch, hit.note.velocity, true);
+        render();
       }
       return;
     }
 
     if (hit) {
       selectedId = hit.note.id;
+      keyPitch = hit.note.pitch;
+      auditionedPitch = null;
+      audition(hit.note.pitch, hit.note.velocity, true);
       if (event.altKey) {
         const state = beginDrag(hit, event);
         if (state) {
@@ -367,7 +533,7 @@ export function mountPianoRoll(
     }
 
     // Empty area: create a one-grid-unit note, then let the drag resize it.
-    const start = snapToGrid(xToTick(point.x, viewport), viewport, "floor");
+    const start = snapToGrid(xToTick(gridX(point.x), viewport), viewport, "floor");
     const pitch = yToPitch(point.y, viewport);
     const result = addNote(
       clip,
@@ -388,6 +554,9 @@ export function mountPianoRoll(
       return;
     }
     selectedId = created.id;
+    keyPitch = created.pitch;
+    auditionedPitch = null;
+    audition(created.pitch, created.velocity, true);
     drag = {
       mode: "resize",
       noteId: created.id,
@@ -408,10 +577,36 @@ export function mountPianoRoll(
   }
 
   function onPointerMove(event: PointerEvent): void {
-    if (!drag || readonly || drag.pointerId !== event.pointerId) {
+    const point = localPoint(event);
+
+    // Dragging along the keyboard glissandos: audition every new key.
+    if (keyDrag) {
+      if (event.pointerId !== keyDrag.pointerId) {
+        return;
+      }
+      const pitch = yToPitch(point.y, viewport);
+      if (pitch !== keyDrag.pitch) {
+        keyDrag = { ...keyDrag, pitch };
+        keyPitch = pitch;
+        audition(pitch, DEFAULT_VELOCITY);
+        render();
+      }
       return;
     }
-    const point = localPoint(event);
+
+    if (!drag) {
+      // Hover feedback: highlight the key row under the pointer.
+      const pitch = yToPitch(point.y, viewport);
+      if (pitch !== keyPitch) {
+        keyPitch = pitch;
+        render();
+      }
+      return;
+    }
+    if (readonly || drag.pointerId !== event.pointerId) {
+      return;
+    }
+
     const deltaTick = (point.x - drag.originX) / viewport.pxPerTick;
     const base = clip;
 
@@ -422,6 +617,10 @@ export function mountPianoRoll(
       if (result.ok) {
         preview = result.clip;
       }
+      // Moving across rows plays the destination pitch, like dragging a note
+      // in a hardware sequencer.
+      keyPitch = pitch;
+      audition(pitch, drag.originVelocity);
     } else if (drag.mode === "resize") {
       const minDuration = gridUnit(viewport);
       const duration = Math.max(
@@ -464,17 +663,32 @@ export function mountPianoRoll(
   }
 
   function onPointerUp(event: PointerEvent): void {
+    if (keyDrag && keyDrag.pointerId === event.pointerId) {
+      keyDrag = null;
+    }
     if (drag && drag.pointerId === event.pointerId) {
       endDrag();
     }
   }
 
+  function onPointerLeave(): void {
+    if (drag || keyDrag) {
+      return;
+    }
+    if (keyPitch !== null) {
+      keyPitch = null;
+      render();
+    }
+  }
+
   function onWheel(event: WheelEvent): void {
     event.preventDefault();
+    viewPinned = true;
     const point = localPoint(event);
+    const x = Math.min(viewport.width, Math.max(0, gridX(point.x)));
     if (event.ctrlKey || event.metaKey) {
       const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
-      viewport = zoomAt(viewport, factor, point.x);
+      viewport = zoomAt(viewport, factor, x);
     } else if (event.shiftKey) {
       viewport = scrollBy(viewport, 0, event.deltaY);
     } else {
@@ -488,7 +702,10 @@ export function mountPianoRoll(
       return;
     }
     const point = localPoint(event);
-    const hit = hitTestNote(currentClip().notes, point.x, point.y, viewport);
+    if (point.x < KEYBOARD_WIDTH) {
+      return;
+    }
+    const hit = hitTestNote(currentClip().notes, gridX(point.x), point.y, viewport);
     if (!hit) {
       return;
     }
@@ -539,6 +756,7 @@ export function mountPianoRoll(
   }
 
   function zoom(factor: number): void {
+    viewPinned = true;
     viewport = zoomAt(viewport, factor, viewport.width / 2);
     render();
   }
@@ -570,11 +788,34 @@ export function mountPianoRoll(
   canvas.addEventListener("pointermove", onPointerMove);
   canvas.addEventListener("pointerup", onPointerUp);
   canvas.addEventListener("pointercancel", onPointerUp);
+  canvas.addEventListener("pointerleave", onPointerLeave);
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("contextmenu", onContextMenu);
   root.addEventListener("keydown", onKeyDown);
 
   let resizeFrame: number | null = null;
+
+  /**
+   * The default pitch range spans five octaves, taller than the editor panel.
+   * Until the user scrolls, keep the clip's notes in the middle instead of
+   * staring at the top of the range with an empty grid.
+   */
+  function centerView(): void {
+    if (viewPinned || viewport.height < 48) {
+      return;
+    }
+    const notes = clip.notes;
+    if (notes.length === 0) {
+      return;
+    }
+    const lowest = Math.min(...notes.map((note) => note.pitch));
+    const highest = Math.max(...notes.map((note) => note.pitch));
+    viewport = {
+      ...viewport,
+      scrollY: scrollYForPitch(viewport, (lowest + highest) / 2)
+    };
+  }
+
   const resizeObserver =
     typeof ResizeObserver === "undefined"
       ? null
@@ -587,12 +828,14 @@ export function mountPianoRoll(
           resizeFrame = requestAnimationFrame(() => {
             resizeFrame = null;
             syncViewportSize();
+            centerView();
             render();
           });
         });
   resizeObserver?.observe(canvas);
 
   syncViewportSize();
+  centerView();
   render();
 
   return {
@@ -606,6 +849,7 @@ export function mountPianoRoll(
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("pointercancel", onPointerUp);
+      canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("contextmenu", onContextMenu);
       root.removeEventListener("keydown", onKeyDown);
@@ -619,7 +863,11 @@ export function mountPianoRoll(
       clip = next;
       preview = null;
       selectedId = null;
+      keyPitch = null;
+      auditionedPitch = null;
+      viewPinned = false;
       title.textContent = clip.name || "Clip";
+      centerView();
       render();
     },
     setReadonly(value: boolean) {

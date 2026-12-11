@@ -49,8 +49,8 @@ pnpm build
 | 对接模块 | 模块 2 使用的接口 |
 | --- | --- |
 | 音乐模型与时间核心 | 从 `@iart/shared` 调用 `ticksPerBar`、`ticksPerGrid`、`snapTick`、`ticksToSeconds` 和 `validateClip`。 |
-| 钢琴窗 | `PianoRollProps` 提供 `clip`、`timing`、`mode` 和 `onPreview`。编辑模式通过 `onChange` 回传修改，音符和试听力度使用 MIDI `0–127`。 |
-| 音频引擎 | `AudioEnginePort` 提供 `unlock`、`loadSnapshot`、`play`、`pause`、`stop`、`seek`、`onPosition`、`setTrackMix`、`setTrackInstrument`、`setTrackEffects` 和 `previewNote`。 |
+| 钢琴窗 | `PianoRollProps` 提供 `clip`、`timing`、`mode` 和 `onPreview`。编辑模式通过 `onChange` 回传修改，音符和试听力度使用 MIDI `0–127`。钢琴窗左侧的键盘与「创建/拖动即试听」都通过 `onPreview` 回调。 |
+| 音频引擎 | `AudioEnginePort` 提供 `unlock`、`loadSnapshot`、`play`、`pause`、`stop`、`seek`、`onPosition`、`setTrackMix`、`setTrackInstrument`、`setTrackEffects` 和 `previewNote`；`previewNote` 的最后一个可选参数是音色，只在通道尚未建立时生效。 |
 | 协作房间 | `RoomGateway` 提供 `getProject`、`subscribe`、`setTiming`、`saveClip`、`commitTrack`、`requestPlayback(startTick)`；`updateTrackSettings` 接受混音、音色和效果。 |
 
 ## 当前集成状态

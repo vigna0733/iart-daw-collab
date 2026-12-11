@@ -64,6 +64,6 @@ export function createArrangementAudio(engine: AudioEngine): AudioEnginePort {
     setTrackMix: (trackId, mix) => engine.setTrackMix(trackId, mix),
     setTrackInstrument: (trackId, instrument) => engine.setTrackInstrument(trackId, instrument),
     setTrackEffects: (trackId, effects) => engine.setTrackEffects(trackId, effects),
-    previewNote: (trackId, pitch, velocity) => engine.previewNote(trackId, pitch, velocity)
+    previewNote: (trackId, pitch, velocity, instrument) => engine.previewNote(trackId, pitch, velocity, instrument)
   };
 }

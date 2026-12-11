@@ -57,7 +57,7 @@ export interface AudioEnginePort {
   setTrackMix(trackId: string, mix: TrackMix): void;
   setTrackInstrument(trackId: string, instrument: InstrumentRef): Promise<void>;
   setTrackEffects(trackId: string, effects: TrackEffects): void;
-  previewNote(trackId: string, pitch: number, velocity: number): Promise<void>;
+  previewNote(trackId: string, pitch: number, velocity: number, instrument?: InstrumentRef): Promise<void>;
 }
 
 interface PianoRollBaseProps {

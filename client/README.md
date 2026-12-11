@@ -28,6 +28,7 @@ pnpm dev
 - 播放从 `requestPlayback(startTick)` 生成 `PlaybackSnapshot`，只包含已提交音轨；
 - 音频适配器 `features/arrangement/audio-adapter.ts` 直接驱动 E 组 `AudioEngine`；
 - 钢琴窗通过 `features/pianoroll/PianoRollView.tsx` 注入 D 组画布编辑器；
+- 钢琴窗左侧键盘槽带 C 八度标签，点击琴键或创建/拖动音符时通过 `previewNote` 试听目标音高；
 - 编辑器通道条 `features/arrangement/ChannelStrip.tsx` 提供音色切换、音量/声相和每轨效果；
 - 音量、静音、独奏作用于当前播放通道，引擎负责全局 solo/mute 可听性；
 - 本地演示支持实时换音色和效果。协作房间把音色和效果作为草稿随音轨提交，从下一轮快照生效。
@@ -52,6 +53,9 @@ engine.setTrackEffects(trackId, {
   reverb: { mix: 0.25 }
 });
 await engine.previewNote(trackId, 60, 100);
+// 第 4 个可选参数是音色：通道还不存在时按它创建（草稿轨也能试听自己的音色），
+// 通道已存在则沿用当前音色，不会重建通道。
+await engine.previewNote(trackId, 60, 100, { kind: "sampler", preset: "drums-cc0" });
 
 // 单轨换音色：保留音量/声相；播放中会从当前 tick 继续
 await engine.setTrackInstrument(trackId, {

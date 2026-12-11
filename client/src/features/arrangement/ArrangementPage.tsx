@@ -271,7 +271,9 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
 
   function previewNote(pitch: number, velocity: number) {
     if (!track) return;
-    void run(() => audio.previewNote(track.id, pitch, velocity));
+    // The instrument lets the engine audition a draft track (not in the
+    // playback snapshot yet) with its own sound instead of the default synth.
+    void run(() => audio.previewNote(track.id, pitch, velocity, track.instrument));
   }
 
   const editable = track?.canEdit ?? false;

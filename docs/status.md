@@ -29,6 +29,7 @@ DAW 工作台（`Blue Hour`，12 小节爵士蓝调，132 BPM）：
 - 时间轴、播放指针、缩放、定位、BPM/拍号/网格；
 - 4 条音轨：Brush Kit / Walking Bass / Comp Piano（只读）/ Blue Vibes（草稿）；
 - 片段创建、移动、缩放，双击打开钢琴窗；
+- 钢琴窗左侧带 C 标签的键盘：点击/滑过琴键试听，创建音符、抓取音符、拖动换音高时都会试听目标音；
 - 草稿保存、提交、revision、只读查看；
 - 播放快照只包含已提交音轨；播放中提交不影响本轮；
 - 每轨音量、静音、独奏；引擎按全局 solo/mute 计算可听性。
@@ -121,6 +122,8 @@ Instrument
 - 工作台调整音量/声相与合唱/延迟/混响，写入 `Track` 并实时生效；
 - 只读音轨锁定音色和效果，音量/声相仍可本地监听；
 - D 组画布钢琴窗在 DAW 编辑器区域挂载，点击空白格写入草稿；
+- 钢琴窗带标签的左侧键盘可试听（C1–C6 标签、指针所在音高读数），左键创建/拖动音符时试听目标音高；
+- 试听走 `previewNote(trackId, pitch, velocity, instrument?)`，通道未建立时用传入音色创建（草稿轨也能听到自己的音色）；
 - `/audio-demo.html` 与 `/pianoroll.html` 独立入口；
 - 无 console 错误（真实用户操作路径）。
 
@@ -187,13 +190,14 @@ await engine.setTrackInstrument(trackId, ref);
 
 ### D 组：钢琴窗
 
-**状态**：已完成并合并（PR #6），通过 `PianoRollView.tsx` 注入 DAW，已在两个本地浏览器会话中验证编辑与只读。
+**状态**：已完成并合并（PR #6），通过 `client/src/features/pianoroll/PianoRollView.tsx` 注入 DAW，已在两个本地浏览器会话中验证编辑与只读。左侧键盘槽、音高读数和试听已接入，下一步补充 E2E。
 
 先读：
 
 - `shared/src/model.ts`（`Note`、`Clip`、`grid`）
 - `shared/src/time.ts`（`ticksPerGrid`、`snapTick`）
 - `shared/src/validation.ts`（`validateNote`）
+- `client/src/features/pianoroll/grid.ts`（`KEYBOARD_WIDTH`、`pitchName`、`scrollYForPitch`）
 - `engine.previewNote()`
 
 最小验收：
@@ -203,7 +207,9 @@ await engine.setTrackInstrument(trackId, ref);
 3. 吸附到网格，所有写入经过 `validateNote`；
 4. 力度编辑；
 5. 撤销/重做；
-6. 只读模式查看他人提交内容。
+6. 只读模式查看他人提交内容；
+7. 左侧键盘带 C 八度标签，指针所在音高在工具栏显示；
+8. 点击琴键、创建/抓取/拖动音符时试听目标音高（同一音高不重复触发）。
 
 ### F 组：协作后端
 

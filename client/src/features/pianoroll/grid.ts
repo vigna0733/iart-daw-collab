@@ -45,6 +45,18 @@ export const MIN_PX_PER_TICK = 0.02;
 export const MAX_PX_PER_TICK = 2;
 /** How close to a note's right edge the pointer must be to resize. */
 export const RESIZE_HANDLE_PX = 6;
+/** Width of the labelled keyboard lane pinned to the left edge. */
+export const KEYBOARD_WIDTH = 64;
+
+const PITCH_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
+
+/** Scientific pitch name for a MIDI note number, e.g. 60 → "C4". */
+export function pitchName(pitch: number): string {
+  const value = Math.round(pitch);
+  const name = PITCH_NAMES[((value % 12) + 12) % 12] ?? "C";
+  const octave = Math.floor(value / 12) - 1;
+  return `${name}${octave}`;
+}
 
 export interface ViewportOptions {
   ppq?: number;
@@ -179,6 +191,28 @@ export function zoomAt(
   };
 }
 
+/** Height of the full pitch range, in pixels. */
+export function pitchRangeHeight(viewport: PianoRollViewport): number {
+  return (viewport.highPitch - viewport.lowPitch + 1) * viewport.pxPerPitch;
+}
+
+/** Largest meaningful `scrollY`; anything beyond it scrolls past the keys. */
+export function maxScrollY(viewport: PianoRollViewport): number {
+  return Math.max(0, pitchRangeHeight(viewport) - viewport.height);
+}
+
+/** Vertical scroll offset that centres `pitch` in the visible rows. */
+export function scrollYForPitch(
+  viewport: PianoRollViewport,
+  pitch: number
+): number {
+  const target =
+    (viewport.highPitch - pitch) * viewport.pxPerPitch -
+    viewport.height / 2 +
+    viewport.pxPerPitch / 2;
+  return Math.min(maxScrollY(viewport), Math.max(0, target));
+}
+
 export function scrollBy(
   viewport: PianoRollViewport,
   deltaXPx: number,
@@ -187,7 +221,11 @@ export function scrollBy(
   return {
     ...viewport,
     scrollTick: Math.max(0, viewport.scrollTick + deltaXPx / viewport.pxPerTick),
-    scrollY: Math.max(0, viewport.scrollY + deltaYPx)
+    // Clamped so the keyboard lane never scrolls away from the grid.
+    scrollY: Math.min(
+      maxScrollY(viewport),
+      Math.max(0, viewport.scrollY + deltaYPx)
+    )
   };
 }
 

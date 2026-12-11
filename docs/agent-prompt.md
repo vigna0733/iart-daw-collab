@@ -48,7 +48,7 @@
 
 ### `client/src/audio/`（E 组）
 
-- `AudioEngine`：`loadSnapshot / play / pause / stop / seek / previewNote / setTrackInstrument / setTrackMix / setTrackMuted / setTrackSoloed / setTrackEffects / onPosition / onEnded`
+- `AudioEngine`：`loadSnapshot / play / pause / stop / seek / previewNote / setTrackInstrument / setTrackMix / setTrackMuted / setTrackSoloed / setTrackEffects / onPosition / onEnded`（`previewNote(trackId, pitch, velocity, instrument?)` 的音色只在通道未建立时生效）
 - 合成器：6 个预设；采样器：`smplr` + `Soundfont2`，异步 ready，失败回退合成器
 - 内置 CC0 音源：Piano / Strings / Drums（本地 SF2）
 - 每轨：效果 → 音量 → 声相 → master → limiter
