@@ -45,6 +45,8 @@ export interface AudioEngineOptions {
 }
 
 export interface AudioEngine {
+  /** Creates/resumes the AudioContext from a user gesture. */
+  unlock(): Promise<void>;
   /** Replaces the current playback plan and stops transport. */
   loadSnapshot(snapshot: PlaybackSnapshot): void;
   play(fromTick?: Tick): Promise<void>;

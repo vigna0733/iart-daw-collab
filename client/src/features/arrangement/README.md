@@ -1,0 +1,58 @@
+# 模块 2 · DAW 主界面
+
+模块 2 负责工程编排工作台。使用者可以在时间轴上编排音轨和片段，进入钢琴窗编辑或查看，在同一界面提交音轨、控制工程播放和调节基础混音。
+
+> 工作台接入了共享模型、D 组画布钢琴窗和 E 组 Web Audio 引擎。演示房间支持在单个浏览器中试用，正式协作房间通过接口接入。[音频引擎说明](../../../README.md)
+
+## 功能
+
+| 区域 | 支持的操作 |
+| --- | --- |
+| 时间轴 | 按小节和拍绘制标尺，支持缩放、定位和跟随播放指针。 |
+| 传输控制 | 播放、暂停、继续、停止和回到开头。支持设置 BPM、拍号及吸附网格。 |
+| 音轨与片段 | 新增和删除音轨，调节音量、静音及独奏。创建、移动和缩放片段，并打开钢琴窗。 |
+| 草稿与共享 | 编辑本人的草稿，提交后生成新版本。通过只读入口查看同伴的已提交片段。 |
+| 工程播放 | 请求包含已提交内容的播放快照。播放期间提交的新版从下一轮生效。 |
+
+## 运行与验收
+
+在仓库根目录使用 `package.json` 指定的 pnpm 版本运行。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+打开终端打印的本地地址。演示工程 `Night Signals` 用本地房间、D 组画布钢琴窗和 E 组 Web Audio 引擎运行，草稿及提交版本存储在当前浏览器。访问 `/audio-demo.html` 可单独验收引擎，访问 `/pianoroll.html` 可单独验收钢琴窗。
+
+1. 点击 **播放**，确认初始快照包含三条已提交音轨，并观察播放指针。暂停后点击继续，确认从暂停位置恢复。
+2. 在播放中选中 `Afterimage` 并提交。确认本轮仍显示三轨。停止并重新播放，确认快照变为四轨。
+3. 打开 `Glass Keys` 的片段，确认可以查看和试听，编辑、删除和提交入口受只读权限限制。
+4. 选中自己的片段后拖动或缩放，确认位置和长度按网格吸附。有十六分音符时尝试切换到八分网格，确认界面提示冲突并保留原网格。
+
+```sh
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+## 实现与接口
+
+音乐时间统一使用整数 tick。`Clip.start` 相对于工程，`Note.start` 相对于片段，长度使用 `duration`。时间轴、钢琴窗和播放调度均使用共享模型的 PPQ、网格及时间换算。编辑写入 `TrackDraft.content`，只读查看使用已提交的 `Track.content`。[共享模型契约](../../../../shared/README.md)
+
+从停止状态发起播放时，工作台把指针位置传给 `requestPlayback(startTick)`。返回的 `PlaybackSnapshot` 锁定本轮的音轨版本、音色、基础混音和每轨效果。音频适配器把它交给引擎，并通过 `onPosition` 向界面提供当前 tick 和播放状态。静音/独奏和效果由引擎在通道上计算，工作台只推送完整 `MixerState`。
+
+| 对接模块 | 模块 2 使用的接口 |
+| --- | --- |
+| 音乐模型与时间核心 | 从 `@iart/shared` 调用 `ticksPerBar`、`ticksPerGrid`、`snapTick`、`ticksToSeconds` 和 `validateClip`。 |
+| 钢琴窗 | `PianoRollProps` 提供 `clip`、`timing`、`mode` 和 `onPreview`。编辑模式通过 `onChange` 回传修改，音符和试听力度使用 MIDI `0–127`。 |
+| 音频引擎 | `AudioEnginePort` 提供 `unlock`、`loadSnapshot`、`play`、`pause`、`stop`、`seek`、`onPosition`、`setTrackMix` 和 `previewNote`。 |
+| 协作房间 | `RoomGateway` 提供 `getProject`、`subscribe`、`setTiming`、`saveClip`、`commitTrack`、`requestPlayback(startTick)` 以及音轨和混音操作。 |
+
+## 当前集成状态
+
+主界面入口为 `client/src/features/arrangement/ArrangementPage.tsx`，接口定义在同目录的 `contracts.ts`。`Timeline.tsx` 管理编排，`Transport.tsx` 管理传输控件。演示依赖位于 `client/src/demo/`，房间适配器的回归测试位于 `client/test/demo-room.test.ts`。
+
+1. **已接入**：`client/src/main.tsx` 挂载 `ArrangementPage({ room, audio, PianoRoll })`，切换工程时按 `roomId` 重建页面。
+2. **已接入**：`PianoRollView.tsx` 把 D 组画布编辑器注入 `PianoRoll` 插槽；`audio-adapter.ts` 驱动 E 组 `createAudioEngine()`，把 tick 和结束事件转换成 `{ tick, state }`。[音频引擎接口](../../../README.md#音频引擎-api)
+3. **待接入**：用 F 组真实 `RoomGateway` 替换 `createDemoRoom()`。提交时携带草稿的 `baseRevision`，播放请求与 `play:snapshot` 按 `requestId` 对应。用两个浏览器验收草稿权限、只读共享和快照版本。

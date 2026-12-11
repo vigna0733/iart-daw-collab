@@ -1,11 +1,10 @@
 # 项目进度与交接说明
 
-> 快照日期：2026-12-08
-> 基线提交：`e72552d`（本文档提交之后以最新 `main` 为准）
-> 当前分支：`main`，工作区干净
-> 测试：**61 passed**（shared 45 + client 16）
+> 快照日期：2026-12-11
+> 基线提交：`96e6d8b` + 工作台集成分支 `feat/arrangement-workspace-rebased`
+> 测试：**78 passed**（shared 45 + client 33）
 
-本文用于让 C / D / F / G / H 组直接接手当前成果。E 组（BE）已经完成了模型、音频引擎、采样/合成音源、混音和效果的基础能力。
+本文用于让 F / G / H 组直接接手当前成果。E 组（BE）完成了模型、音频引擎、采样/合成音源、混音和效果；C 组的 DAW 工作台与 D 组的钢琴窗已合并进同一前端。
 
 ---
 
@@ -17,14 +16,22 @@ pnpm dev
 # http://127.0.0.1:5173
 ```
 
-自测页（`client/src/main.ts`）目前是 E 组临时页面，不是正式 DAW UI：
+三个入口：
 
-- 播放 / 暂停 / 停止 / 定位
-- BPM 120、4/4 的演示工程
-- 5 条音轨：Lead / Strings / Bass / Piano / Drums
-- 每轨：M（静音）、S（独奏）、FX（效果）、音色下拉框、音量、声相
-- 试听钢琴 C4
-- 播放指针与 tick 显示
+| 页面 | 地址 | 内容 |
+| --- | --- | --- |
+| DAW 工作台 | `/` | C 组编排界面 + D 组钢琴窗 + E 组音频引擎 |
+| 音频自测 | `/audio-demo.html` | E 组临时自测页：5 轨、M/S、FX、音色、音量/声相 |
+| 钢琴窗自测 | `/pianoroll.html` | D 组画布编辑器独立页 |
+
+DAW 工作台（`Night Signals`，8 小节）：
+
+- 时间轴、播放指针、缩放、定位、BPM/拍号/网格；
+- 4 条音轨：Circuit Drums / Sub Bass / Glass Keys（只读）/ Afterimage（草稿）；
+- 片段创建、移动、缩放，双击打开钢琴窗；
+- 草稿保存、提交、revision、只读查看；
+- 播放快照只包含已提交音轨；播放中提交不影响本轮；
+- 每轨音量、静音、独奏；引擎按全局 solo/mute 计算可听性。
 
 ---
 
@@ -64,7 +71,7 @@ pnpm dev
 | 混音/独奏/静音 | `channel.ts` | 增益、声相、全局 solo/mute 计算 |
 | 每轨效果 | `effects.ts` | Chorus / Delay / Reverb，程序生成 IR |
 | 离线渲染 | `offline.ts` | `renderSnapshotToBuffer`，支持采样/合成/效果 |
-| 测试 | `test/*.test.ts` | 16 个 |
+| 测试 | `test/*.test.ts` | 33 个 |
 
 音频链路：
 
@@ -106,7 +113,11 @@ Instrument
 - 每轨 Chorus / Delay / Reverb 实时调整；
 - 切音色保留当前效果；
 - 离线渲染（4.5 秒约 250ms，峰值正常）；
-- 无 console 错误。
+- DAW 工作台加载、播放、暂停、停止、BPM/拍号显示；
+- 播放中 M/S 实时改变通道增益，solo 只保留目标轨；
+- D 组画布钢琴窗在 DAW 编辑器区域挂载，点击空白格写入草稿；
+- `/audio-demo.html` 与 `/pianoroll.html` 独立入口；
+- 无 console 错误（真实用户操作路径）。
 
 ---
 
@@ -114,8 +125,8 @@ Instrument
 
 | 组 | 未实现 |
 | --- | --- |
-| C | 正式 DAW 主界面：时间轴、音轨列表、块窗、传输控件、BPM/拍号编辑 |
-| D | 钢琴窗：网格、音符增删改、力度、撤销、只读模式 |
+| C | 正式房间接入（F 服务端）；当前为本地演示房间 |
+| D | 与 C 的正式房间联调；当前画布编辑器已注入 DAW |
 | F | 服务端：房间、WebSocket、revision、提交、播放快照广播、在线成员 |
 | G | 传感器表演页：权限、标定、方位→声相/音量映射、限频 |
 | H | CI、E2E、开发环境文档、部署、兼容性测试 |
@@ -125,7 +136,7 @@ Instrument
 
 - solo/mute/效果的改动是**本地状态**，还没有提交/广播；
 - 只有 `PlaybackSnapshot` 驱动播放，没有 WebSocket 客户端；
-- 自测页不是正式 UI，C/D 应替换而不是继续扩展；
+- DAW 工作台使用 `createDemoRoom()` 本地演示房间，F 服务端完成后需替换 `RoomGateway`；
 - 效果顺序固定为 Chorus → Delay → Reverb 并联，没有旁通/预设；
 - 没有音频轨（AudioClip），只有 MIDI/音符轨；
 - 自动化测试只覆盖纯函数，真实音频靠人工验收。
@@ -136,7 +147,7 @@ Instrument
 
 ### C 组：DAW 主界面
 
-**目标**：把 `client/src/main.ts` 的临时页替换为正式主界面。
+**状态**：基础版本已完成，入口 `client/src/main.tsx`，代码在 `client/src/features/arrangement/`。当前使用 `createDemoRoom()` 本地房间，下一步替换为 F 组真实房间。
 
 先读：
 
@@ -173,7 +184,7 @@ await engine.setTrackInstrument(trackId, ref);
 
 ### D 组：钢琴窗
 
-**目标**：编辑 `Clip` 内的 `Note`，并保证输出合法。
+**状态**：已完成并合并（PR #6），通过 `client/src/features/pianoroll/PianoRollView.tsx` 注入 DAW。下一步与 C 的正式房间联调并补充 E2E。
 
 先读：
 

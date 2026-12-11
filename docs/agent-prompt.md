@@ -57,25 +57,22 @@
 
 ### 演示工程
 
-`client/src/demo.ts` 提供 5 轨 demo；`client/src/main.ts` 是 E 组临时自测页，**不是正式 UI**。
+`client/src/demo.ts` 提供 E 组 5 轨快照 demo；`client/src/demo/` 提供 C 组本地演示房间。`client/src/main.tsx` 是 DAW 入口，`/audio-demo.html` 是 E 组自测页，`/pianoroll.html` 是 D 组自测页。
 
 ## 你的职责速查
 
 ### C 组：DAW 主界面
 
-- 读 `client/src/audio/types.ts`，用 `PlaybackSnapshot` 驱动界面；
-- 实现时间轴、播放指针、音轨列表、块式 Clip 窗、传输控制、BPM/拍号显示；
-- 正式 UI 应替换 `client/src/main.ts`，不要继续扩展临时页；
-- F 未完成前用 `createDemoSnapshot()` + 本地 mock；
-- 不复制 `shared` 类型，不直接读编辑草稿，播放以快照为准。
+- 基础版本已完成：`client/src/features/arrangement/` + `client/src/main.tsx`；
+- 当前用 `createDemoRoom()` 本地房间，下一步替换为 F 组真实 `RoomGateway`；
+- 保持 `PlaybackSnapshot` 驱动播放，不直接读编辑草稿；
+- 混音/独奏/效果变更通过 `AudioEnginePort.setTrackMix` 下发，引擎负责可听性。
 
 ### D 组：钢琴窗
 
-- 输入输出使用 `Clip / Note`；所有写入经过 `validateNote`；
-- 网格来自 `ticksPerGrid`，吸附用 `snapTick`；
-- 实现绘制/拖动/改长度/删除、力度、撤销、只读模式；
-- 试听调用 `engine.previewNote()`；
-- 依赖 C 的音轨/块窗容器，不要自己另建一套工程状态。
+- 已完成并合并（PR #6），代码在 `client/src/features/pianoroll/`；
+- 通过 `PianoRollView.tsx` 注入 C 的 `ArrangementPage`；
+- 后续与正式房间联调，补 E2E 与移动端触摸验收。
 
 ### F 组：协作后端
 
@@ -138,10 +135,10 @@
 
 ## 当前边界与待决策
 
-- 正式 UI / 钢琴窗 / 服务端 / 传感器页面 / CI 尚未实现；
+- 服务端 / 传感器页面 / CI 尚未实现；DAW 与钢琴窗已有可运行基础版本；
 - solo/mute/效果目前是本地状态，F 还没广播；
 - 仓库没有 `LICENSE`，采用外部代码前必须确认；
-- UI 框架（React / Svelte / 原生 TS）由 C/D 先定；
+- UI 框架已确定为 React + Vite；
 - iOS Safari、移动端内存尚未验证；
 - 不要接用户采样，当前只用 CC0/PD 音源。
 

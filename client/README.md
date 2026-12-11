@@ -1,6 +1,6 @@
 # @iart/client
 
-前端工程。目前包含 E 组的音频引擎、采样/合成音源骨架和一个临时自测页；正式 DAW 界面由 C/D 组在此基础上实现。
+前端工程。包含 C 组的 DAW 编排工作台、D 组的钢琴窗、E 组的音频引擎与采样/合成音源。三部分已在本分支合并运行。
 
 ## 运行
 
@@ -12,10 +12,27 @@ pnpm dev
 
 `pnpm dev` 会先构建 `@iart/shared`，再启动 Vite。首次点击「播放」才会创建 `AudioContext`（浏览器自动播放策略要求用户手势）。
 
+| 页面 | 地址 | 用途 |
+| --- | --- | --- |
+| DAW 工作台 | `/` | C 组编排界面 + D 组钢琴窗 + E 组音频引擎 |
+| 音频自测 | `/audio-demo.html` | E 组自测页：音色、M/S、FX、离线渲染 |
+| 钢琴窗自测 | `/pianoroll.html` | D 组独立画布自测页 |
+
+## DAW 工作台
+
+- 时间轴、播放指针、8 小节演示工程 `Night Signals`；
+- 音轨/片段创建、移动、缩放、双击打开钢琴窗；
+- 本地演示房间：草稿、提交、revision、只读查看；
+- 播放从 `requestPlayback(startTick)` 生成 `PlaybackSnapshot`，只包含已提交音轨；
+- 音频适配器 `features/arrangement/audio-adapter.ts` 直接驱动 E 组 `AudioEngine`；
+- 钢琴窗通过 `features/pianoroll/PianoRollView.tsx` 注入 D 组画布编辑器；
+- 音量、静音、独奏作用于当前播放通道，引擎负责全局 solo/mute 可听性。
+
 ## 音频引擎 API
 
 ```ts
 const engine = createAudioEngine();
+await engine.unlock();               // 用户手势后创建/恢复 AudioContext
 engine.loadSnapshot(snapshot);       // 替换播放计划并停止
 await engine.play(0);                // 从 tick 开始
 engine.pause();
@@ -46,7 +63,7 @@ engine.onEnded(() => { /* 回到起点 */ });
 
 - **lookahead 调度**：每 25ms 扫描未来 120ms 的事件，按 `AudioContext.currentTime` 排程，避免 `setTimeout` 抖动。
 - **tick 为唯一位置单位**：只在调度边界转换成秒，换算全部来自 `@iart/shared`。
-- **每轨一条通道**：`InstrumentAdapter → Gain → StereoPanner → master → limiter`；乐器可以是合成器或采样器。
+- **每轨一条通道**：`InstrumentAdapter → Chorus/Delay/Reverb → Gain → StereoPanner → master → limiter`；乐器可以是合成器或采样器。
 - **参数平滑**：音量/声相使用 `setTargetAtTime`（30ms），传感器 20Hz 更新不会产生阶跃。
 - **快照不可变**：播放计划来自 `PlaybackSnapshot`，播放中编辑工程不会改变当前声音。
 - **声部上限**：每轨默认 32 个复音，超出时淘汰最老的声部。
@@ -80,7 +97,7 @@ instrument: { kind: "sampler", preset: "piano" }
 
 ```
 src/audio/
-  engine.ts     WebAudioEngine：transport、快照加载、调度循环
+  engine.ts     WebAudioEngine：transport、unlock、快照加载、调度循环
   scheduler.ts  快照 → 绝对 tick 事件、lookahead 窗口（纯函数，有测试）
   synth.ts      SynthVoice / PolySynth
   sampler.ts    SamplerInstrument、采样注册表（smplr）
@@ -90,8 +107,13 @@ src/audio/
   presets.ts    内置合成器预设
   offline.ts    OfflineAudioContext 离线渲染
   types.ts      AudioEngine / InstrumentAdapter 接口
-src/demo.ts     两小节演示工程（含钢琴与鼓组采样）
-src/main.ts     E 阶段自测页（非正式 UI）
+src/features/arrangement/  DAW 工作台（C 组）：时间轴、传输、房间、音频适配器
+src/features/pianoroll/   钢琴窗（D 组）+ PianoRollView React 适配器
+src/demo/                  Night Signals 本地演示房间与种子工程
+src/demo.ts                E 组 5 轨快照演示
+src/main.tsx               DAW 入口（React）
+src/main.ts               E 组自测页入口（/audio-demo.html）
+src/pianoroll-dev.ts      D 组自测页入口（/pianoroll.html）
 ```
 
 ## 测试

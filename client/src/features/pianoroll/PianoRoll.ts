@@ -356,7 +356,11 @@ export function mountPianoRoll(
         drag = beginDrag(hit, event);
       }
       if (drag) {
-        canvas.setPointerCapture(event.pointerId);
+        try {
+          canvas.setPointerCapture(event.pointerId);
+        } catch {
+          // Synthetic pointers and some embedded browsers have no active capture.
+        }
         render();
       }
       return;
@@ -395,7 +399,11 @@ export function mountPianoRoll(
       originPitch: created.pitch,
       originVelocity: created.velocity
     };
-    canvas.setPointerCapture(event.pointerId);
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Synthetic pointers and some embedded browsers have no active capture.
+    }
     render();
   }
 
@@ -566,12 +574,21 @@ export function mountPianoRoll(
   canvas.addEventListener("contextmenu", onContextMenu);
   root.addEventListener("keydown", onKeyDown);
 
+  let resizeFrame: number | null = null;
   const resizeObserver =
     typeof ResizeObserver === "undefined"
       ? null
       : new ResizeObserver(() => {
-          syncViewportSize();
-          render();
+          if (resizeFrame !== null) {
+            return;
+          }
+          // ResizeObserver callbacks that mutate the canvas can otherwise
+          // report "loop completed with undelivered notifications".
+          resizeFrame = requestAnimationFrame(() => {
+            resizeFrame = null;
+            syncViewportSize();
+            render();
+          });
         });
   resizeObserver?.observe(canvas);
 
@@ -581,6 +598,10 @@ export function mountPianoRoll(
   return {
     destroy() {
       resizeObserver?.disconnect();
+      if (resizeFrame !== null) {
+        cancelAnimationFrame(resizeFrame);
+        resizeFrame = null;
+      }
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);

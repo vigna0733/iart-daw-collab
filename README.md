@@ -2,7 +2,7 @@
 
 一个**类同步文档的网页音乐即兴工作站**：多名用户可同时编辑同一首音乐工程，并实时演奏。
 
-> 当前处于策划阶段，技术栈与分工尚未最终确定。本仓库先用于团队协作、文档沉淀与原型开发。
+> 当前已有可运行的 DAW 工作台（本地演示房间）、钢琴窗和 Web Audio 音频引擎；协作后端与传感器表演端仍在开发。
 
 ## 目标功能
 
@@ -25,14 +25,15 @@
 └── README.md
 ```
 
-> `shared/` 已完成模型、时间换算、校验与协议；`client/` 已有音频引擎、采样/合成音源和自测页（见 [client/README.md](client/README.md)）；`server/` 仍为占位。
+> `shared/` 已完成模型、时间换算、校验与协议；`client/` 已有 DAW 工作台、钢琴窗、音频引擎与采样/合成音源（见 [client/README.md](client/README.md)）；`server/` 仍为占位。
 
 ## 文档
 
 - [团队分工方案](docs/team-plan.md)：8 个工作组、4～10 人组合方式、契约清单与里程碑
 - [BE 阶段开源方案调研](docs/be-research.md)：模型/音频引擎选型、Kontakt 桥接可行性与推荐路线
 - [共享模型契约](shared/README.md)：tick/网格约定、提交与快照语义、协议消息
-- [前端音频引擎](client/README.md)：播放调度、混音、试听与自测页
+- [前端说明](client/README.md)：DAW 工作台、钢琴窗、播放调度、混音与自测页
+- [DAW 工作台交接](docs/module-2-arrangement.md)：编排界面、房间接口与验收
 - [内置音源与合成评估](docs/instrument-feasibility.md)：采样/SF2/SFZ、WebCLAP、VCV Rack 与推荐路线
 - [采样交付规格](docs/sample-spec.md)：WAV/SF2/SFZ 的格式、映射、命名、打包与验收
 - [可授权采样来源](docs/sample-sources.md)：CC0/CC BY 音源、SF2 选择与授权检查清单
@@ -49,12 +50,16 @@
 
 ## 待定事项
 
-- [ ] 前端框架与状态同步方案（CRDT / OT / 服务端权威状态）
+- [x] 前端框架：React + Vite（DAW 工作台与钢琴窗）
+- [ ] 状态同步方案最终确认（当前为服务端权威 revision + 快照，暂不引入 CRDT）
 - [x] 音频方案第一版：Web Audio 内置合成器 + lookahead 调度
 - [x] 采样音色第一版：FreePats CC0 SF2 钢琴/弦乐/打击乐（全部本地）+ 采样注册表
 - [x] 单轨音色切换：`setTrackInstrument()` + 自测页下拉框
 - [x] solo / mute：引擎全局可听性计算 + 自测页 M/S 按钮
 - [x] 每轨效果：Chorus / Delay / Reverb + FX 面板
+- [x] C 组 DAW 工作台：时间轴、传输、片段、草稿/提交、本地演示房间
+- [x] D 组钢琴窗：画布网格、音符编辑、力度、撤销、只读
+- [ ] C 组接入 F 组真实房间（当前为 `createDemoRoom()`）
 - [ ] SF3 与用户采样 manifest 加载器（SF2 已接入）
 - [ ] 实时协作传输：WebSocket / WebRTC
 - [ ] 传感器数据来源与映射（DeviceOrientation、陀螺仪、外部硬件）
