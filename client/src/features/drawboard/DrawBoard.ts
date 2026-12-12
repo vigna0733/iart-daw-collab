@@ -1222,7 +1222,24 @@ export function mountDrawBoard(
     }
   }
 
+  /** Typing in a form control must keep its own Space/undo behaviour. */
+  function isTypingTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) {
+      return false;
+    }
+    const tag = target.tagName;
+    return (
+      tag === "INPUT" ||
+      tag === "SELECT" ||
+      tag === "TEXTAREA" ||
+      target.isContentEditable
+    );
+  }
+
   function onKeyDown(event: KeyboardEvent): void {
+    if (isTypingTarget(event.target)) {
+      return;
+    }
     const mod = event.ctrlKey || event.metaKey;
     if (mod && event.key.toLowerCase() === "z") {
       event.preventDefault();
@@ -1233,20 +1250,27 @@ export function mountDrawBoard(
       }
       return;
     }
-    if (event.code === "Space") {
+    if (event.code === "Space" && !mod && !event.altKey) {
+      // Space is bound globally (like the reference board): the document
+      // listener stops the page from scrolling and the focused button from
+      // firing its own click on keyup.
+      if (event.repeat) {
+        return;
+      }
       event.preventDefault();
+      event.stopPropagation();
       togglePlay();
       return;
     }
     if (readonly) {
       return;
     }
-    if (event.key.toLowerCase() === "e") {
+    if (event.key.toLowerCase() === "e" && !mod) {
       event.preventDefault();
       setTool("erase");
       return;
     }
-    const match = TOOLS.find((entry) => entry.key === event.key);
+    const match = TOOLS.find((entry) => entry.key === event.key && !mod);
     if (match) {
       event.preventDefault();
       setTool(match.id);
@@ -1306,7 +1330,11 @@ export function mountDrawBoard(
   canvas.addEventListener("pointerleave", onPointerLeave);
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("contextmenu", onContextMenu);
-  root.addEventListener("keydown", onKeyDown);
+  // Document-level so Space works without focusing the canvas, and so the
+  // page/scroll default and button activation are suppressed (v2.7).
+  if (typeof document !== "undefined") {
+    document.addEventListener("keydown", onKeyDown, true);
+  }
 
   let resizeFrame: number | null = null;
 
@@ -1372,7 +1400,9 @@ export function mountDrawBoard(
       canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("contextmenu", onContextMenu);
-      root.removeEventListener("keydown", onKeyDown);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("keydown", onKeyDown, true);
+      }
       stroke = null;
       previewCells = [];
       flashes = [];

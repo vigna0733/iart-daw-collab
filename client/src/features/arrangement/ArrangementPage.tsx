@@ -27,6 +27,9 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
     return track ? { trackId: track.id, clipId: visibleClips(track)[0]?.id } : undefined;
   });
   const [position, setPosition] = useState<PlaybackPosition>({ tick: 0, state: 'stopped' });
+  /** Editor audition playhead; kept separate from the main transport (v2.7). */
+  const [auditionPosition, setAuditionPosition] = useState<PlaybackPosition>({ tick: 0, state: 'stopped' });
+  const auditioningRef = useRef(false);
   const [zoomIndex, setZoomIndex] = useState(1);
   const [editorOpen, setEditorOpen] = useState(true);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -58,6 +61,17 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
     }
 
     const unsubscribe = audio.onPosition((next) => {
+      // The editor's audition drives the same engine, but it must not move the
+      // main transport: otherwise the workbench looks like it is playing and a
+      // later "resume" would replay the audition snapshot.
+      if (auditioningRef.current) {
+        setAuditionPosition(next);
+        if (next.state === 'stopped') {
+          auditioningRef.current = false;
+          setAuditioning(false);
+        }
+        return;
+      }
       if (next.state === 'stopped') {
         setAuditioning(false);
       }
@@ -131,6 +145,10 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
     let activatingAudio = false;
     try {
       setNotice(undefined);
+      if (auditioningRef.current) {
+        auditioningRef.current = false;
+        audio.stop();
+      }
       setAuditioning(false);
       const activeId = activeSnapshot.current?.id;
       if (position.state === 'playing') {
@@ -141,7 +159,9 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
       await audio.unlock();
       if (playRequest.current !== request) return;
       let startTick = position.tick;
-      if (position.state === 'stopped') {
+      if (position.state === 'stopped' || !activeId) {
+        // No usable snapshot (fresh start, or the engine was used for an
+        // audition since): always ask for a new one so stale audio never plays.
         const snapshot = await room.requestPlayback(startTick);
         if (playRequest.current !== request) return;
         if (!snapshot.tracks.some((entry) => entry.content.clips.some((item) => item.notes.length > 0))) {
@@ -151,12 +171,16 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
         audio.loadSnapshot(snapshot);
         activeSnapshot.current = snapshot;
         startTick = snapshot.startTick;
-      } else if (activeId) {
+      } else {
         await room.playback?.transition('resume', activeId, startTick);
         if (playRequest.current !== request || activeSnapshot.current?.id !== activeId) return;
       }
       activatingAudio = true;
       await audio.play(startTick);
+      if (project.tracks.some((item) => item.draft && hasDraftChanges(item))) {
+        // Playback is snapshot-based: uncommitted edits stay out of this round.
+        setNotice({ text: '本轮播放使用已提交版本；草稿改动未包含，可在编辑面试听。' });
+      }
     } catch (error) {
       if (playRequest.current === request) {
         if (activatingAudio) audio.stop();
@@ -219,26 +243,43 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
     try {
       setNotice(undefined);
       await audio.unlock();
+      // loadSnapshot emits a stopped position first; flag the audition only
+      // afterwards so that stop still reaches the main transport.
       audio.loadSnapshot(auditionSnapshot(track, clip));
       activeSnapshot.current = null;
       liveMix.current.clear();
+      auditioningRef.current = true;
       setAuditioning(true);
+      setAuditionPosition({ tick: 0, state: 'playing' });
       await audio.play(0);
     } catch (error) {
+      auditioningRef.current = false;
+      setAuditioning(false);
       report(error);
     }
   }
 
+  function auditionStart() {
+    // Resume the paused audition instead of restarting from zero (Space toggles).
+    if (auditioningRef.current && auditionPosition.state === 'paused') {
+      void audio.play(auditionPosition.tick);
+      return;
+    }
+    void auditionPlay();
+  }
+
   function auditionPause() {
-    if (position.state === 'playing') {
+    if (auditionPosition.state === 'playing') {
       audio.pause();
     } else {
-      void audio.play(position.tick);
+      void audio.play(auditionPosition.tick);
     }
   }
 
   function auditionStop() {
+    auditioningRef.current = false;
     setAuditioning(false);
+    setAuditionPosition({ tick: 0, state: 'stopped' });
     audio.stop();
   }
 
@@ -389,10 +430,12 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
   const editorTransport: EditorTransport | undefined = clip && track && editable
     ? {
         // The editor draws in clip-local ticks; the engine reports project ticks.
-        tick: auditioning ? Math.max(0, position.tick - clip.start) : 0,
-        playing: auditioning && position.state === 'playing',
+        // This playhead comes from the audition position, never from the main
+        // transport, so the workbench stays idle while the editor auditions.
+        tick: auditioning ? Math.max(0, auditionPosition.tick - clip.start) : 0,
+        playing: auditioning && auditionPosition.state === 'playing',
         canPlay: !roomPlayback,
-        onPlay: () => { void auditionPlay(); },
+        onPlay: () => { auditionStart(); },
         onPause: () => { auditionPause(); },
         onStop: () => { auditionStop(); }
       }
