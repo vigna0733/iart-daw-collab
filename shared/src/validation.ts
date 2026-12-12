@@ -6,6 +6,8 @@
  */
 
 import {
+  MAX_CLIP_STROKES,
+  MAX_STROKE_POINTS,
   PPQ,
   SCHEMA_VERSION,
   type Clip,
@@ -41,7 +43,8 @@ export type ValidationErrorCode =
   | "INVALID_EFFECTS"
   | "INVALID_SCHEMA"
   | "INVALID_TIMESTAMP"
-  | "INVALID_KEY";
+  | "INVALID_KEY"
+  | "INVALID_STROKE";
 
 export interface ValidationIssue {
   code: ValidationErrorCode;
@@ -401,6 +404,109 @@ export function validateClip(
     });
     collector.errors.push(...result.errors);
   });
+
+  // Hand-drawn strokes are a rendering hint (v2.5): notes stay the truth, but a
+  // malformed stroke would still desync the board, so it is validated here.
+  if (clip.strokes !== undefined) {
+    if (!Array.isArray(clip.strokes)) {
+      collector.add(
+        "INVALID_TYPE",
+        `${path}.strokes`,
+        "clip strokes must be an array"
+      );
+    } else {
+      if (clip.strokes.length > MAX_CLIP_STROKES) {
+        collector.add(
+          "INVALID_STROKE",
+          `${path}.strokes`,
+          `clip has more than ${MAX_CLIP_STROKES} strokes`
+        );
+      }
+      const seenStrokeIds = new Set<string>();
+      clip.strokes.forEach((stroke, index) => {
+        const strokePath = `${path}.strokes[${index}]`;
+        if (!isRecord(stroke)) {
+          collector.add("INVALID_TYPE", strokePath, "stroke must be an object");
+          return;
+        }
+        if (!isNonEmptyString(stroke.id)) {
+          collector.add(
+            "INVALID_ID",
+            `${strokePath}.id`,
+            "stroke id must be a non-empty string"
+          );
+        } else if (seenStrokeIds.has(stroke.id)) {
+          collector.add(
+            "DUPLICATE_ID",
+            `${strokePath}.id`,
+            `duplicate stroke id "${stroke.id}" inside clip`
+          );
+        } else {
+          seenStrokeIds.add(stroke.id);
+        }
+        if (
+          stroke.tool !== "free" &&
+          stroke.tool !== "line" &&
+          stroke.tool !== "steps" &&
+          stroke.tool !== "dots"
+        ) {
+          collector.add(
+            "INVALID_STROKE",
+            `${strokePath}.tool`,
+            "stroke tool must be free, line, steps or dots"
+          );
+        }
+        if (!Array.isArray(stroke.points) || stroke.points.length === 0) {
+          collector.add(
+            "INVALID_STROKE",
+            `${strokePath}.points`,
+            "stroke needs at least one point"
+          );
+          return;
+        }
+        if (stroke.points.length > MAX_STROKE_POINTS) {
+          collector.add(
+            "INVALID_STROKE",
+            `${strokePath}.points`,
+            `stroke has more than ${MAX_STROKE_POINTS} points`
+          );
+        }
+        stroke.points.forEach((point, pointIndex) => {
+          const pointPath = `${strokePath}.points[${pointIndex}]`;
+          if (!isRecord(point)) {
+            collector.add(
+              "INVALID_TYPE",
+              pointPath,
+              "stroke point must be an object"
+            );
+            return;
+          }
+          if (
+            !isFiniteNumber(point.tick) ||
+            point.tick < 0 ||
+            (clipDuration !== undefined && point.tick > clipDuration)
+          ) {
+            collector.add(
+              "INVALID_STROKE",
+              `${pointPath}.tick`,
+              "stroke tick must be inside the clip"
+            );
+          }
+          if (
+            !isFiniteNumber(point.pitch) ||
+            point.pitch < 0 ||
+            point.pitch > 127
+          ) {
+            collector.add(
+              "OUT_OF_RANGE",
+              `${pointPath}.pitch`,
+              "stroke pitch must be in [0, 127]"
+            );
+          }
+        });
+      });
+    }
+  }
 
   return collector.result();
 }

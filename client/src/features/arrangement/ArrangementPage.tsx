@@ -283,7 +283,10 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
 
   function updateClip(target: ArrangementTrack, next: Clip) {
     if (!target.canEdit) return;
-    const result = validateClip(next, timing);
+    // The piano roll edits notes directly, so the draw board's saved gestures
+    // would go stale; drop them and let the board derive a line instead.
+    const cleaned: Clip = EDITOR_LABEL === '钢琴窗' ? { ...next, strokes: undefined } : next;
+    const result = validateClip(cleaned, timing);
     if (!result.ok) {
       const issue = result.errors[0];
       setNotice({ text: issue ? `片段校验失败（${issue.path} · ${issue.code}）` : '片段校验失败。', error: true });
@@ -292,7 +295,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
     // The draw board emits one change per stroke; chain saves per track so the
     // collaboration layer sees them in drawing order instead of racing.
     const previous = clipSaves.current.get(target.id) ?? Promise.resolve();
-    const task = previous.then(() => room.saveClip(target.id, next));
+    const task = previous.then(() => room.saveClip(target.id, cleaned));
     const guarded = task.catch(() => undefined);
     clipSaves.current.set(target.id, guarded);
     void task

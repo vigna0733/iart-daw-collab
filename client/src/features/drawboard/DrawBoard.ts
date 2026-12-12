@@ -1,5 +1,5 @@
 import { validateClip } from "@iart/shared";
-import type { Clip, GridDivision, InstrumentRef, Note, TimeSignature } from "@iart/shared";
+import type { Clip, ClipStroke, GridDivision, InstrumentRef, Note, TimeSignature } from "@iart/shared";
 import type { EditorTransport, TrackColor } from "../arrangement/contracts";
 import { deleteNote } from "../pianoroll/commands";
 import { EditHistory } from "../pianoroll/undoStack";
@@ -24,6 +24,7 @@ import {
 } from "../pianoroll/grid";
 import {
   applyStroke,
+  appendStroke,
   availableDensities,
   cellsFromNotes,
   cellsFromStroke,
@@ -36,9 +37,12 @@ import {
   keyLabel,
   mergeRuns,
   randomPattern,
+  removeStrokesAt,
   scalePitchSet,
   snapToScale,
   strokeChains,
+  strokeCoversRun,
+  strokeFromPoints,
   strokeSpeed,
   velocityForStroke,
   type Cell,
@@ -592,6 +596,90 @@ export function mountDrawBoard(
     ctx.restore();
   }
 
+  /** Draws the stored gestures exactly as the author's hand moved. */
+  function drawSavedStrokes(
+    ctx: CanvasRenderingContext2D,
+    strokes: readonly ClipStroke[],
+    alpha: number,
+    lineWidth: number
+  ): void {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = theme.stroke;
+    ctx.fillStyle = theme.stroke;
+    ctx.lineWidth = lineWidth;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    for (const stroke of strokes) {
+      const points = stroke.points;
+      if (points.length === 0) {
+        continue;
+      }
+      if (points.length === 1) {
+        const point = points[0];
+        if (!point) {
+          continue;
+        }
+        ctx.beginPath();
+        ctx.arc(
+          tickToX(point.tick, viewport),
+          yForPitch(point.pitch),
+          lineWidth * 0.6,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+        continue;
+      }
+      ctx.beginPath();
+      let started = false;
+      for (const point of points) {
+        const x = tickToX(point.tick, viewport);
+        const y = yForPitch(point.pitch);
+        if (!started) {
+          ctx.moveTo(x, y);
+          started = true;
+        } else {
+          ctx.lineTo(x, y);
+        }
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** Notes no gesture covers (old clips, random patterns) stay visible. */
+  function drawUncoveredRuns(
+    ctx: CanvasRenderingContext2D,
+    strokes: readonly ClipStroke[],
+    alpha: number,
+    lineWidth: number
+  ): void {
+    const runs = mergeRuns(cellsFromNotes(clip.notes, unit())).filter(
+      (run) =>
+        run.startStep * unit() < clip.duration &&
+        !strokes.some((stroke) => strokeCoversRun(stroke, run, unit()))
+    );
+    if (runs.length === 0) {
+      return;
+    }
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.85;
+    ctx.strokeStyle = theme.stroke;
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = "round";
+    for (const run of runs) {
+      const x0 = tickToX(run.startStep * unit(), viewport);
+      const x1 = tickToX((run.startStep + run.lengthSteps) * unit(), viewport);
+      const y = yForPitch(run.pitch);
+      ctx.beginPath();
+      ctx.moveTo(x0, y);
+      ctx.lineTo(x1, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function renderPreview(ctx: CanvasRenderingContext2D): void {
     if (!stroke || previewCells.length === 0) {
       return;
@@ -705,12 +793,19 @@ export function mountDrawBoard(
       renderNotesAsBlocks(ctx, glowing);
     }
     if (renderMode !== "blocks") {
-      drawStrokePath(
-        ctx,
-        theme.stroke,
-        renderMode === "both" ? 0.75 : 1,
-        Math.max(3, Math.min(7, (drumMode ? viewport.height / 3 : viewport.pxPerPitch) * 0.28))
+      const alpha = renderMode === "both" ? 0.75 : 1;
+      const lineWidth = Math.max(
+        3,
+        Math.min(7, (drumMode ? viewport.height / 3 : viewport.pxPerPitch) * 0.28)
       );
+      const saved = clip.strokes ?? [];
+      if (saved.length > 0) {
+        // Stored gestures are the author's actual hand, chords included.
+        drawSavedStrokes(ctx, saved, alpha, lineWidth);
+        drawUncoveredRuns(ctx, saved, alpha, lineWidth);
+      } else {
+        drawStrokePath(ctx, theme.stroke, alpha, lineWidth);
+      }
     }
 
     renderPreview(ctx);
@@ -726,7 +821,7 @@ export function mountDrawBoard(
           : pitchName(hoverPitch);
     undoButton.disabled = readonly || !history.canUndo();
     redoButton.disabled = readonly || !history.canRedo();
-    clearButton.disabled = readonly || clip.notes.length === 0;
+    clearButton.disabled = readonly || (clip.notes.length === 0 && (clip.strokes?.length ?? 0) === 0);
     randomButton.disabled = readonly;
     for (const entry of TOOLS) {
       toolButtons.get(entry.id)?.classList.toggle("active", entry.id === tool);
@@ -932,7 +1027,22 @@ export function mountDrawBoard(
       render();
       return;
     }
-    commit(result.clip);
+    if (tool === "erase") {
+      const remaining = removeStrokesAt(clip.strokes ?? [], cells, unit());
+      commit({ ...result.clip, strokes: remaining.length > 0 ? remaining : undefined });
+      return;
+    }
+    // Keep the hand that drew it: notes are the truth, this is the visible line.
+    const saved = appendStroke(
+      clip.strokes ?? [],
+      strokeFromPoints(points, {
+        viewport,
+        tool,
+        drum: drumMode,
+        clipDuration: clip.duration
+      })
+    );
+    commit({ ...result.clip, strokes: saved });
   }
 
   function cancelStroke(): void {
@@ -1084,8 +1194,8 @@ export function mountDrawBoard(
   undoButton.addEventListener("click", undo);
   redoButton.addEventListener("click", redo);
   clearButton.addEventListener("click", () => {
-    if (clip.notes.length > 0) {
-      commit({ ...clip, notes: [] });
+    if (clip.notes.length > 0 || (clip.strokes?.length ?? 0) > 0) {
+      commit({ ...clip, notes: [], strokes: undefined });
     }
   });
   randomButton.addEventListener("click", () => {
@@ -1098,7 +1208,7 @@ export function mountDrawBoard(
       key: snapTarget(),
       drum: drumMode
     });
-    commit({ ...clip, notes });
+    commit({ ...clip, notes, strokes: undefined });
   });
   densitySelect.addEventListener("change", () => {
     const next = Number(densitySelect.value) as Density;

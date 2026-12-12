@@ -85,6 +85,28 @@
 4. **播放不再抢跑提交**：`playPause` 在 `commitPending` 时直接提示；主传输按钮在提交期间禁用，
    避免"快照比 commit 早到 → 该轨被排除 → 静音"。
 
+## 0.2 v2.5 追加：笔迹成为数据（已应用，需你审阅）
+
+动机：真相源是 `Note[]`、笔迹是反推的，一旦出现和弦，"按时间串成一条折线"必然横跳。
+参考站的笔迹是原始数据，所以不会乱；我们把笔迹也存下来，但**只作为渲染提示**。
+
+| 文件 | 改动 | 兼容性 |
+| --- | --- | --- |
+| `shared/src/model.ts` | `ClipStroke` / `ClipStrokePoint` / `ClipStrokeTool` 类型；`Clip.strokes?`；`cloneStrokes`；`createClip` 接收；`cloneContent` 深拷贝；`MAX_CLIP_STROKES = 64` / `MAX_STROKE_POINTS = 512` | 可选字段，`SCHEMA_VERSION` 仍为 1；旧片段无笔迹即回退反推 |
+| `shared/src/validation.ts` | 校验笔迹（id 唯一、工具白名单、点数为 1–512、tick ∈ [0, clip.duration]、pitch ∈ [0,127]），新增 `INVALID_STROKE` | 只在字段存在时生效 |
+| `features/drawboard/path.ts` | `strokeFromPoints`（按手采样，`line` 两点、`dots` 一点、鼓存鼓垫）、`appendStroke`（上限丢最旧）、`removeStrokesAt`、`strokeCoversRun` | 纯函数，有测试 |
+| `features/drawboard/DrawBoard.ts` | 每笔写入笔迹；橡皮删相交笔迹；清空/随机清空笔迹；渲染优先画存储笔迹，未覆盖的音符按 run 补线 | 编辑器内部 |
+| `features/arrangement/ArrangementPage.tsx` | 用钢琴窗编辑时丢弃笔迹（音符优先，避免笔迹与音符不一致） | 回退到反推 |
+| 协议 / 服务端 | **未改**；笔迹随 `Clip` 走既有 `track:draft` / `track:commit` | `PROTOCOL_VERSION` 仍为 1 |
+
+设计取舍：
+
+1. **音符是唯一播放真相**：`createPlaybackSnapshot` 依旧只读 `content.clips[].notes`，笔迹不参与播放。
+2. **有上限**：64 笔 × 512 点，超限丢最旧的一笔，避免 `localStorage` 与 WS 帧无限膨胀。
+3. **不一致由"音符优先"兜底**：钢琴窗改音符 → 清空笔迹；随机生成没有真实手势 → 清空笔迹；
+   旧片段没有笔迹 → 用单声部链反推（v2.4 的规则仍在）。
+4. **只读端看得到作者的手**：笔迹随草稿/提交同步，和弦是并行线段，不再乱麻。
+
 ## 3. v2 阶段放弃、v2.1 才做的契约改动
 
 **A. 把 key/scale 加进 `Project`** —— 见 §0，现已按你的要求实施。当时的顾虑（schemaVersion 迁移、
@@ -133,7 +155,7 @@
 
 ```text
 pnpm --filter @iart/client typecheck   ✅ 0 error
-pnpm test                              ✅ 135 passed（shared 53 + client 78 + server 4）
+pnpm test                              ✅ 144 passed（shared 57 + client 83 + server 4）
                                        新增：path 23 条、scale 5 条、key 校验/协议 6 条
 pnpm build                             ✅ 产出 dist/drawboard.html
 Vite dev 冒烟                          ✅ /、/src/main.tsx、drawboard 模块均 200
@@ -156,6 +178,7 @@ Vite dev 冒烟                          ✅ /、/src/main.tsx、drawboard 模�
 - [ ] 接受 `ArrangementPage.updateClip` 的串行保存队列
 - [ ] 接受**调式工程化**（`Project.key?` + `project:update`，见 §0）
 - [ ] 接受 v2.2 的编辑器可选扩展（`instrument` / `transport`）与音频通道复用
+- [ ] 接受 v2.5 的 `Clip.strokes?`（笔迹仅作渲染提示，音符仍是播放真相）
 - [ ] 接受「覆盖=拆分、橡皮=整音删除」
 - [ ] 接受力度公式与固定 100
 

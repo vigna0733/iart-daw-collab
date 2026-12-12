@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createClip, createNote } from "@iart/shared";
-import type { Clip, Note } from "@iart/shared";
+import { createClip, createNote, MAX_CLIP_STROKES } from "@iart/shared";
+import type { Clip, ClipStroke, Note } from "@iart/shared";
 import { createViewport, gridUnit } from "../src/features/pianoroll/grid";
 import {
   applyStroke,
+  appendStroke,
   availableDensities,
   cellAt,
   cellsFromNotes,
@@ -17,9 +18,12 @@ import {
   isDrumTrack,
   mergeRuns,
   randomPattern,
+  removeStrokesAt,
   scalePitchSet,
   snapToScale,
   strokeChains,
+  strokeCoversRun,
+  strokeFromPoints,
   strokeSpeed,
   velocityForStroke,
   type Cell,
@@ -325,6 +329,81 @@ describe("x density (notes per beat)", () => {
       { viewport: coarse, tool: "free" }
     );
     expect(cells.map((cell) => cell.step)).toEqual([0, 1, 2]);
+  });
+});
+
+describe("stroke memory (v2.5)", () => {
+  it("samples a gesture into clip-local points", () => {
+    const stroke = strokeFromPoints([point(0, 60), point(2, 64)], {
+      viewport: VIEWPORT,
+      tool: "line",
+      clipDuration: 1920
+    });
+    expect(stroke.tool).toBe("line");
+    expect(stroke.points).toHaveLength(2);
+    expect(stroke.points[0]?.tick).toBeCloseTo(120);
+    expect(stroke.points[1]?.tick).toBeCloseTo(600);
+    // Cell centres sit half a row above the integer pitch, and the stroke keeps
+    // that fractional height so the line runs through the note blocks.
+    expect(stroke.points[0]?.pitch).toBeCloseTo(59.5);
+  });
+
+  it("keeps one point for a dot and maps drums to pads", () => {
+    const dot = strokeFromPoints([point(1, 60)], {
+      viewport: VIEWPORT,
+      tool: "dots",
+      clipDuration: 1920
+    });
+    expect(dot.points).toHaveLength(1);
+    const drum = strokeFromPoints([{ x: 30, y: 470, t: 0 }], {
+      viewport: VIEWPORT,
+      tool: "free",
+      drum: true,
+      clipDuration: 1920
+    });
+    expect([36, 38, 42]).toContain(drum.points[0]?.pitch);
+  });
+
+  it("removes gestures that pass through erased cells", () => {
+    const hit: ClipStroke = {
+      id: "hit",
+      tool: "free",
+      points: [{ tick: 0, pitch: 60 }]
+    };
+    const other: ClipStroke = {
+      id: "other",
+      tool: "free",
+      points: [{ tick: 0, pitch: 64 }]
+    };
+    const left = removeStrokesAt([hit, other], [{ step: 0, pitch: 60 }], UNIT);
+    expect(left.map((stroke) => stroke.id)).toEqual(["other"]);
+  });
+
+  it("caps stored gestures per clip", () => {
+    let strokes: ClipStroke[] = [];
+    for (let index = 0; index < MAX_CLIP_STROKES + 3; index += 1) {
+      strokes = appendStroke(strokes, {
+        id: `s${index}`,
+        tool: "free",
+        points: [{ tick: 0, pitch: 60 }]
+      });
+    }
+    expect(strokes).toHaveLength(MAX_CLIP_STROKES);
+    expect(strokes[0]?.id).toBe("s3");
+  });
+
+  it("knows which runs a stored gesture already covers", () => {
+    const stroke: ClipStroke = {
+      id: "s",
+      tool: "free",
+      points: [{ tick: 240, pitch: 60 }]
+    };
+    expect(
+      strokeCoversRun(stroke, { pitch: 60, startStep: 0, lengthSteps: 2 }, UNIT)
+    ).toBe(true);
+    expect(
+      strokeCoversRun(stroke, { pitch: 62, startStep: 0, lengthSteps: 2 }, UNIT)
+    ).toBe(false);
   });
 });
 

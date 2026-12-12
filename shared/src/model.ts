@@ -117,6 +117,48 @@ export interface Note {
   velocity: number;
 }
 
+/** One sampled point of a hand-drawn stroke, in clip-local coordinates. */
+export interface ClipStrokePoint {
+  /** Ticks inside the clip; fractional so the line can follow the pointer. */
+  tick: number;
+  /** MIDI pitch; fractional for smooth melody lines, integers for drums. */
+  pitch: number;
+}
+
+/** The eraser deletes strokes instead of storing one, so it is not listed. */
+export type ClipStrokeTool = "free" | "line" | "steps" | "dots";
+
+/**
+ * A hand-drawn gesture.
+ *
+ * Notes remain the single source of playback truth; `strokes` only preserves
+ * the author's hand so read-only views (and chords, which are several gestures)
+ * render as separate lines instead of one reconstructed zig-zag. Optional:
+ * clips written before v2.5, or by the piano roll, simply have no strokes and
+ * the board falls back to deriving a line from the notes.
+ */
+export interface ClipStroke {
+  id: Id;
+  tool: ClipStrokeTool;
+  points: ClipStrokePoint[];
+}
+
+export const MAX_CLIP_STROKES = 64;
+export const MAX_STROKE_POINTS = 512;
+
+export function cloneStrokes(
+  strokes: readonly ClipStroke[]
+): ClipStroke[] {
+  return strokes.map((stroke) => ({
+    id: stroke.id,
+    tool: stroke.tool,
+    points: stroke.points.map((point) => ({
+      tick: point.tick,
+      pitch: point.pitch
+    }))
+  }));
+}
+
 export interface Clip {
   id: ClipId;
   name: string;
@@ -125,6 +167,8 @@ export interface Clip {
   /** Length in ticks. Must be a multiple of the project grid. */
   duration: number;
   notes: Note[];
+  /** Optional hand-drawn gestures; rendering hint only (v2.5). */
+  strokes?: ClipStroke[];
   /** Optional UI hint, e.g. "#4f8cff". */
   color?: string;
 }
@@ -250,6 +294,7 @@ export interface CreateClipInput {
   start: number;
   duration: number;
   notes?: Note[];
+  strokes?: ClipStroke[];
   color?: string;
   id?: ClipId;
 }
@@ -262,6 +307,9 @@ export function createClip(input: CreateClipInput): Clip {
     duration: input.duration,
     notes: input.notes ?? []
   };
+  if (input.strokes && input.strokes.length > 0) {
+    clip.strokes = cloneStrokes(input.strokes);
+  }
   if (input.color !== undefined) {
     clip.color = input.color;
   }
@@ -333,10 +381,16 @@ export function createProject(input: CreateProjectInput): Project {
 /** Deep copy of committed content, so snapshots cannot be mutated by editors. */
 export function cloneContent(content: TrackContent): TrackContent {
   return {
-    clips: content.clips.map((clip) => ({
-      ...clip,
-      notes: clip.notes.map((note) => ({ ...note }))
-    }))
+    clips: content.clips.map((clip) => {
+      const next: Clip = {
+        ...clip,
+        notes: clip.notes.map((note) => ({ ...note }))
+      };
+      if (clip.strokes) {
+        next.strokes = cloneStrokes(clip.strokes);
+      }
+      return next;
+    })
   };
 }
 

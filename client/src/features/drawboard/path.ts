@@ -1,16 +1,19 @@
 import { createId, createNote, scalePitchSet, snapToScale, validateClip } from "@iart/shared";
 import type {
   Clip,
+  ClipStroke,
   GridDivision,
   InstrumentRef,
   MusicalKey,
   Note,
   ValidationIssue
 } from "@iart/shared";
+import { MAX_CLIP_STROKES, MAX_STROKE_POINTS } from "@iart/shared";
 import {
   gridUnit,
   xToTick,
   yToPitch,
+  yToPitchExact,
   type PianoRollViewport
 } from "../pianoroll/grid";
 
@@ -409,6 +412,115 @@ export function chainRuns(runs: readonly NoteRun[]): NoteRun[][] {
 /** Notes → runs → chains; the stroke renderer draws one path per chain. */
 export function strokeChains(notes: readonly Note[], unit: number): NoteRun[][] {
   return chainRuns(mergeRuns(cellsFromNotes(notes, unit)));
+}
+
+/* ---------------------------------------------------------- stroke memory */
+
+const MIN_STROKE_SPACING_PX = 2;
+
+/**
+ * Samples a gesture into clip-local stroke data (v2.5). Points follow the hand
+ * (fractional tick/pitch) while the notes they wrote stay grid aligned; `line`
+ * keeps only the endpoints, `dots` one point, and drum strokes store the pad.
+ */
+export function strokeFromPoints(
+  points: readonly StrokePoint[],
+  options: {
+    viewport: PianoRollViewport;
+    tool: DrawTool;
+    drum?: boolean;
+    clipDuration: number;
+  }
+): ClipStroke {
+  const { viewport, tool, drum = false, clipDuration } = options;
+  const strokeTool = tool === "erase" ? "free" : tool;
+  const first = points[0];
+  if (!first) {
+    return { id: createId("stroke"), tool: strokeTool, points: [] };
+  }
+  const last = points[points.length - 1] ?? first;
+  const source = tool === "line" ? [first, last] : tool === "dots" ? [first] : points;
+
+  const kept: StrokePoint[] = [];
+  for (const point of source) {
+    const previous = kept[kept.length - 1];
+    if (
+      !previous ||
+      Math.hypot(point.x - previous.x, point.y - previous.y) >= MIN_STROKE_SPACING_PX
+    ) {
+      kept.push(point);
+    }
+  }
+  if (kept.length === 0) {
+    kept.push(first);
+  }
+  if (tool !== "line" && tool !== "dots" && kept[kept.length - 1] !== last) {
+    kept.push(last);
+  }
+
+  const stride = Math.max(1, Math.ceil(kept.length / MAX_STROKE_POINTS));
+  const sampled = stride > 1 ? kept.filter((_, index) => index % stride === 0) : kept;
+  const tail = kept[kept.length - 1];
+  if (tail && sampled[sampled.length - 1] !== tail) {
+    sampled.push(tail);
+  }
+
+  return {
+    id: createId("stroke"),
+    tool: strokeTool,
+    points: sampled.map((point) => ({
+      tick: Math.max(0, Math.min(clipDuration, xToTick(point.x, viewport))),
+      pitch: drum
+        ? drumPitchForY(point.y, viewport.height)
+        : yToPitchExact(point.y, viewport)
+    }))
+  };
+}
+
+/** Appends a gesture, keeping at most `MAX_CLIP_STROKES` (oldest dropped). */
+export function appendStroke(
+  strokes: readonly ClipStroke[],
+  stroke: ClipStroke
+): ClipStroke[] {
+  const next = [...strokes, stroke];
+  return next.length > MAX_CLIP_STROKES
+    ? next.slice(next.length - MAX_CLIP_STROKES)
+    : next;
+}
+
+/** Removes any gesture that passes through one of the erased cells. */
+export function removeStrokesAt(
+  strokes: readonly ClipStroke[],
+  cells: readonly Cell[],
+  unit: number
+): ClipStroke[] {
+  const covered = new Set<string>();
+  for (const cell of cells) {
+    covered.add(`${cell.pitch}:${cell.step}`);
+  }
+  return strokes.filter(
+    (stroke) =>
+      !stroke.points.some((point) => {
+        const step = Math.floor(point.tick / unit + 1e-9);
+        return covered.has(`${Math.round(point.pitch)}:${step}`);
+      })
+  );
+}
+
+/** True when a run's cells are already drawn by one of the saved gestures. */
+export function strokeCoversRun(
+  stroke: ClipStroke,
+  run: NoteRun,
+  unit: number
+): boolean {
+  const start = run.startStep * unit;
+  const end = (run.startStep + run.lengthSteps) * unit;
+  return stroke.points.some(
+    (point) =>
+      Math.round(point.pitch) === run.pitch &&
+      point.tick >= start &&
+      point.tick < end
+  );
 }
 
 /* ------------------------------------------------------------- applyStroke */
