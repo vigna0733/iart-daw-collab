@@ -219,9 +219,13 @@ export class WebSocketRoomGateway implements RoomGateway {
     if (!project) return;
     switch (event.type) {
       case 'presence:state': this.members = event.members; break;
-      case 'project:updated':
-        this.project = { ...project, bpm: event.bpm, grid: event.grid, timeSignature: event.timeSignature, updatedAt: event.updatedAt };
+      case 'project:updated': {
+        const next = { ...project, bpm: event.bpm, grid: event.grid, timeSignature: event.timeSignature, updatedAt: event.updatedAt };
+        if (event.key === null) delete next.key;
+        else if (event.key !== undefined) next.key = event.key;
+        this.project = next;
         break;
+      }
       case 'track:added':
         if (!findTrack(project, event.track.id)) this.project = { ...project, tracks: [...project.tracks, event.track] };
         break;
@@ -299,7 +303,7 @@ export class WebSocketRoomGateway implements RoomGateway {
   }
 
   async setTiming(timing: Timing) {
-    await this.request({ v, type: 'project:update', bpm: timing.bpm, timeSignature: timing.timeSignature, grid: timing.grid }, 'project:updated');
+    await this.request({ v, type: 'project:update', bpm: timing.bpm, timeSignature: timing.timeSignature, grid: timing.grid, key: timing.key ?? null }, 'project:updated');
   }
 
   async addTrack() {

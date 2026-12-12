@@ -119,6 +119,16 @@ export function yToPitch(y: number, viewport: PianoRollViewport): number {
   return Math.min(viewport.highPitch, Math.max(viewport.lowPitch, raw));
 }
 
+/**
+ * Fractional pitch under `y`. Notes snap to integer rows, but a hand-drawn
+ * stroke wants a smooth line, so the stroke renderer samples this instead.
+ */
+export function yToPitchExact(y: number, viewport: PianoRollViewport): number {
+  const raw =
+    viewport.highPitch - (y + viewport.scrollY) / viewport.pxPerPitch;
+  return Math.min(viewport.highPitch, Math.max(viewport.lowPitch, raw));
+}
+
 export function snapToGrid(
   tick: number,
   viewport: PianoRollViewport,

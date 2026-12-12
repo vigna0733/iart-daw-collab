@@ -1,6 +1,6 @@
-import { ticksToSeconds } from '@iart/shared';
+import { PITCH_CLASS_NAMES, SCALE_LABELS, SCALE_MODES, keyValue, parseKeyValue, ticksToSeconds } from '@iart/shared';
 import type { GridDivision } from '@iart/shared';
-import { Grid2X2, Pause, Play, Rewind, Square, Timer } from 'lucide-react';
+import { Grid2X2, Music2, Pause, Play, Rewind, Square, Timer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ArrangementProject, PlaybackPosition, Timing } from './contracts';
 import { positionLabel } from './project-view';
@@ -20,7 +20,7 @@ interface Props {
 const availableMeters = ['2/4', '3/4', '4/4', '5/4', '6/8', '7/8', '9/8', '12/8'];
 
 export function Transport({ project, position, playbackTiming, pending, canPlay, onPlayPause, onStop, onRewind, onTiming }: Props) {
-  const timing: Timing = { bpm: project.bpm, timeSignature: project.timeSignature, grid: project.grid, ppq: project.ppq };
+  const timing: Timing = { bpm: project.bpm, timeSignature: project.timeSignature, grid: project.grid, ppq: project.ppq, key: project.key };
   const heardTiming = playbackTiming ?? timing;
   const meter = `${timing.timeSignature.numerator}/${timing.timeSignature.denominator}`;
   const meters = availableMeters.includes(meter) ? availableMeters : [meter, ...availableMeters];
@@ -68,6 +68,23 @@ export function Transport({ project, position, playbackTiming, pending, canPlay,
               onTiming({ ...timing, timeSignature: { numerator, denominator: denominator as GridDivision } });
             }}>
               {meters.map((option) => <option key={option}>{option}</option>)}
+            </select>
+          </span>
+        </label>
+        <label className="transport-field" title="停止后可修改调式；画谱板会把新画出的音符吸附到调式内">
+          <Music2 size={15} aria-hidden="true" />
+          <span className="field-text"><span>调式</span>
+            <select aria-label="调式" value={timing.key ? keyValue(timing.key) : ''} disabled={timingLocked} onChange={(event) => {
+              onTiming({ ...timing, key: parseKeyValue(event.target.value) });
+            }}>
+              <option value="">自由（不限制）</option>
+              {SCALE_MODES.map((mode) => (
+                <optgroup key={mode} label={SCALE_LABELS[mode]}>
+                  {PITCH_CLASS_NAMES.map((name, root) => (
+                    <option key={`${root}:${mode}`} value={`${root}:${mode}`}>{name} {SCALE_LABELS[mode]}</option>
+                  ))}
+                </optgroup>
+              ))}
             </select>
           </span>
         </label>

@@ -30,6 +30,19 @@ describe('arrangement demo and shared model', () => {
     expect(first.tracks).toHaveLength(3);
   });
 
+  it('seeds the jazz demo with a project key and lets the owner change or clear it', async () => {
+    const room = createDemoRoom();
+    const initial = room.getProject();
+    expect(initial.key).toEqual({ root: 5, mode: 'blues' });
+
+    const timing = { bpm: initial.bpm, timeSignature: initial.timeSignature, ppq: initial.ppq, grid: initial.grid };
+    await room.setTiming({ ...timing, key: { root: 0, mode: 'major' } });
+    expect(room.getProject().key).toEqual({ root: 0, mode: 'major' });
+
+    await room.setTiming({ ...timing, key: null });
+    expect(room.getProject().key).toBeUndefined();
+  });
+
   it('updates the owned track sound and effects but keeps read-only tracks on local mix only', async () => {
     const room = createDemoRoom();
     await room.updateTrackSettings('drums', {
@@ -86,7 +99,7 @@ describe('arrangement demo and shared model', () => {
       preset: 'piano'
     });
     expect(project.tracks.every((track) => track.effects !== undefined)).toBe(true);
-    expect(storage.has('iart:night-signals:arrangement-v4')).toBe(true);
+    expect(storage.has('iart:night-signals:arrangement-v5')).toBe(true);
   });
 
   it('migrates an older draft and committed revision without moving their notes', () => {
@@ -111,6 +124,6 @@ describe('arrangement demo and shared model', () => {
     expect(track?.content.clips[0]?.notes[0]).toEqual({ id: 'old-note', pitch: 60, start: 240, duration: 240, velocity: 64 });
     expect(track?.draft?.baseRevision).toBe(3);
     expect(track?.draft?.content.clips[0]?.notes[0]?.pitch).toBe(62);
-    expect(storage.has('iart:night-signals:arrangement-v4')).toBe(true);
+    expect(storage.has('iart:night-signals:arrangement-v5')).toBe(true);
   });
 });

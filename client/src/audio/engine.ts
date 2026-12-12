@@ -450,12 +450,15 @@ export class WebAudioEngine implements AudioEngine {
   }
 
   private rebuildChannels(): void {
-    for (const channel of this.channels.values()) {
-      channel.dispose();
-    }
+    const previous = new Map(this.channels);
+    const previousInstruments = new Map(this.channelInstruments);
     this.channels.clear();
     this.channelInstruments.clear();
+
     if (!this.ctx || !this.master || !this.snapshot) {
+      for (const channel of previous.values()) {
+        channel.dispose();
+      }
       return;
     }
     const ctx = this.ctx;
@@ -463,6 +466,33 @@ export class WebAudioEngine implements AudioEngine {
     for (const track of this.snapshot.tracks) {
       const effects =
         this.pendingEffects.get(track.trackId) ?? track.effects;
+      const existing = previous.get(track.trackId);
+      const builtWith = previousInstruments.get(track.trackId);
+      // Reuse a channel when the sound did not change: a new TrackChannel would
+      // create a fresh sampler and re-parse its SF2 file, which is what made the
+      // first note after every commit wait for megabytes of samples.
+      if (
+        existing &&
+        builtWith &&
+        instrumentKey(builtWith) === instrumentKey(track.instrument)
+      ) {
+        existing.setMix(track.mixer);
+        existing.setEffects(effects);
+        this.pendingEffects.delete(track.trackId);
+        const pending = this.pendingMixes.get(track.trackId);
+        if (pending) {
+          existing.setMix(pending);
+          this.pendingMixes.delete(track.trackId);
+        }
+        this.channels.set(track.trackId, existing);
+        this.channelInstruments.set(track.trackId, track.instrument);
+        previous.delete(track.trackId);
+        continue;
+      }
+      if (existing) {
+        existing.dispose();
+        previous.delete(track.trackId);
+      }
       const channel = new TrackChannel(
         ctx,
         master,
@@ -484,6 +514,10 @@ export class WebAudioEngine implements AudioEngine {
       }
       this.channels.set(track.trackId, channel);
       this.channelInstruments.set(track.trackId, track.instrument);
+    }
+    // Channels for tracks that left the snapshot (or were only auditioned).
+    for (const channel of previous.values()) {
+      channel.dispose();
     }
     this.refreshAudibility();
   }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  cloneContent,
   commitTrack,
   createClip,
   createId,
@@ -45,6 +46,29 @@ describe("factories", () => {
     expect(project.timeSignature).toEqual({ numerator: 4, denominator: 4 });
     expect(project.createdAt).toBe(123);
     expect(project.tracks).toEqual([]);
+  });
+
+  it("keeps an optional project key", () => {
+    const keyed = createProject({
+      name: "Blues",
+      key: { root: 5, mode: "blues" },
+      now: 1
+    });
+    expect(keyed.key).toEqual({ root: 5, mode: "blues" });
+    expect(createProject({ name: "Free", now: 1 }).key).toBeUndefined();
+  });
+
+  it("clones clip strokes instead of sharing them", () => {
+    const strokes = [
+      { id: "s1", tool: "free" as const, points: [{ tick: 0, pitch: 60 }] }
+    ];
+    const clip = createClip({ name: "C", start: 0, duration: 1920, strokes });
+    strokes[0]!.points[0]!.pitch = 72;
+    expect(clip.strokes?.[0]?.points[0]?.pitch).toBe(60);
+
+    const copy = cloneContent({ clips: [clip] });
+    copy.clips[0]!.strokes![0]!.points[0]!.pitch = 48;
+    expect(clip.strokes?.[0]?.points[0]?.pitch).toBe(60);
   });
 
   it("creates never-committed tracks", () => {

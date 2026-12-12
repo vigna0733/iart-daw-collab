@@ -206,6 +206,12 @@ it("validates edits and applies shared mixer and timing changes only with permis
   expect((await bob.receive("error")).code).toBe("FORBIDDEN");
   alice.send({ v: 1, type: "project:update", bpm: 90 });
   expect((await viewer.receive("project:updated")).bpm).toBe(90);
+  alice.send({ v: 1, type: "project:update", key: { root: 2, mode: "minor" } });
+  expect((await viewer.receive("project:updated")).key).toEqual({ root: 2, mode: "minor" });
+  alice.send({ v: 1, type: "project:update", key: { root: 9, mode: "chromatic" } as never });
+  expect((await alice.receive("error")).code).toBe("VALIDATION_FAILED");
+  alice.send({ v: 1, type: "project:update", key: null });
+  expect((await viewer.receive("project:updated")).key ?? null).toBeNull();
   alice.send({ v: 1, type: "track:mix", trackId, mixer: { volume: 0.4, soloed: true } });
   expect((await viewer.receive("track:mixed")).mixer).toMatchObject({ volume: 0.4, soloed: true });
   alice.send({ v: 1, type: "track:remove", trackId });

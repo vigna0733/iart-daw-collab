@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_STROKE_POINTS,
   commitTrack,
   createClip,
   createNote,
@@ -7,11 +8,13 @@ import {
   createProject,
   createTrack,
   createTrackDraft,
+  type Clip,
   type Project,
   type Track,
   type TrackContent
 } from "../src/model.js";
 import {
+  validateClip,
   validateNote,
   validatePlaybackSnapshot,
   validateProject,
@@ -204,5 +207,82 @@ describe("validateTrackDraft", () => {
   it("rejects a negative base revision", () => {
     const draft = { ...createTrackDraft(makeTrack()), baseRevision: -1 };
     expect(codes(validateTrackDraft(draft))).toContain("INVALID_REVISION");
+  });
+});
+
+describe("validateProject key", () => {
+  it("accepts projects with and without a key", () => {
+    const project = makeProject();
+    expect(validateProject(project).ok).toBe(true);
+    expect(
+      validateProject({ ...project, key: { root: 5, mode: "blues" } }).ok
+    ).toBe(true);
+  });
+  it("rejects a root outside 0-11 or an unknown mode", () => {
+    const project = makeProject();
+    const badRoot = {
+      ...project,
+      key: { root: 12, mode: "blues" }
+    } as unknown as Project;
+    const badMode = {
+      ...project,
+      key: { root: 0, mode: "chromatic" }
+    } as unknown as Project;
+    expect(codes(validateProject(badRoot))).toContain("INVALID_KEY");
+    expect(codes(validateProject(badMode))).toContain("INVALID_KEY");
+  });
+});
+
+describe("validateClip strokes (v2.5)", () => {
+  function withStrokes(strokes: unknown): Clip {
+    return {
+      ...createClip({ name: "C", start: 0, duration: 1920 }),
+      strokes
+    } as unknown as Clip;
+  }
+
+  it("accepts a well-formed gesture", () => {
+    const clip = createClip({
+      name: "C",
+      start: 0,
+      duration: 1920,
+      strokes: [
+        {
+          id: "s1",
+          tool: "free",
+          points: [
+            { tick: 0, pitch: 60 },
+            { tick: 480, pitch: 62.5 }
+          ]
+        }
+      ]
+    });
+    expect(validateClip(clip).ok).toBe(true);
+  });
+
+  it("rejects a stroke point outside the clip", () => {
+    const clip = withStrokes([
+      { id: "s1", tool: "free", points: [{ tick: 5000, pitch: 60 }] }
+    ]);
+    expect(codes(validateClip(clip))).toContain("INVALID_STROKE");
+  });
+
+  it("rejects the eraser as a stored tool and oversized gestures", () => {
+    const erase = withStrokes([
+      { id: "s1", tool: "erase", points: [{ tick: 0, pitch: 60 }] }
+    ]);
+    expect(codes(validateClip(erase))).toContain("INVALID_STROKE");
+
+    const long = withStrokes([
+      {
+        id: "s1",
+        tool: "free",
+        points: Array.from({ length: MAX_STROKE_POINTS + 1 }, () => ({
+          tick: 0,
+          pitch: 60
+        }))
+      }
+    ]);
+    expect(codes(validateClip(long))).toContain("INVALID_STROKE");
   });
 });

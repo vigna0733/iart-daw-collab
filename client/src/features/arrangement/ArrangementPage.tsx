@@ -1,8 +1,8 @@
-import { createClip, isCommitted, snapTick, ticksPerBar, ticksPerGrid, validateClip } from '@iart/shared';
-import type { Clip, InstrumentRef, MixerState, PlaybackSnapshot, TrackEffects } from '@iart/shared';
+import { createClip, createPlaybackSnapshot, isCommitted, snapTick, ticksPerBar, ticksPerGrid, validateClip } from '@iart/shared';
+import type { Clip, InstrumentRef, MixerState, PlaybackSnapshot, Project, Track, TrackEffects } from '@iart/shared';
 import { ArrowUpFromLine, AudioLines, ChevronDown, CircleHelp, FolderClosed, LockKeyhole, Minus, Music2, PanelBottom, Plus, Trash2, Waves } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ArrangementPageProps, ArrangementTrack, PlaybackPosition, Timing } from './contracts';
+import type { ArrangementPageProps, ArrangementTrack, EditorTransport, PlaybackPosition, Timing } from './contracts';
 import { ChannelStrip } from './ChannelStrip';
 import { hasDraftChanges, instrumentName, positionLabel, projectBars, visibleClips } from './project-view';
 import { Timeline } from './Timeline';
@@ -11,6 +11,12 @@ import { Transport } from './Transport';
 import './arrangement.css';
 
 const zoomLevels = [75, 100, 125, 150, 175, 200];
+
+/** Editor label follows the injection switch in `main.tsx` (FR-1). */
+const EDITOR_LABEL =
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('editor') === 'pianoroll'
+    ? '钢琴窗'
+    : '画谱板';
 
 export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps) {
   const subscribe = useCallback((listener: () => void) => room.subscribe(listener), [room]);
@@ -21,20 +27,27 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
     return track ? { trackId: track.id, clipId: visibleClips(track)[0]?.id } : undefined;
   });
   const [position, setPosition] = useState<PlaybackPosition>({ tick: 0, state: 'stopped' });
+  /** Editor audition playhead; kept separate from the main transport (v2.7). */
+  const [auditionPosition, setAuditionPosition] = useState<PlaybackPosition>({ tick: 0, state: 'stopped' });
+  const auditioningRef = useRef(false);
   const [zoomIndex, setZoomIndex] = useState(1);
   const [editorOpen, setEditorOpen] = useState(true);
   const [helpOpen, setHelpOpen] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const [committing, setCommitting] = useState(false);
+  /** True while the editor is auditioning the current clip (not the room snapshot). */
+  const [auditioning, setAuditioning] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const activeSnapshot = useRef<PlaybackSnapshot | null>(null);
   const liveMix = useRef(new Map<string, Partial<Pick<MixerState, 'pan' | 'volume'>>>());
+  /** Per-track save chain so two fast strokes cannot land out of order (v2 D3). */
+  const clipSaves = useRef(new Map<string, Promise<void>>());
   const playRequest = useRef<symbol | undefined>(undefined);
   const commitPending = useRef(false);
   const track = project.tracks.find((candidate) => candidate.id === selection?.trackId);
   const clip = track && visibleClips(track).find((candidate) => candidate.id === selection?.clipId);
   const bars = projectBars(project);
-  const timing: Timing = { bpm: project.bpm, timeSignature: project.timeSignature, grid: project.grid, ppq: project.ppq };
+  const timing: Timing = { bpm: project.bpm, timeSignature: project.timeSignature, grid: project.grid, ppq: project.ppq, key: project.key };
   const barTicks = ticksPerBar(timing.timeSignature, timing.ppq);
   const roomPlayback = room.playback?.getState();
   const canPlay = project.canAddTracks !== false && (!roomPlayback || roomPlayback.snapshot.requestedBy === room.playback?.selfId());
@@ -48,6 +61,20 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
     }
 
     const unsubscribe = audio.onPosition((next) => {
+      // The editor's audition drives the same engine, but it must not move the
+      // main transport: otherwise the workbench looks like it is playing and a
+      // later "resume" would replay the audition snapshot.
+      if (auditioningRef.current) {
+        setAuditionPosition(next);
+        if (next.state === 'stopped') {
+          auditioningRef.current = false;
+          setAuditioning(false);
+        }
+        return;
+      }
+      if (next.state === 'stopped') {
+        setAuditioning(false);
+      }
       if (next.state === 'stopped' && activeSnapshot.current) {
         const snapshot = activeSnapshot.current;
         activeSnapshot.current = null;
@@ -108,12 +135,21 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
 
   async function playPause() {
     if (playRequest.current || !canPlay) return;
+    if (commitPending.current) {
+      setNotice({ text: '音轨正在提交，等提交完成再播放。' });
+      return;
+    }
     const request = Symbol();
     playRequest.current = request;
     setRequesting(true);
     let activatingAudio = false;
     try {
       setNotice(undefined);
+      if (auditioningRef.current) {
+        auditioningRef.current = false;
+        audio.stop();
+      }
+      setAuditioning(false);
       const activeId = activeSnapshot.current?.id;
       if (position.state === 'playing') {
         if (activeId) await room.playback?.transition('pause', activeId, position.tick);
@@ -123,7 +159,9 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
       await audio.unlock();
       if (playRequest.current !== request) return;
       let startTick = position.tick;
-      if (position.state === 'stopped') {
+      if (position.state === 'stopped' || !activeId) {
+        // No usable snapshot (fresh start, or the engine was used for an
+        // audition since): always ask for a new one so stale audio never plays.
         const snapshot = await room.requestPlayback(startTick);
         if (playRequest.current !== request) return;
         if (!snapshot.tracks.some((entry) => entry.content.clips.some((item) => item.notes.length > 0))) {
@@ -133,12 +171,16 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
         audio.loadSnapshot(snapshot);
         activeSnapshot.current = snapshot;
         startTick = snapshot.startTick;
-      } else if (activeId) {
+      } else {
         await room.playback?.transition('resume', activeId, startTick);
         if (playRequest.current !== request || activeSnapshot.current?.id !== activeId) return;
       }
       activatingAudio = true;
       await audio.play(startTick);
+      if (project.tracks.some((item) => item.draft && hasDraftChanges(item))) {
+        // Playback is snapshot-based: uncommitted edits stay out of this round.
+        setNotice({ text: '本轮播放使用已提交版本；草稿改动未包含，可在编辑面试听。' });
+      }
     } catch (error) {
       if (playRequest.current === request) {
         if (activatingAudio) audio.stop();
@@ -150,6 +192,95 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
         setRequesting(false);
       }
     }
+  }
+
+  /**
+   * Snapshot for the editor's audition: the whole project as it would play now,
+   * but the edited track carries the live clip (drafts included). Keeping every
+   * track in the snapshot also keeps their audio channels warm, so pressing play
+   * again does not re-parse sample banks.
+   */
+  function auditionSnapshot(target: ArrangementTrack, source: Clip): PlaybackSnapshot {
+    const current = room.getProject();
+    const tracks: Track[] = current.tracks.map((item) =>
+      item.id === target.id
+        ? {
+            id: item.id,
+            name: item.name,
+            ownerId: item.ownerId,
+            instrument: item.instrument,
+            mixer: item.mixer,
+            effects: item.effects,
+            content: { clips: [source] },
+            revision: Math.max(1, item.revision),
+            committedAt: Date.now(),
+            committedBy: item.ownerId
+          }
+        : item
+    );
+    const project: Project = {
+      schemaVersion: current.schemaVersion,
+      id: current.id,
+      name: current.name,
+      bpm: current.bpm,
+      timeSignature: current.timeSignature,
+      grid: current.grid,
+      ppq: current.ppq,
+      key: current.key,
+      tracks,
+      createdAt: current.createdAt,
+      updatedAt: Date.now()
+    };
+    return createPlaybackSnapshot(project, 'audition');
+  }
+
+  async function auditionPlay() {
+    if (!track || !clip) return;
+    if (roomPlayback) {
+      setNotice({ text: '房间正在播放，先停止再试听本片段。', error: true });
+      return;
+    }
+    try {
+      setNotice(undefined);
+      await audio.unlock();
+      // loadSnapshot emits a stopped position first; flag the audition only
+      // afterwards so that stop still reaches the main transport.
+      audio.loadSnapshot(auditionSnapshot(track, clip));
+      activeSnapshot.current = null;
+      liveMix.current.clear();
+      auditioningRef.current = true;
+      setAuditioning(true);
+      setAuditionPosition({ tick: 0, state: 'playing' });
+      await audio.play(0);
+    } catch (error) {
+      auditioningRef.current = false;
+      setAuditioning(false);
+      report(error);
+    }
+  }
+
+  function auditionStart() {
+    // Resume the paused audition instead of restarting from zero (Space toggles).
+    if (auditioningRef.current && auditionPosition.state === 'paused') {
+      void audio.play(auditionPosition.tick);
+      return;
+    }
+    void auditionPlay();
+  }
+
+  function auditionPause() {
+    if (auditionPosition.state === 'playing') {
+      audio.pause();
+    } else {
+      void audio.play(auditionPosition.tick);
+    }
+  }
+
+  function auditionStop() {
+    auditioningRef.current = false;
+    setAuditioning(false);
+    setAuditionPosition({ tick: 0, state: 'stopped' });
+    audio.stop();
   }
 
   async function commit() {
@@ -193,14 +324,29 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
 
   function updateClip(target: ArrangementTrack, next: Clip) {
     if (!target.canEdit) return;
-    void run(async () => {
-      const result = validateClip(next, timing);
-      if (!result.ok) {
-        const issue = result.errors[0];
-        throw new Error(issue ? `片段校验失败（${issue.path} · ${issue.code}）` : '片段校验失败。');
-      }
-      await room.saveClip(target.id, next);
-    });
+    // The piano roll edits notes directly, so the draw board's saved gestures
+    // would go stale; drop them and let the board derive a line instead.
+    const cleaned: Clip = EDITOR_LABEL === '钢琴窗' ? { ...next, strokes: undefined } : next;
+    const result = validateClip(cleaned, timing);
+    if (!result.ok) {
+      const issue = result.errors[0];
+      setNotice({ text: issue ? `片段校验失败（${issue.path} · ${issue.code}）` : '片段校验失败。', error: true });
+      return;
+    }
+    // The draw board emits one change per stroke; chain saves per track so the
+    // collaboration layer sees them in drawing order instead of racing.
+    const previous = clipSaves.current.get(target.id) ?? Promise.resolve();
+    const task = previous.then(() => room.saveClip(target.id, cleaned));
+    const guarded = task.catch(() => undefined);
+    clipSaves.current.set(target.id, guarded);
+    void task
+      .then(() => setNotice(undefined))
+      .catch((error: unknown) => report(error))
+      .finally(() => {
+        if (clipSaves.current.get(target.id) === guarded) {
+          clipSaves.current.delete(target.id);
+        }
+      });
   }
 
   function changeMix(trackId: string, patch: Partial<MixerState>) {
@@ -277,7 +423,23 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
   }
 
   const editable = track?.canEdit ?? false;
-  const pianoRollProps = clip && track ? { clip, timing, color: track.color, onPreview: previewNote } : null;
+  const pianoRollProps = clip && track ? { clip, timing, color: track.color, onPreview: previewNote, instrument: track.instrument } : null;
+  // The editor keeps its own audition transport: it plays the clip being edited
+  // (draft notes included) through the same engine as the main transport, so a
+  // draw can be heard without committing. It only runs when the room is idle.
+  const editorTransport: EditorTransport | undefined = clip && track && editable
+    ? {
+        // The editor draws in clip-local ticks; the engine reports project ticks.
+        // This playhead comes from the audition position, never from the main
+        // transport, so the workbench stays idle while the editor auditions.
+        tick: auditioning ? Math.max(0, auditionPosition.tick - clip.start) : 0,
+        playing: auditioning && auditionPosition.state === 'playing',
+        canPlay: !roomPlayback,
+        onPlay: () => { auditionStart(); },
+        onPause: () => { auditionPause(); },
+        onStop: () => { auditionStop(); }
+      }
+    : undefined;
 
   return (
     <main className="studio">
@@ -287,7 +449,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
         <div className="studio-user"><span className="session-state"><span className="state-dot active" />{project.sessionLabel ?? '协作房间'}</span><span className="avatar" aria-label={`当前用户 ${project.memberName}`}>{project.memberName.slice(0, 1)}</span></div>
       </header>
 
-      <Transport project={project} position={position} playbackTiming={activeSnapshot.current ?? undefined} pending={requesting} canPlay={canPlay} onPlayPause={() => void playPause()} onStop={() => audio.stop()} onRewind={() => audio.seek(0)} onTiming={changeTiming} />
+      <Transport project={project} position={position} playbackTiming={activeSnapshot.current ?? undefined} pending={requesting || committing} canPlay={canPlay} onPlayPause={() => void playPause()} onStop={() => audio.stop()} onRewind={() => audio.seek(0)} onTiming={changeTiming} />
 
       <section className="workspace" aria-labelledby="arrangement-heading">
         <div className="workspace-header">
@@ -306,7 +468,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
 
         <div className="editor">
           <div className="editor-header">
-            <button type="button" className="editor-toggle" aria-expanded={editorOpen} aria-controls="clip-editor" onClick={() => setEditorOpen(!editorOpen)}><PanelBottom size={16} />钢琴窗<ChevronDown size={14} className={editorOpen ? '' : 'closed-chevron'} /></button>
+            <button type="button" className="editor-toggle" aria-expanded={editorOpen} aria-controls="clip-editor" onClick={() => setEditorOpen(!editorOpen)}><PanelBottom size={16} />{EDITOR_LABEL}<ChevronDown size={14} className={editorOpen ? '' : 'closed-chevron'} /></button>
             {clip && <span className="editor-title">{clip.name}</span>}
             {track && <span className={`editor-badge ${!editable ? 'readonly' : ''}`}>{!editable ? <><LockKeyhole size={11} />只读{isCommitted(track) ? ` · V${track.revision}` : ''}</> : hasDraftChanges(track) || !isCommitted(track) ? '草稿' : `已提交 · V${track.revision}`}</span>}
           </div>
@@ -324,8 +486,8 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
                 {editable && track && <button type="button" className="icon-button delete-button" aria-label={clip ? '删除片段' : '删除音轨'} title={clip ? '删除片段' : '删除音轨'} onClick={removeSelected}><Trash2 size={15} /></button>}
               </aside>
               {pianoRollProps && track ? (
-                editable ? <PianoRoll key={clip?.id} {...pianoRollProps} mode="edit" onChange={(next) => updateClip(track, next)} />
-                  : <PianoRoll key={clip?.id} {...pianoRollProps} mode="readonly" />
+                editable ? <PianoRoll key={clip?.id} {...pianoRollProps} mode="edit" transport={editorTransport} onChange={(next) => updateClip(track, next)} />
+                  : <PianoRoll key={clip?.id} {...pianoRollProps} mode="readonly" transport={editorTransport} />
               ) : <div className="editor-empty">{editable ? '双击时间轴空白处，或选择「新建片段」。' : '选择一个片段以打开钢琴窗。'}</div>}
             </div>
           )}
@@ -339,7 +501,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
           ? `播放快照 · ${activeSnapshot.current.tracks.length} 轨`
           : roomPlayback ? `房间${roomPlayback.state === 'paused' ? '已暂停' : '播放中'} · ${roomPlayback.snapshot.tracks.length} 轨` : '播放来源 · 已提交版本'}</div>
       </footer>
-      {helpOpen && <aside className="help-panel"><strong>编排快捷操作</strong><p>双击轨道空白处创建片段。拖动片段移动，拖动右缘调整长度。</p><p>片段获得焦点时，按方向键移动一格，按住 Shift 调整长度。</p><p>点击时间轴定位。钢琴窗中点击空格添加音符，右击音符删除。</p></aside>}
+      {helpOpen && <aside className="help-panel"><strong>编排快捷操作</strong><p>双击轨道空白处创建片段。拖动片段移动，拖动右缘调整长度。</p><p>片段获得焦点时，按方向键移动一格，按住 Shift 调整长度。</p><p>点击时间轴定位。在编辑面板里按住拖动即可画出音符（1–5 切换工具，Ctrl+Z 撤销整笔），右击音符删除。</p></aside>}
     </main>
   );
 }

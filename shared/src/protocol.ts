@@ -23,6 +23,7 @@ import type {
   TrackId,
   UserId
 } from "./model.js";
+import type { MusicalKey } from "./scale.js";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -55,13 +56,15 @@ export interface RoomPlayback {
   positionTick: Tick;
 }
 
-/** Only the project owner should be allowed to change tempo/grid. */
+/** Only the project owner should be allowed to change tempo/grid/key. */
 export interface ProjectUpdateMessage {
   v: typeof PROTOCOL_VERSION;
   type: "project:update";
   bpm?: number;
   timeSignature?: TimeSignature;
   grid?: GridDivision;
+  /** `null` clears the key (free semitones); omitted keeps the current one. */
+  key?: MusicalKey | null;
   requestId?: string;
 }
 
@@ -194,6 +197,8 @@ export interface ProjectUpdatedMessage {
   bpm: number;
   timeSignature: TimeSignature;
   grid: GridDivision;
+  /** `null` means the project has no key (free semitones). */
+  key?: MusicalKey | null;
   updatedBy: UserId;
   updatedAt: number;
   requestId?: string;

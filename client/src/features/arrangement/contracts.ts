@@ -1,8 +1,11 @@
-import type { Clip, InstrumentRef, MixerState, PlaybackSnapshot, Project, RoomPlayback, ServerLiveControlMessage, Tick, Track, TrackDraft, TrackEffects } from '@iart/shared';
+import type { Clip, InstrumentRef, MixerState, MusicalKey, PlaybackSnapshot, Project, RoomPlayback, ServerLiveControlMessage, Tick, Track, TrackDraft, TrackEffects } from '@iart/shared';
 import type { ComponentType } from 'react';
 
 export type TrackColor = 'amber' | 'teal' | 'lilac' | 'rose';
-export type Timing = Pick<Project, 'bpm' | 'timeSignature' | 'grid' | 'ppq'>;
+export type Timing = Pick<Project, 'bpm' | 'timeSignature' | 'grid' | 'ppq'> & {
+  /** `null` (or absent) = free semitones; see `Project.key`. */
+  key?: MusicalKey | null;
+};
 export type TrackMix = Pick<MixerState, 'volume' | 'pan' | 'muted' | 'soloed'>;
 /** Local track settings: channel strip mixer plus the track's sound and inserts. */
 export type TrackSettingsPatch = Partial<MixerState> & Partial<Pick<Track, 'instrument' | 'effects'>>;
@@ -65,6 +68,24 @@ interface PianoRollBaseProps {
   timing: Timing;
   color: TrackColor;
   onPreview(pitch: number, velocity: number): void;
+  /** Sound of the owning track; the draw board uses it for drum-zone mode. */
+  instrument?: InstrumentRef;
+  /**
+   * Audition transport for the editor. The editor draws the playhead and the
+   * sweep/flash feedback from this, and renders the play/pause/stop buttons.
+   */
+  transport?: EditorTransport;
+}
+
+/** Editor-scoped audition of the current clip (not the room snapshot). */
+export interface EditorTransport {
+  /** Clip-local tick of the audition playhead. */
+  tick: Tick;
+  playing: boolean;
+  canPlay: boolean;
+  onPlay(): void;
+  onPause(): void;
+  onStop(): void;
 }
 
 export type PianoRollProps = PianoRollBaseProps & (
