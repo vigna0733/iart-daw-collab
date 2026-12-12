@@ -221,3 +221,6 @@ button svg { flex: 0 0 auto; }
 
 .piano-roll-host { display: flex; flex-direction: column; min-width: 0; min-height: 280px; }
 .piano-roll-host .pr-root { flex: 1; min-height: 0; }
+
+.drawboard-host { display: flex; flex-direction: column; min-width: 0; min-height: 280px; }
+.drawboard-host .db-root { flex: 1; min-height: 0; }
