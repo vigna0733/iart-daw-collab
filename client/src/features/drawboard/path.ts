@@ -22,15 +22,6 @@ export * from "./drums";
 export * from "./random";
 
 // The scale model lives in `@iart/shared` so the server can validate it and
-// every client agrees on it. Re-exported here for the editor's convenience.
-export {
-  PITCH_CLASS_NAMES,
-  SCALE_INTERVALS,
-  SCALE_LABELS,
-  keyLabel,
-  keyValue,
-  parseKeyValue,
-  scalePitchSet,
-  snapToScale
-} from "@iart/shared";
-export type { MusicalKey, ScaleMode } from "@iart/shared";
+// every client agrees on it. Only what the editor uses is re-exported here.
+export { keyLabel, scalePitchSet, snapToScale } from "@iart/shared";
+export type { MusicalKey } from "@iart/shared";
