@@ -95,7 +95,32 @@ describe("cellsFromStroke", () => {
   it("steps only writes the cells the pointer actually enters", () => {
     const path = [point(0, 60), point(2, 60), point(2, 64)];
     const cells = cellsFromStroke(path, options({ tool: "steps" }));
-    expect(cells).toEqual(cellList([0, 60], [2, 60], [2, 64]));
+    // Step 2 is entered twice (once at 60, once at 64): one voice, so the two
+    // heights average to 62 instead of producing a chord.
+    expect(cells).toEqual(cellList([0, 60], [2, 62]));
+  });
+
+  it("collapses a vertical stroke to one note per step", () => {
+    const vertical = [
+      { x: 30, y: (84 - 60) * 14 + 7, t: 0 },
+      { x: 30, y: (84 - 72) * 14 + 7, t: 80 }
+    ];
+    const cells = cellsFromStroke(vertical, options({ tool: "free" }));
+    expect(cells).toEqual(cellList([0, 66]));
+
+    const result = applyStroke(emptyClip(), cells, options({ velocity: 100 }));
+    expect(result.ok).toBe(true);
+    expect(result.clip.notes).toHaveLength(1);
+    expect(result.clip.notes[0]?.pitch).toBe(66);
+  });
+
+  it("still lets the eraser cover several rows in one step", () => {
+    const vertical = [
+      { x: 30, y: (84 - 60) * 14 + 7, t: 0 },
+      { x: 30, y: (84 - 72) * 14 + 7, t: 80 }
+    ];
+    const cells = cellsFromStroke(vertical, options({ tool: "erase" }));
+    expect(cells.length).toBeGreaterThan(1);
   });
 
   it("distinguishes line from steps on the same gesture", () => {

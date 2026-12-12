@@ -133,7 +133,7 @@
 
 ```text
 pnpm --filter @iart/client typecheck   ✅ 0 error
-pnpm test                              ✅ 129 passed（shared 53 + client 72 + server 4）
+pnpm test                              ✅ 131 passed（shared 53 + client 74 + server 4）
                                        新增：path 23 条、scale 5 条、key 校验/协议 6 条
 pnpm build                             ✅ 产出 dist/drawboard.html
 Vite dev 冒烟                          ✅ /、/src/main.tsx、drawboard 模块均 200

@@ -177,6 +177,39 @@ function pushCell(cells: Cell[], cell: Cell): void {
   cells.push(cell);
 }
 
+/**
+ * One stroke is one voice (same rule as the reference board): every step keeps a
+ * single note, whose pitch is the stroke's average height inside that step. A
+ * near-vertical segment therefore becomes one pitch jump instead of a chord.
+ * Drum strokes resolve the average to the nearest pad instead of a semitone.
+ */
+function collapseByStep(
+  cells: readonly Cell[],
+  key: MusicalKey | null | undefined,
+  drum: boolean
+): Cell[] {
+  const order: number[] = [];
+  const sums = new Map<number, { total: number; count: number }>();
+  for (const cell of cells) {
+    const entry = sums.get(cell.step);
+    if (entry) {
+      entry.total += cell.pitch;
+      entry.count += 1;
+    } else {
+      sums.set(cell.step, { total: cell.pitch, count: 1 });
+      order.push(cell.step);
+    }
+  }
+  return order.map((step) => {
+    const entry = sums.get(step);
+    const average = entry ? Math.round(entry.total / entry.count) : 0;
+    return {
+      step,
+      pitch: drum ? drumZoneForPitch(average).pitch : snapToScale(average, key)
+    };
+  });
+}
+
 /** Inclusive cell walk between two cells; `line` and `free` share this. */
 function rasterize(from: Cell, to: Cell): Cell[] {
   const deltaStep = to.step - from.step;
@@ -203,6 +236,9 @@ function rasterize(from: Cell, to: Cell): Cell[] {
  * - `line`: straight interpolation between down and up;
  * - `steps`: only the cells the pointer actually enters (no gap filling);
  * - `dots`: a single cell.
+ *
+ * Except for `erase`, the result is monophonic per step (see `collapseByStep`):
+ * a stroke never writes two notes at the same time, no matter how vertical it is.
  */
 export function cellsFromStroke(
   points: readonly StrokePoint[],
@@ -227,7 +263,7 @@ export function cellsFromStroke(
     for (const cell of rasterize(firstCell, lastCell)) {
       pushCell(cells, cell);
     }
-    return cells;
+    return collapseByStep(cells, key, drum);
   }
 
   if (tool === "steps") {
@@ -235,7 +271,7 @@ export function cellsFromStroke(
     for (const point of points) {
       pushCell(cells, cellAt(viewport, point.x, point.y, key, drum));
     }
-    return cells;
+    return collapseByStep(cells, key, drum);
   }
 
   // free / erase: rasterize every segment so fast pointer moves leave no gaps.
@@ -250,7 +286,9 @@ export function cellsFromStroke(
       pushCell(cells, step);
     }
   }
-  return cells;
+  // Erasing keeps the dense path (it may need to clear several rows), drawing
+  // collapses to one voice per step.
+  return tool === "erase" ? cells : collapseByStep(cells, key, drum);
 }
 
 /* ------------------------------------------------------- cells ↔ notes */
