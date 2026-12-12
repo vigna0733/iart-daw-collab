@@ -1,7 +1,8 @@
-import { createClip, createPlaybackSnapshot, isCommitted, snapTick, ticksPerBar, ticksPerGrid, validateClip } from '@iart/shared';
-import type { Clip, InstrumentRef, MixerState, PlaybackSnapshot, Project, Track, TrackEffects } from '@iart/shared';
+import { createClip, isCommitted, snapTick, ticksPerBar, ticksPerGrid, validateClip } from '@iart/shared';
+import type { Clip, InstrumentRef, MixerState, PlaybackSnapshot, TrackEffects } from '@iart/shared';
 import { ArrowUpFromLine, AudioLines, ChevronDown, CircleHelp, FolderClosed, LockKeyhole, Minus, Music2, PanelBottom, Plus, Trash2, Waves } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { buildAuditionSnapshot } from './audition';
 import type { ArrangementPageProps, ArrangementTrack, EditorTransport, PlaybackPosition, Timing } from './contracts';
 import { ChannelStrip } from './ChannelStrip';
 import { hasDraftChanges, instrumentName, positionLabel, projectBars, visibleClips } from './project-view';
@@ -196,42 +197,11 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
 
   /**
    * Snapshot for the editor's audition: the whole project as it would play now,
-   * but the edited track carries the live clip (drafts included). Keeping every
-   * track in the snapshot also keeps their audio channels warm, so pressing play
-   * again does not re-parse sample banks.
+   * but the edited track carries the live clip (drafts included). See
+   * `audition.ts`; it never touches the room state.
    */
   function auditionSnapshot(target: ArrangementTrack, source: Clip): PlaybackSnapshot {
-    const current = room.getProject();
-    const tracks: Track[] = current.tracks.map((item) =>
-      item.id === target.id
-        ? {
-            id: item.id,
-            name: item.name,
-            ownerId: item.ownerId,
-            instrument: item.instrument,
-            mixer: item.mixer,
-            effects: item.effects,
-            content: { clips: [source] },
-            revision: Math.max(1, item.revision),
-            committedAt: Date.now(),
-            committedBy: item.ownerId
-          }
-        : item
-    );
-    const project: Project = {
-      schemaVersion: current.schemaVersion,
-      id: current.id,
-      name: current.name,
-      bpm: current.bpm,
-      timeSignature: current.timeSignature,
-      grid: current.grid,
-      ppq: current.ppq,
-      key: current.key,
-      tracks,
-      createdAt: current.createdAt,
-      updatedAt: Date.now()
-    };
-    return createPlaybackSnapshot(project, 'audition');
+    return buildAuditionSnapshot(room.getProject(), target.id, source);
   }
 
   async function auditionPlay() {
