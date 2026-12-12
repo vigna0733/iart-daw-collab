@@ -1,0 +1,114 @@
+import { isCommitted, ticksPerBar, ticksPerGrid, tickToBarBeat } from '@iart/shared';
+import type { InstrumentRef, MixerState } from '@iart/shared';
+import type { ArrangementProject, ArrangementTrack, Timing } from './contracts';
+
+export function visibleClips(track: ArrangementTrack) {
+  if (track.canEdit && track.draft) return track.draft.content.clips;
+  return isCommitted(track) ? track.content.clips : [];
+}
+
+export function hasDraftChanges(track: ArrangementTrack) {
+  return track.canEdit && (track.hasSoundDraft || (track.draft !== undefined
+    && JSON.stringify(track.draft.content) !== JSON.stringify(track.content)));
+}
+
+export function projectBars(project: ArrangementProject) {
+  const barTicks = ticksPerBar(project.timeSignature, project.ppq);
+  let lastClipEnd = 0;
+  for (const track of project.tracks) {
+    for (const clip of visibleClips(track)) lastClipEnd = Math.max(lastClipEnd, clip.start + clip.duration);
+    if (!isCommitted(track)) continue;
+    for (const clip of track.content.clips) lastClipEnd = Math.max(lastClipEnd, clip.start + clip.duration);
+  }
+  return Math.max(project.bars, Math.ceil(lastClipEnd / barTicks));
+}
+
+export function positionLabel(tick: number, timing: Timing) {
+  const { bar, beat, tickInBeat } = tickToBarBeat(tick, timing.timeSignature, timing.ppq);
+  const step = Math.floor(tickInBeat / ticksPerGrid(timing.ppq, timing.grid)) + 1;
+  return [bar, beat, step].map((value) => String(value).padStart(2, '0')).join('.');
+}
+
+export function effectiveVolume(mixer: MixerState, hasSolo: boolean) {
+  return mixer.muted || (hasSolo && !mixer.soloed) ? 0 : mixer.volume;
+}
+
+const instrumentFamilies: Record<string, 'drums' | 'bass' | 'keys' | 'pad'> = {
+  'drums-cc0': 'drums',
+  piano: 'keys',
+  'strings-cc0': 'keys',
+  'soft-triangle': 'bass',
+  'basic-saw': 'bass',
+  'basic-square': 'bass',
+  'basic-sine': 'keys',
+  pluck: 'keys',
+  pad: 'pad'
+};
+
+const instrumentNames: Record<string, string> = {
+  'drums-cc0': '鼓组',
+  piano: '钢琴',
+  'strings-cc0': '弦乐',
+  'soft-triangle': '合成贝斯',
+  'basic-saw': '合成器',
+  'basic-square': '合成器',
+  'basic-sine': '合成器',
+  pluck: '拨弦',
+  pad: '氛围合成器'
+};
+
+export interface InstrumentOption {
+  value: string;
+  label: string;
+  ref: InstrumentRef;
+}
+
+function option(preset: string, label: string, kind: InstrumentRef['kind']): InstrumentOption {
+  return { value: `${kind}:${preset}`, label, ref: { kind, preset } };
+}
+
+/** Built-in sound library exposed by the workbench channel strip. */
+export const instrumentGroups: { label: string; items: InstrumentOption[] }[] = [
+  {
+    label: '采样器',
+    items: [
+      option('piano', '钢琴 · Upright KW', 'sampler'),
+      option('strings-cc0', '弦乐 · Synth Strings', 'sampler'),
+      option('drums-cc0', '鼓组 · Synth Percussion', 'sampler')
+    ]
+  },
+  {
+    label: '合成器',
+    items: [
+      option('basic-saw', '锯齿波', 'synth'),
+      option('basic-square', '方波', 'synth'),
+      option('soft-triangle', '三角波', 'synth'),
+      option('basic-sine', '正弦波', 'synth'),
+      option('pluck', '拨弦', 'synth'),
+      option('pad', '氛围 Pad', 'synth')
+    ]
+  }
+];
+
+export const instrumentOptions = instrumentGroups.flatMap((group) => group.items);
+
+export function instrumentValue(instrument: InstrumentRef) {
+  return `${instrument.kind}:${instrument.preset}`;
+}
+
+export function instrumentFromValue(value: string): InstrumentRef | undefined {
+  const separator = value.indexOf(':');
+  if (separator < 0) return undefined;
+  const kind = value.slice(0, separator);
+  const preset = value.slice(separator + 1);
+  if ((kind !== 'sampler' && kind !== 'synth') || !preset) return undefined;
+  return { kind, preset };
+}
+
+export function instrumentFamily(instrument: InstrumentRef) {
+  return instrumentFamilies[instrument.preset] ?? 'other';
+}
+
+export function instrumentName(instrument: InstrumentRef) {
+  return instrumentNames[instrument.preset] ?? (instrument.kind === 'sampler' ? '采样器' : '合成器');
+}

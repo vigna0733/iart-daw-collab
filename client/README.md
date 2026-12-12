@@ -1,6 +1,6 @@
 # @iart/client
 
-前端工程。目前包含 E 组的音频引擎、采样/合成音源骨架和一个临时自测页；正式 DAW 界面由 C/D 组在此基础上实现。
+前端工程。包含 C 组的 DAW 编排工作台、D 组的钢琴窗、E 组的音频引擎与采样/合成音源。三部分已在本分支合并运行。
 
 ## 运行
 
@@ -12,10 +12,32 @@ pnpm dev
 
 `pnpm dev` 会先构建 `@iart/shared`，再启动 Vite。首次点击「播放」才会创建 `AudioContext`（浏览器自动播放策略要求用户手势）。
 
+联调房间时，另开一个终端运行 `pnpm dev:server`，再从工作台顶部展开「协作房间」。创建房间后可用房间 ID 和编辑或只读邀请码在另一个浏览器加入。[后端接口与本地联调](../server/README.md)
+
+| 页面 | 地址 | 用途 |
+| --- | --- | --- |
+| DAW 工作台 | `/` | C 组编排界面 + D 组钢琴窗 + E 组音频引擎 |
+| 音频自测 | `/audio-demo.html` | E 组自测页：音色、M/S、FX、离线渲染 |
+| 钢琴窗自测 | `/pianoroll.html` | D 组独立画布自测页 |
+
+## DAW 工作台
+
+- 时间轴、播放指针、12 小节爵士蓝调演示工程 `Blue Hour`（132 BPM）；
+- 音轨/片段创建、移动、缩放、双击打开钢琴窗；
+- 本地演示与协作房间均支持草稿、提交、revision 和只读查看；
+- 播放从 `requestPlayback(startTick)` 生成 `PlaybackSnapshot`，只包含已提交音轨；
+- 音频适配器 `features/arrangement/audio-adapter.ts` 直接驱动 E 组 `AudioEngine`；
+- 钢琴窗通过 `features/pianoroll/PianoRollView.tsx` 注入 D 组画布编辑器；
+- 钢琴窗左侧键盘槽带 C 八度标签，点击琴键或创建/拖动音符时通过 `previewNote` 试听目标音高；
+- 编辑器通道条 `features/arrangement/ChannelStrip.tsx` 提供音色切换、音量/声相和每轨效果；
+- 音量、静音、独奏作用于当前播放通道，引擎负责全局 solo/mute 可听性；
+- 本地演示支持实时换音色和效果。协作房间把音色和效果作为草稿随音轨提交，从下一轮快照生效。
+
 ## 音频引擎 API
 
 ```ts
 const engine = createAudioEngine();
+await engine.unlock();               // 用户手势后创建/恢复 AudioContext
 engine.loadSnapshot(snapshot);       // 替换播放计划并停止
 await engine.play(0);                // 从 tick 开始
 engine.pause();
@@ -31,6 +53,9 @@ engine.setTrackEffects(trackId, {
   reverb: { mix: 0.25 }
 });
 await engine.previewNote(trackId, 60, 100);
+// 第 4 个可选参数是音色：通道还不存在时按它创建（草稿轨也能试听自己的音色），
+// 通道已存在则沿用当前音色，不会重建通道。
+await engine.previewNote(trackId, 60, 100, { kind: "sampler", preset: "drums-cc0" });
 
 // 单轨换音色：保留音量/声相；播放中会从当前 tick 继续
 await engine.setTrackInstrument(trackId, {
@@ -46,13 +71,13 @@ engine.onEnded(() => { /* 回到起点 */ });
 
 - **lookahead 调度**：每 25ms 扫描未来 120ms 的事件，按 `AudioContext.currentTime` 排程，避免 `setTimeout` 抖动。
 - **tick 为唯一位置单位**：只在调度边界转换成秒，换算全部来自 `@iart/shared`。
-- **每轨一条通道**：`InstrumentAdapter → Gain → StereoPanner → master → limiter`；乐器可以是合成器或采样器。
+- **每轨一条通道**：`InstrumentAdapter → Chorus/Delay/Reverb → Gain → StereoPanner → master → limiter`；乐器可以是合成器或采样器。
 - **参数平滑**：音量/声相使用 `setTargetAtTime`（30ms），传感器 20Hz 更新不会产生阶跃。
 - **快照不可变**：播放计划来自 `PlaybackSnapshot`，播放中编辑工程不会改变当前声音。
 - **声部上限**：每轨默认 32 个复音，超出时淘汰最老的声部。
 - **异步音源**：`play()` 会等待所有采样 `ready`；加载期间 `stop()` 可以取消等待。
 - **单轨换音色**：`setTrackInstrument()` 只替换一条轨的乐器，保留音量/声相；播放中会暂停并从当前 tick 继续。自测页每条轨有音色下拉框。
-- **solo / mute**：引擎按全局状态计算可听性；任一轨 solo 时，只播放 solo 且未静音的轨。自测页每条轨有 M/S 按钮。当前为本地混音状态，尚未提交/广播。
+- **solo / mute**：引擎按全局状态计算可听性。自测页保存本地混音，协作房间通过 `track:mix` 同步基础混音。
 - **每轨效果**：`Instrument → Chorus/Delay/Reverb → Gain → Pan → master`。效果为并联湿声，干声保持 1；混响用程序生成 IR，不依赖外部文件。自测页每条轨有 FX 面板。
 
 ## 采样音源
@@ -80,7 +105,7 @@ instrument: { kind: "sampler", preset: "piano" }
 
 ```
 src/audio/
-  engine.ts     WebAudioEngine：transport、快照加载、调度循环
+  engine.ts     WebAudioEngine：transport、unlock、快照加载、调度循环
   scheduler.ts  快照 → 绝对 tick 事件、lookahead 窗口（纯函数，有测试）
   synth.ts      SynthVoice / PolySynth
   sampler.ts    SamplerInstrument、采样注册表（smplr）
@@ -90,8 +115,13 @@ src/audio/
   presets.ts    内置合成器预设
   offline.ts    OfflineAudioContext 离线渲染
   types.ts      AudioEngine / InstrumentAdapter 接口
-src/demo.ts     两小节演示工程（含钢琴与鼓组采样）
-src/main.ts     E 阶段自测页（非正式 UI）
+src/features/arrangement/  DAW 工作台（C 组）：时间轴、传输、房间、音频适配器
+src/features/pianoroll/   钢琴窗（D 组）+ PianoRollView React 适配器
+src/demo/                  Blue Hour 本地演示房间与爵士蓝调种子工程
+src/demo.ts                E 组 5 轨快照演示
+src/main.tsx               DAW 入口（React）
+src/main.ts               E 组自测页入口（/audio-demo.html）
+src/pianoroll-dev.ts      D 组自测页入口（/pianoroll.html）
 ```
 
 ## 测试
@@ -107,7 +137,6 @@ pnpm --filter @iart/client typecheck
 
 - SF3 与 `spessasynth` 路径（SF2 已通过 `smplr` 的 `Soundfont2` 接入）；
 - 用户采样 manifest 加载器与 SFZ 子集解析；
-- 音色/效果/混音变更的提交与广播（F 服务端）；
 - 导出 `.wav`（`renderSnapshotToBuffer` 已支持采样、合成与效果）；
-- 与 F 组的 `play:snapshot` 消息对接；
+- 手机表演页接入同一房间并完成真机验收；
 - 音频链路的自动化测试（OfflineAudioContext 渲染 + RMS 断言）。

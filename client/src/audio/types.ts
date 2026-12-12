@@ -45,6 +45,8 @@ export interface AudioEngineOptions {
 }
 
 export interface AudioEngine {
+  /** Creates/resumes the AudioContext from a user gesture. */
+  unlock(): Promise<void>;
   /** Replaces the current playback plan and stops transport. */
   loadSnapshot(snapshot: PlaybackSnapshot): void;
   play(fromTick?: Tick): Promise<void>;
@@ -56,7 +58,17 @@ export interface AudioEngine {
     trackId: TrackId,
     instrument: InstrumentRef
   ): Promise<void>;
-  previewNote(trackId: TrackId, pitch: number, velocity?: number): Promise<void>;
+  /**
+   * Auditions a single note through the track channel. `instrument` is used
+   * when the channel does not exist yet, so a draft track (not in the playback
+   * snapshot) auditions with its own sound; it never replaces a live channel.
+   */
+  previewNote(
+    trackId: TrackId,
+    pitch: number,
+    velocity?: number,
+    instrument?: InstrumentRef
+  ): Promise<void>;
   /** Applies a smoothed volume/pan update; safe to call at sensor rate. */
   setTrackMix(trackId: TrackId, mix: TrackMix): void;
   setTrackMuted(trackId: TrackId, muted: boolean): void;

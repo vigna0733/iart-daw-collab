@@ -37,6 +37,11 @@ const DEFAULT_INSTRUMENT: InstrumentRef = {
   preset: DEFAULT_PRESET_ID
 };
 
+/** Stable identity for "the same sound", used to detect stale channels. */
+function instrumentKey(instrument: InstrumentRef): string {
+  return `${instrument.kind}:${instrument.preset}`;
+}
+
 const DEFAULT_MIXER: MixerState = {
   volume: 0.8,
   pan: 0,
@@ -62,6 +67,8 @@ export class WebAudioEngine implements AudioEngine {
   private master: GainNode | null = null;
   private snapshot: PlaybackSnapshot | null = null;
   private channels = new Map<TrackId, TrackChannel>();
+  /** Instrument each live channel was built with (see `previewNote`). */
+  private readonly channelInstruments = new Map<TrackId, InstrumentRef>();
 
   private events: PlaybackEvent[] = [];
   private cursor = 0;
@@ -86,6 +93,13 @@ export class WebAudioEngine implements AudioEngine {
     this.tickIntervalMs = options.tickIntervalMs ?? DEFAULTS.tickIntervalMs;
     this.maxVoicesPerTrack =
       options.maxVoicesPerTrack ?? DEFAULTS.maxVoicesPerTrack;
+  }
+
+  async unlock(): Promise<void> {
+    const ctx = this.ensureContext();
+    if (ctx.state !== "running") {
+      await ctx.resume();
+    }
   }
 
   loadSnapshot(snapshot: PlaybackSnapshot): void {
@@ -237,6 +251,7 @@ export class WebAudioEngine implements AudioEngine {
     previous?.instrument.allNotesOff(ctx.currentTime);
     previous?.dispose();
     this.channels.set(trackId, channel);
+    this.channelInstruments.set(trackId, track.instrument);
     this.pendingEffects.delete(trackId);
 
     const pending = this.pendingMixes.get(trackId);
@@ -255,13 +270,34 @@ export class WebAudioEngine implements AudioEngine {
   async previewNote(
     trackId: TrackId,
     pitch: number,
-    velocity = 100
+    velocity = 100,
+    instrument?: InstrumentRef
   ): Promise<void> {
     const ctx = this.ensureContext();
     if (ctx.state !== "running") {
       await ctx.resume();
     }
-    const channel = this.getChannel(trackId);
+
+    // Audition follows the track's current sound. A channel can be older than
+    // the requested instrument when the sound changed before the engine ever
+    // saw a play request (the workbench applies settings locally); rebuilding
+    // it while stopped keeps the audition faithful. Never touches playback.
+    if (instrument && !this.playing) {
+      const stale = this.channels.get(trackId);
+      const builtWith = this.channelInstruments.get(trackId);
+      if (
+        stale &&
+        builtWith &&
+        instrumentKey(builtWith) !== instrumentKey(instrument)
+      ) {
+        stale.instrument.allNotesOff(ctx.currentTime);
+        stale.dispose();
+        this.channels.delete(trackId);
+        this.channelInstruments.delete(trackId);
+      }
+    }
+
+    const channel = this.getChannel(trackId, instrument);
     if (!channel) {
       return;
     }
@@ -365,6 +401,7 @@ export class WebAudioEngine implements AudioEngine {
       channel.dispose();
     }
     this.channels.clear();
+    this.channelInstruments.clear();
     this.positionListeners.clear();
     this.endedListeners.clear();
     this.pendingMixes.clear();
@@ -417,6 +454,7 @@ export class WebAudioEngine implements AudioEngine {
       channel.dispose();
     }
     this.channels.clear();
+    this.channelInstruments.clear();
     if (!this.ctx || !this.master || !this.snapshot) {
       return;
     }
@@ -445,11 +483,20 @@ export class WebAudioEngine implements AudioEngine {
         this.pendingMixes.delete(track.trackId);
       }
       this.channels.set(track.trackId, channel);
+      this.channelInstruments.set(track.trackId, track.instrument);
     }
     this.refreshAudibility();
   }
 
-  private getChannel(trackId: TrackId): TrackChannel | null {
+  /**
+   * Returns the track channel, creating it on demand. `instrument` is only
+   * used when the channel is created: it lets `previewNote` audition a draft
+   * track that is not part of the playback snapshot yet with its own sound.
+   */
+  private getChannel(
+    trackId: TrackId,
+    instrument?: InstrumentRef
+  ): TrackChannel | null {
     const existing = this.channels.get(trackId);
     if (existing) {
       return existing;
@@ -466,6 +513,7 @@ export class WebAudioEngine implements AudioEngine {
       this.pendingEffects.get(trackId) ??
       track?.effects ??
       createTrackEffects();
+    const resolvedInstrument = instrument ?? track?.instrument ?? DEFAULT_INSTRUMENT;
     const channel = new TrackChannel(
       ctx,
       master,
@@ -475,7 +523,7 @@ export class WebAudioEngine implements AudioEngine {
         createInstrument(
           ctx,
           destination,
-          track?.instrument ?? DEFAULT_INSTRUMENT,
+          resolvedInstrument,
           this.maxVoicesPerTrack
         )
     );
@@ -486,6 +534,7 @@ export class WebAudioEngine implements AudioEngine {
       this.pendingMixes.delete(trackId);
     }
     this.channels.set(trackId, channel);
+    this.channelInstruments.set(trackId, resolvedInstrument);
     this.refreshAudibility();
     return channel;
   }

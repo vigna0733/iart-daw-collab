@@ -1,0 +1,27 @@
+.room-entry, .room-bar {
+  padding: .45rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: #222924;
+  color: #ebeee9;
+  font-size: .85rem;
+}
+.room-entry summary { cursor: pointer; width: fit-content; }
+.room-forms, .room-forms form, .room-bar {
+  display: flex;
+  gap: .65rem;
+  flex-wrap: wrap;
+  align-items: end;
+}
+.room-forms { margin-top: .6rem; }
+.room-forms form { padding: .3rem .6rem .3rem 0; }
+.room-forms label, .room-bar label { display: grid; gap: .2rem; }
+.room-entry input, .room-bar input {
+  min-width: 0;
+  width: 12rem;
+  padding: .25rem .4rem;
+  border: 1px solid #485b4a;
+  border-radius: .25rem;
+  background: #191e1a;
+  color: inherit;
+}
+.room-forms [role='alert'], .room-bar [role='alert'] { color: #ffadab; }

@@ -5,7 +5,12 @@ import {
   createViewport,
   gridUnit,
   hitTestNote,
+  maxScrollY,
   noteToRect,
+  pitchName,
+  pitchToY,
+  scrollBy,
+  scrollYForPitch,
   snapToGrid,
   tickToX,
   xToTick,
@@ -78,6 +83,51 @@ describe("grid math", () => {
     const before = xToTick(anchorX, viewport);
     const zoomed = zoomAt(viewport, 2, anchorX);
     expect(xToTick(anchorX, zoomed)).toBeCloseTo(before);
+  });
+
+  it("labels MIDI notes with scientific pitch names", () => {
+    expect(pitchName(60)).toBe("C4");
+    expect(pitchName(61)).toBe("C#4");
+    expect(pitchName(69)).toBe("A4");
+    expect(pitchName(24)).toBe("C1");
+    expect(pitchName(84)).toBe("C6");
+  });
+
+  it("centres a pitch in the visible rows, clamped to the key range", () => {
+    const viewport = createViewport({
+      ppq: 960,
+      grid: 16,
+      pxPerPitch: 14,
+      highPitch: 84,
+      lowPitch: 24,
+      height: 280
+    });
+
+    const centred = scrollYForPitch(viewport, 60);
+    expect(pitchToY(60, { ...viewport, scrollY: centred })).toBeCloseTo(
+      viewport.height / 2 - viewport.pxPerPitch / 2
+    );
+
+    // The top and bottom pitches cannot scroll past the key range.
+    expect(scrollYForPitch(viewport, 84)).toBe(0);
+    expect(scrollYForPitch(viewport, 24)).toBe(maxScrollY(viewport));
+  });
+
+  it("clamps vertical scrolling to the key range", () => {
+    const viewport = createViewport({
+      ppq: 960,
+      grid: 16,
+      pxPerPitch: 14,
+      highPitch: 84,
+      lowPitch: 24,
+      height: 280
+    });
+
+    expect(scrollBy(viewport, 0, -40).scrollY).toBe(0);
+    expect(scrollBy(viewport, 0, 10_000).scrollY).toBe(maxScrollY(viewport));
+    expect(maxScrollY(viewport)).toBeLessThan(
+      (viewport.highPitch - viewport.lowPitch + 1) * viewport.pxPerPitch
+    );
   });
 });
 
