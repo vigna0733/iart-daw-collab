@@ -38,6 +38,7 @@ import {
   randomPattern,
   scalePitchSet,
   snapToScale,
+  strokeChains,
   strokeSpeed,
   velocityForStroke,
   type Cell,
@@ -557,10 +558,12 @@ export function mountDrawBoard(
     alpha: number,
     lineWidth: number
   ): void {
-    const runs = mergeRuns(cellsFromNotes(clip.notes, unit())).filter(
-      (run) => run.startStep * unit() < clip.duration
-    );
-    if (runs.length === 0) {
+    // One path per reconstructed gesture: a chord is several parallel lines, not
+    // one line that jumps between its notes.
+    const chains = strokeChains(clip.notes, unit())
+      .map((chain) => chain.filter((run) => run.startStep * unit() < clip.duration))
+      .filter((chain) => chain.length > 0);
+    if (chains.length === 0) {
       return;
     }
     ctx.save();
@@ -569,21 +572,23 @@ export function mountDrawBoard(
     ctx.lineWidth = lineWidth;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    ctx.beginPath();
-    let previousY: number | null = null;
-    for (const run of runs) {
-      const x0 = tickToX(run.startStep * unit(), viewport);
-      const x1 = tickToX((run.startStep + run.lengthSteps) * unit(), viewport);
-      const y = yForPitch(run.pitch);
-      if (previousY === null) {
-        ctx.moveTo(x0, y);
-      } else {
-        ctx.lineTo(x0, previousY);
+    for (const chain of chains) {
+      ctx.beginPath();
+      let previousY: number | null = null;
+      for (const run of chain) {
+        const x0 = tickToX(run.startStep * unit(), viewport);
+        const x1 = tickToX((run.startStep + run.lengthSteps) * unit(), viewport);
+        const y = yForPitch(run.pitch);
+        if (previousY === null) {
+          ctx.moveTo(x0, y);
+        } else {
+          ctx.lineTo(x0, previousY);
+        }
+        ctx.lineTo(x1, y);
+        previousY = y;
       }
-      ctx.lineTo(x1, y);
-      previousY = y;
+      ctx.stroke();
     }
-    ctx.stroke();
     ctx.restore();
   }
 

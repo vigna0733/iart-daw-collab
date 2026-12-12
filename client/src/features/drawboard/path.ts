@@ -360,6 +360,57 @@ export function mergeRuns(cells: readonly Cell[]): NoteRun[] {
   return runs;
 }
 
+/* ------------------------------------------------------------ stroke chains */
+
+/**
+ * A rendered stroke is reconstructed from notes, so the renderer has to guess
+ * which runs were drawn together. Rule: keep extending a chain only while the
+ * next run starts exactly where the current one ends **and** it is the only
+ * candidate. Chords start several runs at the same step, so chains stop there
+ * and the notes are drawn as separate parallel lines instead of one zig-zag.
+ */
+export function chainRuns(runs: readonly NoteRun[]): NoteRun[][] {
+  const byStart = new Map<number, NoteRun[]>();
+  for (const run of runs) {
+    const list = byStart.get(run.startStep);
+    if (list) {
+      list.push(run);
+    } else {
+      byStart.set(run.startStep, [run]);
+    }
+  }
+
+  const used = new Set<NoteRun>();
+  const chains: NoteRun[][] = [];
+  for (const run of runs) {
+    if (used.has(run)) {
+      continue;
+    }
+    used.add(run);
+    const chain: NoteRun[] = [run];
+    let end = run.startStep + run.lengthSteps;
+    for (;;) {
+      const candidates = (byStart.get(end) ?? []).filter(
+        (candidate) => !used.has(candidate)
+      );
+      const next = candidates.length === 1 ? candidates[0] : undefined;
+      if (!next) {
+        break;
+      }
+      used.add(next);
+      chain.push(next);
+      end = next.startStep + next.lengthSteps;
+    }
+    chains.push(chain);
+  }
+  return chains;
+}
+
+/** Notes → runs → chains; the stroke renderer draws one path per chain. */
+export function strokeChains(notes: readonly Note[], unit: number): NoteRun[][] {
+  return chainRuns(mergeRuns(cellsFromNotes(notes, unit)));
+}
+
 /* ------------------------------------------------------------- applyStroke */
 
 interface TickRange {

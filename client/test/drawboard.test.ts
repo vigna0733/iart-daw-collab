@@ -8,6 +8,7 @@ import {
   cellAt,
   cellsFromNotes,
   cellsFromStroke,
+  chainRuns,
   DRUM_ZONES,
   drumPitchForY,
   drumZoneIndex,
@@ -18,6 +19,7 @@ import {
   randomPattern,
   scalePitchSet,
   snapToScale,
+  strokeChains,
   strokeSpeed,
   velocityForStroke,
   type Cell,
@@ -323,6 +325,46 @@ describe("x density (notes per beat)", () => {
       { viewport: coarse, tool: "free" }
     );
     expect(cells.map((cell) => cell.step)).toEqual([0, 1, 2]);
+  });
+});
+
+describe("stroke reconstruction", () => {
+  function run(pitch: number, startStep: number, lengthSteps: number) {
+    return { pitch, startStep, lengthSteps };
+  }
+
+  it("chains a monophonic melody into one line", () => {
+    const chains = chainRuns([run(60, 0, 2), run(64, 2, 2), run(60, 4, 1)]);
+    expect(chains).toHaveLength(1);
+    expect(chains[0]?.map((item) => item.pitch)).toEqual([60, 64, 60]);
+  });
+
+  it("keeps chord notes on separate lines", () => {
+    const chains = chainRuns([run(60, 0, 2), run(64, 0, 2), run(60, 2, 2)]);
+    expect(chains.map((chain) => chain.length)).toEqual([2, 1]);
+  });
+
+  it("refuses to guess when a chord continues into a chord", () => {
+    const chains = chainRuns([
+      run(60, 0, 2),
+      run(64, 0, 2),
+      run(60, 2, 2),
+      run(64, 2, 2)
+    ]);
+    expect(chains.map((chain) => chain.length)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("reconstructs chains from notes end to end", () => {
+    const notes = [
+      createNote({ pitch: 60, start: 0, duration: UNIT }),
+      createNote({ pitch: 62, start: UNIT, duration: UNIT }),
+      createNote({ pitch: 48, start: 0, duration: UNIT * 2 })
+    ];
+    const chains = strokeChains(notes, UNIT);
+    expect(chains.map((chain) => chain.map((item) => item.pitch))).toEqual([
+      [48],
+      [60, 62]
+    ]);
   });
 });
 

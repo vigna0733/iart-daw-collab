@@ -212,7 +212,9 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
 
 - **cells → notes**：按 pitch 分组，把 `step` 连续的格子合并成一段，`duration = 段长 × gridUnit`。
 - **notes → cells**：把每个 `Note` 按 `gridUnit` 展开成格子，用于渲染折线（保证只读端与编辑端同形）。
-- **折线渲染**：格子中心点按 `(tickToX(center), pitchToY(pitch))` 连线；同一段音符画成水平线段。
+- **折线渲染**：同一段音符画成水平线段。由于真相源是 `Note[]`、笔迹是反推的，渲染按
+  **单声部链**重组：只有「下一条的起始步 = 当前链的结束步」且该步只有唯一候选时才连线；
+  和弦处候选多于一条，链自动断开，画成**并行线段**而不是一条来回横跳的折线（v2.4）。
 
 ## 10. 验收标准（Definition of Done）
 
@@ -285,3 +287,4 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
 | v2.1 | 2026-12-13 | 调式升级为工程级 `Project.key?`（`project:update` 可改），画谱板默认吸附；新增 `INVALID_KEY` 校验码；`Project` 之外契约不变 |
 | v2.2 | 2026-12-13 | 横向改为每拍 1/2/4 个音；音符块/笔迹/叠加三态显示；鼓轨三段映射；编辑面试听传输（含草稿）+ 扫过与点亮；随机生成；`PianoRollProps` 追加可选 `instrument` / `transport` |
 | v2.3 | 2026-12-13 | 笔迹单声部化：同一步只写一个音（平均音高后吸附），竖直笔迹不再产生和弦；裁剪改为按 tick 边界 |
+| v2.4 | 2026-12-13 | 笔迹渲染改为单声部链重组：和弦显示为并行线段，不再出现跨音高的乱麻折线 |
