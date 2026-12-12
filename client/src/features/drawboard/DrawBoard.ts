@@ -680,27 +680,89 @@ export function mountDrawBoard(
     ctx.restore();
   }
 
+  /**
+   * Live preview while the pointer is down: the hand itself, not the notes it
+   * will write. Notes only appear on release (and the stored stroke keeps the
+   * same line afterwards).
+   */
   function renderPreview(ctx: CanvasRenderingContext2D): void {
-    if (!stroke || previewCells.length === 0) {
+    if (!stroke || stroke.length === 0) {
       return;
     }
     const color = tool === "erase" ? theme.erase : theme.stroke;
+    const lineWidth = Math.max(
+      3,
+      Math.min(7, (drumMode ? viewport.height / 3 : viewport.pxPerPitch) * 0.28)
+    );
     ctx.save();
-    ctx.globalAlpha = tool === "erase" ? 0.35 : 0.55;
-    for (const run of mergeRuns(previewCells)) {
-      const rect: NoteRect = {
-        x: tickToX(run.startStep * unit(), viewport),
-        y: yForPitch(run.pitch) - Math.max(3, (drumMode ? viewport.height / 3 : viewport.pxPerPitch) * 0.22),
-        w: Math.max(2, run.lengthSteps * unit() * viewport.pxPerTick),
-        h: Math.max(6, (drumMode ? viewport.height / 3 : viewport.pxPerPitch) * 0.44)
-      };
+    ctx.globalAlpha = tool === "erase" ? 0.65 : 0.95;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+
+    if (tool === "dots") {
+      const cell = previewCells[0];
+      if (cell) {
+        ctx.beginPath();
+        ctx.arc(
+          tickToX((cell.step + 0.5) * unit(), viewport),
+          yForPitch(cell.pitch),
+          lineWidth * 0.65,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+    } else if (tool === "steps" && previewCells.length > 0) {
+      // Stepped tool: show the staircase it is about to write.
       ctx.beginPath();
-      drawRoundedRect(ctx, rect, Math.min(4, rect.h / 2));
-      ctx.fillStyle = color;
-      ctx.fill();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1;
+      let started = false;
+      for (const cell of previewCells) {
+        const x = tickToX((cell.step + 0.5) * unit(), viewport);
+        const y = yForPitch(cell.pitch);
+        if (!started) {
+          ctx.moveTo(x, y);
+          started = true;
+        } else {
+          ctx.lineTo(x, y);
+        }
+      }
       ctx.stroke();
+    } else if (tool === "line") {
+      const first = stroke[0];
+      const last = stroke[stroke.length - 1] ?? first;
+      if (first && last) {
+        ctx.beginPath();
+        ctx.moveTo(first.x, first.y);
+        ctx.lineTo(last.x, last.y);
+        ctx.stroke();
+      }
+    } else {
+      // free / erase: the raw pointer path.
+      const first = stroke[0];
+      if (!first) {
+        ctx.restore();
+        return;
+      }
+      ctx.beginPath();
+      ctx.moveTo(first.x, first.y);
+      for (let index = 1; index < stroke.length; index += 1) {
+        const point = stroke[index];
+        if (point) {
+          ctx.lineTo(point.x, point.y);
+        }
+      }
+      ctx.stroke();
+    }
+
+    // A small pen tip so a single tap still reads as a stroke.
+    const tip = stroke[stroke.length - 1];
+    if (tip) {
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, lineWidth * 0.5, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
