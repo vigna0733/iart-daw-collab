@@ -2,8 +2,8 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 版本 | v2 |
-| 日期 | 2026-12-12 |
+| 版本 | v2.1（工程调式） |
+| 日期 | 2026-12-13 |
 | 状态 | 待评审 / 本期执行依据 |
 | 取代 | v1（钢琴窗 + 排列页 + 房间协作基线） |
 | 留档 | v1 全部版本见 [`docs/archive/README.md`](./archive/README.md) |
@@ -16,6 +16,9 @@
 把每条音轨的编辑面从「钢琴窗里拖音符」换成「在画布上画线」：**画出来的折线就是音符**，
 横向是时间、纵向是音高；**一条音轨只允许一种音色**；房间协作、草稿/提交、只读共享、
 播放快照与传感器混音**全部保持 v1 语义不变**。
+
+v2.1 追加一条：**调式（key）是工程级设置**。工程选定一个 key 后，画谱板默认把新画出的音符
+吸附到该调式内——没学过乐理的人随手画一条线，也不会画出调外的音；需要半音时可逐人关掉吸附。
 
 ## 2. 背景
 
@@ -36,12 +39,13 @@ v1 已完成 DAW 工作台、音频引擎、WebSocket 房间与钢琴窗编辑�
 | 2 | 画布的「颜色」不再代表乐器，而是代表音轨；音色由音轨唯一决定 |
 | 3 | 新增「笔迹 ↔ 音符」双向映射与覆盖/擦除语义 |
 | 4 | 新增可选「音阶吸附」（默认关闭，保留半音自由度） |
+| 5 | 调式升级为**工程级设置** `Project.key?`：传输栏选定主音 + 调式，画谱板默认吸附（v2.1） |
 
 ### 3.2 明确不变的部分（回归红线）
 
 | 契约 | 位置 | 不变要求 |
 | --- | --- | --- |
-| `Project / Track / Clip / Note` | `shared/src/model.ts` | 字段与语义不变，**不新增字段** |
+| `Project / Track / Clip / Note` | `shared/src/model.ts` | 字段与语义不变。**v2.1 唯一例外**：`Project.key?`（可选，缺省=自由半音）；`Clip` / `Note` 仍不新增字段 |
 | 校验 | `shared/src/validation.ts` | 所有写路径仍经 `validateNote` / `validateClip` |
 | 协议 v1 | `shared/src/protocol.ts` | 消息类型不变，服务端无需改动 |
 | 协作语义 | `server/src/` | 草稿仅本人可见；快照只收已提交音轨；`REVISION_CONFLICT` 语义不变 |
@@ -54,6 +58,8 @@ v1 已完成 DAW 工作台、音频引擎、WebSocket 房间与钢琴窗编辑�
 - **画谱板（DrawBoard）**：音轨片段的编辑画布。
 - **格子（cell）**：`(step, pitch)` 二元组，`step` 是网格单位序号，`pitch` 是 MIDI 音高。
 - **笔迹（stroke）**：一次「按下 → 移动 → 抬起」的指针轨迹。
+- **调式（key）**：工程级设置 `{ root: 0–11, mode }`，`mode` 取 `major / minor / pentatonic / blues`；
+  缺省表示不限制，允许全部半音。
 - **反推（derive）**：把已有 `Note[]` 还原成可绘制的折线，使同一个片段在任何客户端上看起来一样。
 - **草稿 / 提交 / 播放快照**：沿用 v1 定义，见 `shared/src/model.ts`。
 
@@ -102,9 +108,14 @@ v1 已完成 DAW 工作台、音频引擎、WebSocket 房间与钢琴窗编辑�
 - 同一笔内力度取均值，避免单个音符抖动。
 - **验收**：快速划过与缓慢划过的 `velocity` 有可测差异；固定模式下恒为 100。
 
-### FR-6 音阶吸附（可选）
-- 工具栏开关，默认**关闭**；开启后 `y → 最近音阶音`，音阶与主音由片段所在工程调性推导（用户可选）。
-- **验收**：开启后产出的所有 pitch 都落在所选音阶集合内。
+### FR-6 音阶吸附（工程级调式）
+- 调式存在 `Project.key`（`{ root, mode }`），由工程所有者（`canEditTiming`）在传输栏设置，
+  经 `project:update` 同步给所有客户端；`null` 表示自由半音。
+- 工程有 key 时，画谱板**默认开启吸附**：`y → 最近调式音`（同距离取低音，避免拖拽抖动）；
+  每个编辑者可临时关掉吸附以画半音，但不会改动工程设置。
+- 工程没有 key 时行为退回 v1：任何半音都可写。
+- **验收**：设置 key 后新画出的所有 pitch 都落在该调式集合内；关掉吸附后可以画出调外音；
+  其他成员加入房间后看到同一个 key；`key` 非法值被服务端以 `VALIDATION_FAILED` 拒绝。
 
 ### FR-7 试听
 - 每次新建音符时调用 `onPreview(pitch, velocity)`；同一次拖动内对同一 pitch 限频 ≥ 50ms。
@@ -184,6 +195,7 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
   → Note.start = tickLocal                    // 相对片段
 指针 y（画布内像素）
   → pitch = yToPitch(y)                        // 半音网格，夹在 lowPitch..highPitch
+  → pitch = snapToScale(pitch, key)            // key = 吸附开启时的 Project.key，缺省不吸附
 格子序号
   → step = tickLocal / gridUnit
 ```
@@ -203,7 +215,7 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
 - [ ] 撤销/重做覆盖新增、覆盖、擦除三类操作。
 - [ ] 只读模式任意交互不产生 `onChange`。
 - [ ] 画布内无乐器选择控件；音色切换后同一音轨所有音符使用同一 `InstrumentRef`。
-- [ ] 音阶吸附开启后所有 pitch 落在音阶集合内。
+- [ ] 工程设置 key 后，一次笔迹产出的所有 pitch 都落在该调式内；关闭吸附后可写出调外音。
 
 协作：
 
@@ -220,7 +232,7 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
 
 ## 11. 不做清单
 
-- 不改 `shared/` 数据模型，不在 `Clip` 上新增 `path` 字段。
+- `Clip` / `Note` 不新增字段（如 `path`）；`shared/` 唯一的模型增量是 v2.1 的 `Project.key?`。
 - 不改协议与服务端；不为画布新增消息类型。
 - 不做音频导出（`offline.ts` 已具备能力，留作 v2.1 增强）。
 - 不做多轨合并画布、笔刷纹理、压感硬件支持。
@@ -255,3 +267,4 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
 | --- | --- | --- |
 | v1 | 2026-12-08 | 初始 5 项目标：DAW 主界面、钢琴窗编辑、只读共享、工程播放、传感器混音（已冻结留档） |
 | v2 | 2026-12-12 | 第 2 项编辑面改为画谱板；一轨一音色显式化；新增笔迹↔音符映射与五种工具；其余契约不变 |
+| v2.1 | 2026-12-13 | 调式升级为工程级 `Project.key?`（`project:update` 可改），画谱板默认吸附；新增 `INVALID_KEY` 校验码；`Project` 之外契约不变 |
