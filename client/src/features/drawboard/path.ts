@@ -1,5 +1,12 @@
-import { createId, createNote, snapToScale, validateClip } from "@iart/shared";
-import type { Clip, MusicalKey, Note, ValidationIssue } from "@iart/shared";
+import { createId, createNote, scalePitchSet, snapToScale, validateClip } from "@iart/shared";
+import type {
+  Clip,
+  GridDivision,
+  InstrumentRef,
+  MusicalKey,
+  Note,
+  ValidationIssue
+} from "@iart/shared";
 import {
   gridUnit,
   xToTick,
@@ -53,6 +60,14 @@ export interface StrokeOptions {
    * itself is a project setting (see `Project.key`), not an editor preference.
    */
   key?: MusicalKey | null;
+  /** Drum tracks map the vertical axis to kick/snare/hat instead of pitch. */
+  drum?: boolean;
+  /**
+   * Project grid used for validation. The viewport grid is the *drawing*
+   * density and can be coarser than the project; notes written earlier at a
+   * finer grid must still validate against the project.
+   */
+  projectGrid?: GridDivision;
 }
 
 export type DrawResult =
@@ -140,14 +155,17 @@ export function cellAt(
   viewport: PianoRollViewport,
   x: number,
   y: number,
-  key?: MusicalKey | null
+  key?: MusicalKey | null,
+  drum = false
 ): Cell {
   const unit = gridUnit(viewport);
   const tick = xToTick(x, viewport);
   const step = Math.floor(tick / unit + 1e-9);
   return {
     step: Math.max(0, step),
-    pitch: snapToScale(yToPitch(y, viewport), key)
+    pitch: drum
+      ? drumPitchForY(y, viewport.height)
+      : snapToScale(yToPitch(y, viewport), key)
   };
 }
 
@@ -194,8 +212,8 @@ export function cellsFromStroke(
   if (!first) {
     return [];
   }
-  const { viewport, tool, key } = options;
-  const firstCell = cellAt(viewport, first.x, first.y, key);
+  const { viewport, tool, key, drum = false } = options;
+  const firstCell = cellAt(viewport, first.x, first.y, key, drum);
 
   if (tool === "dots") {
     return [firstCell];
@@ -204,7 +222,7 @@ export function cellsFromStroke(
   const last = points[points.length - 1] ?? first;
 
   if (tool === "line") {
-    const lastCell = cellAt(viewport, last.x, last.y, key);
+    const lastCell = cellAt(viewport, last.x, last.y, key, drum);
     const cells: Cell[] = [];
     for (const cell of rasterize(firstCell, lastCell)) {
       pushCell(cells, cell);
@@ -215,7 +233,7 @@ export function cellsFromStroke(
   if (tool === "steps") {
     const cells: Cell[] = [];
     for (const point of points) {
-      pushCell(cells, cellAt(viewport, point.x, point.y, key));
+      pushCell(cells, cellAt(viewport, point.x, point.y, key, drum));
     }
     return cells;
   }
@@ -227,7 +245,7 @@ export function cellsFromStroke(
     if (!point) {
       continue;
     }
-    const cell = cellAt(viewport, point.x, point.y, key);
+    const cell = cellAt(viewport, point.x, point.y, key, drum);
     for (const step of rasterize(cells[cells.length - 1] ?? firstCell, cell)) {
       pushCell(cells, step);
     }
@@ -306,73 +324,77 @@ export function mergeRuns(cells: readonly Cell[]): NoteRun[] {
 
 /* ------------------------------------------------------------- applyStroke */
 
-function groupsByPitch(cells: readonly Cell[]): Map<number, Set<number>> {
-  const groups = new Map<number, Set<number>>();
-  for (const cell of cells) {
-    const steps = groups.get(cell.pitch);
-    if (steps) {
-      steps.add(cell.step);
-    } else {
-      groups.set(cell.pitch, new Set([cell.step]));
-    }
-  }
-  return groups;
+interface TickRange {
+  start: number;
+  end: number;
 }
 
-/** Rebuilds `note` with the stroke cells cut out; `< 1 unit` remnants vanish. */
-function trimNote(
-  note: Note,
-  removed: Set<number> | undefined,
+/**
+ * One cut per cell: `[step * unit, (step + 1) * unit)`. Cuts are expressed in
+ * ticks rather than step indices so a coarse density (1/4) can still trim notes
+ * that were written at a finer grid (1/16) without moving their boundaries.
+ */
+function cutRangesByPitch(
+  cells: readonly Cell[],
   unit: number
-): Note[] {
-  const startStep = Math.round(note.start / unit);
-  const lengthSteps = Math.round(note.duration / unit);
-  if (!removed || removed.size === 0) {
+): Map<number, TickRange[]> {
+  const ranges = new Map<number, TickRange[]>();
+  for (const cell of cells) {
+    const range = { start: cell.step * unit, end: (cell.step + 1) * unit };
+    const list = ranges.get(cell.pitch);
+    if (list) {
+      list.push(range);
+    } else {
+      ranges.set(cell.pitch, [range]);
+    }
+  }
+  return ranges;
+}
+
+function intersects(range: TickRange, cuts: readonly TickRange[]): boolean {
+  return cuts.some((cut) => cut.start < range.end && cut.end > range.start);
+}
+
+/** Rebuilds `note` with the cut ranges removed; empty remnants disappear. */
+function trimNote(note: Note, cuts: readonly TickRange[] | undefined): Note[] {
+  if (!cuts || cuts.length === 0) {
     return [note];
   }
-
-  const pieces: Note[] = [];
-  let runStart: number | null = null;
-  let runLength = 0;
-
-  const flush = (): void => {
-    if (runStart === null || runLength === 0) {
-      return;
+  let pieces: TickRange[] = [
+    { start: note.start, end: note.start + note.duration }
+  ];
+  for (const cut of cuts) {
+    const next: TickRange[] = [];
+    for (const piece of pieces) {
+      if (cut.end <= piece.start || cut.start >= piece.end) {
+        next.push(piece);
+        continue;
+      }
+      if (cut.start > piece.start) {
+        next.push({ start: piece.start, end: cut.start });
+      }
+      if (cut.end < piece.end) {
+        next.push({ start: cut.end, end: piece.end });
+      }
     }
-    const start = runStart * unit;
-    const duration = runLength * unit;
-    if (pieces.length === 0 && start === note.start && duration === note.duration) {
-      pieces.push(note);
-      return;
+    pieces = next;
+    if (pieces.length === 0) {
+      break;
     }
-    pieces.push(
-      createNote({
-        // The first surviving piece keeps the original id so the piano roll and
-        // the collaboration view do not see a needless delete+insert.
-        id: pieces.length === 0 ? note.id : createId("note"),
-        pitch: note.pitch,
-        start,
-        duration,
-        velocity: note.velocity
-      })
-    );
-  };
-
-  for (let offset = 0; offset < lengthSteps; offset += 1) {
-    const step = startStep + offset;
-    if (removed.has(step)) {
-      flush();
-      runStart = null;
-      runLength = 0;
-      continue;
-    }
-    if (runStart === null) {
-      runStart = step;
-    }
-    runLength += 1;
   }
-  flush();
-  return pieces;
+  return pieces.map((piece, index) =>
+    index === 0 && piece.start === note.start && piece.end === note.start + note.duration
+      ? note
+      : createNote({
+          // The first surviving piece keeps the original id so the piano roll and
+          // the collaboration view do not see a needless delete+insert.
+          id: index === 0 ? note.id : createId("note"),
+          pitch: note.pitch,
+          start: piece.start,
+          duration: piece.end - piece.start,
+          velocity: note.velocity
+        })
+  );
 }
 
 function sortNotes(notes: readonly Note[]): Note[] {
@@ -392,7 +414,8 @@ function sortNotes(notes: readonly Note[]): Note[] {
  * - `erase` removes every note that shares a cell with the stroke, whole;
  * - every other tool writes one note per run and trims the overlapped part out
  *   of existing notes, splitting them into two when the overlap is in the
- *   middle and dropping remnants shorter than one grid unit.
+ *   middle. Cuts happen at cell boundaries in ticks, so a coarse density trims
+ *   finer notes without inheriting their grid.
  *
  * The result is always validated with `validateClip`, so an out-of-bounds or
  * unaligned write is rejected instead of entering the document.
@@ -423,23 +446,19 @@ export function applyStroke(
     return { ok: true, clip };
   }
 
-  const groups = groupsByPitch(bounded);
+  const cuts = cutRangesByPitch(bounded, unit);
   let nextNotes: Note[];
 
   if (options.tool === "erase") {
     let removedAny = false;
     nextNotes = clip.notes.filter((note) => {
-      const removed = groups.get(note.pitch);
-      if (!removed) {
+      const ranges = cuts.get(note.pitch);
+      if (!ranges) {
         return true;
       }
-      const startStep = Math.round(note.start / unit);
-      const lengthSteps = Math.max(1, Math.round(note.duration / unit));
-      for (let offset = 0; offset < lengthSteps; offset += 1) {
-        if (removed.has(startStep + offset)) {
-          removedAny = true;
-          return false;
-        }
+      if (intersects({ start: note.start, end: note.start + note.duration }, ranges)) {
+        removedAny = true;
+        return false;
       }
       return true;
     });
@@ -450,7 +469,7 @@ export function applyStroke(
   } else {
     const survivors: Note[] = [];
     for (const note of clip.notes) {
-      survivors.push(...trimNote(note, groups.get(note.pitch), unit));
+      survivors.push(...trimNote(note, cuts.get(note.pitch)));
     }
     const velocity = options.velocity ?? FIXED_VELOCITY;
     const written: Note[] = [];
@@ -470,11 +489,164 @@ export function applyStroke(
   const next: Clip = { ...clip, notes: sortNotes(nextNotes) };
   const result = validateClip(next, {
     ppq: options.viewport.ppq,
-    grid: options.viewport.grid,
+    grid: options.projectGrid ?? options.viewport.grid,
     clipDuration: clip.duration
   });
   if (result.ok) {
     return { ok: true, clip: next };
   }
   return { ok: false, clip, errors: result.errors };
+}
+
+/* --------------------------------------------------------------- density */
+
+/** Notes per beat: the board's horizontal resolution (site convention). */
+export const DENSITIES = [1, 2, 4] as const;
+export type Density = (typeof DENSITIES)[number];
+
+/** Grid division that yields exactly `density` notes per beat. */
+export function gridForDensity(density: Density): GridDivision {
+  return (density * 4) as GridDivision;
+}
+
+/** Densities that never go finer than the project grid (validation safety). */
+export function availableDensities(projectGrid: GridDivision): Density[] {
+  const allowed = DENSITIES.filter((density) => density * 4 <= projectGrid);
+  return allowed.length > 0 ? [...allowed] : [DENSITIES[0]];
+}
+
+/* ----------------------------------------------------------------- drums */
+
+export interface DrumZone {
+  id: "hat" | "snare" | "kick";
+  label: string;
+  /** GM drum key; the sampler maps it onto the CC0 kit. */
+  pitch: number;
+}
+
+/** Top → bottom, same layout as the reference board. */
+export const DRUM_ZONES: readonly DrumZone[] = [
+  { id: "hat", label: "踩镲", pitch: 42 },
+  { id: "snare", label: "军鼓", pitch: 38 },
+  { id: "kick", label: "底鼓", pitch: 36 }
+];
+
+/** A drum track gets zone editing instead of pitch editing. */
+export function isDrumTrack(instrument?: InstrumentRef | null): boolean {
+  return !!instrument && instrument.kind === "sampler" && /drum|perc/i.test(instrument.preset);
+}
+
+/** Vertical position inside the canvas → the drum zone's GM key. */
+export function drumPitchForY(y: number, height: number): number {
+  const fallback = DRUM_ZONES[0]?.pitch ?? 42;
+  if (!Number.isFinite(y) || !Number.isFinite(height) || height <= 0) {
+    return fallback;
+  }
+  const ratio = Math.max(0, Math.min(0.999, y / height));
+  const zone = DRUM_ZONES[Math.floor(ratio * DRUM_ZONES.length)];
+  return zone?.pitch ?? fallback;
+}
+
+/** Which band a stored note belongs to (unknown pitches snap by range). */
+export function drumZoneForPitch(pitch: number): DrumZone {
+  if (pitch >= 40) {
+    return DRUM_ZONES[0] ?? { id: "hat", label: "踩镲", pitch: 42 };
+  }
+  if (pitch >= 37) {
+    return DRUM_ZONES[1] ?? { id: "snare", label: "军鼓", pitch: 38 };
+  }
+  return DRUM_ZONES[2] ?? { id: "kick", label: "底鼓", pitch: 36 };
+}
+
+/** Index of the band for a pitch: 0 = top (hat), 2 = bottom (kick). */
+export function drumZoneIndex(pitch: number): number {
+  const zone = drumZoneForPitch(pitch);
+  const index = DRUM_ZONES.findIndex((candidate) => candidate.id === zone.id);
+  return index < 0 ? 0 : index;
+}
+
+/* -------------------------------------------------------------- surprise */
+
+export interface RandomPatternOptions {
+  clip: Clip;
+  viewport: PianoRollViewport;
+  key?: MusicalKey | null;
+  drum?: boolean;
+  /** Injectable RNG so the generator is testable. */
+  random?: () => number;
+}
+
+/**
+ * "Surprise me": a playable sketch inside the current key (or the drum zones).
+ * Notes always land on grid multiples inside the clip, so the result can be
+ * validated by `validateClip` and undone as one step.
+ */
+export function randomPattern(options: RandomPatternOptions): Note[] {
+  const { clip, viewport, key, drum = false } = options;
+  const random = options.random ?? Math.random;
+  const unit = gridUnit(viewport);
+  const steps = clipStepCount(clip.duration, unit);
+  if (steps <= 0) {
+    return [];
+  }
+
+  if (drum) {
+    const notes: Note[] = [];
+    for (let step = 0; step < steps; step += 1) {
+      if (random() < 0.55) {
+        continue;
+      }
+      const roll = random();
+      const zone = roll < 0.45 ? DRUM_ZONES[2] : roll < 0.8 ? DRUM_ZONES[1] : DRUM_ZONES[0];
+      notes.push(
+        createNote({
+          pitch: zone?.pitch ?? 36,
+          start: step * unit,
+          duration: unit,
+          velocity: 84 + Math.round(random() * 20)
+        })
+      );
+    }
+    return notes;
+  }
+
+  const pitches: number[] = [];
+  if (key) {
+    const legal = scalePitchSet(key);
+    for (let pitch = 48; pitch <= 79; pitch += 1) {
+      if (legal.has(pitch)) {
+        pitches.push(pitch);
+      }
+    }
+  } else {
+    for (let pitch = 48; pitch <= 76; pitch += 12) {
+      pitches.push(pitch, pitch + 2, pitch + 4, pitch + 7, pitch + 9);
+    }
+  }
+  if (pitches.length === 0) {
+    return [];
+  }
+
+  const notes: Note[] = [];
+  let index = Math.floor(pitches.length / 2);
+  let step = 0;
+  while (step < steps) {
+    if (random() < 0.18) {
+      step += 1;
+      continue;
+    }
+    const length = Math.min(steps - step, random() < 0.65 ? 1 : 2);
+    const pitch = pitches[Math.max(0, Math.min(pitches.length - 1, index))] ?? 60;
+    notes.push(
+      createNote({
+        pitch,
+        start: step * unit,
+        duration: length * unit,
+        velocity: 78 + Math.round(random() * 30)
+      })
+    );
+    index += Math.round(random() * 4 - 2);
+    step += length;
+  }
+  return notes;
 }

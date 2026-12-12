@@ -30,6 +30,8 @@ export function DrawBoardView(props: PianoRollProps) {
       color: latest.current.color,
       readonly: latest.current.mode === 'readonly',
       key: latest.current.timing.key ?? null,
+      instrument: latest.current.instrument,
+      transport: latest.current.transport,
       onChange: (next) => {
         const current = latest.current;
         if (current.mode === 'edit') current.onChange(next);
@@ -51,7 +53,21 @@ export function DrawBoardView(props: PianoRollProps) {
     // The key lives on the project; the transport bar may change it while the
     // editor stays mounted (keeping the undo stack intact).
     handle.setKey(props.timing.key ?? null);
-  }, [props.clip, props.mode, props.timing.key]);
+    handle.setInstrument(props.instrument);
+  }, [props.clip, props.mode, props.timing.key, props.instrument]);
+
+  const transport = props.transport;
+  useEffect(() => {
+    const handle = board.current;
+    if (!handle) return;
+    handle.setTransport(transport ?? null);
+  }, [transport?.tick, transport?.playing, transport?.canPlay]);
+
+  useEffect(() => {
+    const handle = board.current;
+    if (!handle) return;
+    handle.setTransport(transport ?? null);
+  }, [transport]);
 
   return <div className="drawboard-host" ref={host} />;
 }

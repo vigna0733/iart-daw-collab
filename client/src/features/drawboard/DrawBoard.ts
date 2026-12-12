@@ -1,5 +1,6 @@
-import type { Clip, GridDivision, TimeSignature } from "@iart/shared";
-import type { TrackColor } from "../arrangement/contracts";
+import { validateClip } from "@iart/shared";
+import type { Clip, GridDivision, InstrumentRef, Note, TimeSignature } from "@iart/shared";
+import type { EditorTransport, TrackColor } from "../arrangement/contracts";
 import { deleteNote } from "../pianoroll/commands";
 import { EditHistory } from "../pianoroll/undoStack";
 import {
@@ -23,15 +24,24 @@ import {
 } from "../pianoroll/grid";
 import {
   applyStroke,
+  availableDensities,
+  cellsFromNotes,
   cellsFromStroke,
+  drumPitchForY,
+  drumZoneIndex,
+  DRUM_ZONES,
   FIXED_VELOCITY,
+  gridForDensity,
+  isDrumTrack,
   keyLabel,
   mergeRuns,
+  randomPattern,
   scalePitchSet,
   snapToScale,
   strokeSpeed,
   velocityForStroke,
   type Cell,
+  type Density,
   type DrawTool,
   type MusicalKey,
   type StrokePoint
@@ -41,16 +51,16 @@ import { drawTheme, type DrawTheme } from "./theme";
 /**
  * v2 draw board: an imperative canvas editor where a stroke **is** the music.
  *
- * Same contract as the piano roll (`client/src/features/drawboard/DrawBoard` is
- * mounted by `DrawBoardView`, which implements `PianoRollProps`):
+ * Same contract as the piano roll, mounted by `DrawBoardView`:
  * - every write goes through `applyStroke` → `validateClip`;
  * - one pointer gesture = one undo step = one `onChange` on pointer up;
- * - `onPreview` is throttled to 50 ms per pitch so drawing does not machine-gun
- *   the instrument;
+ * - `onPreview` is throttled to 50 ms per pitch;
  * - `destroy()` releases every listener, observer and animation frame.
  *
- * Pixel → tick/pitch conversion is delegated to `features/pianoroll/grid.ts`;
- * this file intentionally contains no zoom or scroll mathematics of its own.
+ * The board follows the reference "draw a song" layout: x is *notes per beat*
+ * (1/2/4), y is the project key (or kick/snare/hat on drum tracks). Pixel math
+ * still comes from `features/pianoroll/grid.ts`; this file only owns rendering
+ * decisions and editor state.
  */
 
 export interface DrawBoardOptions {
@@ -59,12 +69,16 @@ export interface DrawBoardOptions {
   grid: GridDivision;
   timeSignature?: TimeSignature;
   readonly?: boolean;
-  /** Track colour; the canvas never picks an instrument (FR-10). */
+  /** Track colour; the canvas never picks an instrument. */
   color?: TrackColor;
   onChange?: (clip: Clip) => void;
   onPreview?: (pitch: number, velocity: number) => void;
-  /** Project key (from `Project.key`); new notes snap into it when present. */
+  /** Project key; new notes snap into it when present. */
   key?: MusicalKey | null;
+  /** Owning track's sound; drum tracks switch to kick/snare/hat zones. */
+  instrument?: InstrumentRef;
+  /** Audition transport supplied by the workbench. */
+  transport?: EditorTransport;
 }
 
 export interface DrawBoardHandle {
@@ -74,32 +88,32 @@ export interface DrawBoardHandle {
   getClip(): Clip;
   setTool(tool: DrawTool): void;
   getTool(): DrawTool;
-  /** Project key changed elsewhere (transport bar). */
   setKey(key: MusicalKey | null): void;
+  setInstrument(instrument?: InstrumentRef): void;
+  setTransport(transport: EditorTransport | null): void;
 }
+
+type RenderMode = "blocks" | "strokes" | "both";
 
 const STYLE_ID = "drawboard-styles";
 
 const CSS = `
 .db-root{display:flex;flex-direction:column;background:#151821;color:#e7e9ef;font:13px system-ui,-apple-system,"Segoe UI",sans-serif;height:100%;outline:none;}
 .db-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:7px 10px;background:#171b24;border-bottom:1px solid #2a3140;}
-.db-title{font-weight:600;margin-right:6px;max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.db-title{font-weight:600;margin-right:6px;max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .db-group{display:flex;align-items:center;gap:4px;padding:2px;border:1px solid #2c3444;border-radius:8px;background:#121620;}
-.db-btn{background:transparent;color:#cfd5e2;border:1px solid transparent;border-radius:6px;padding:3px 9px;font:inherit;cursor:pointer;line-height:1.3;}
+.db-btn{background:transparent;color:#cfd5e2;border:1px solid transparent;border-radius:6px;padding:3px 9px;font:inherit;cursor:pointer;line-height:1.3;white-space:nowrap;}
 .db-btn:hover:not(:disabled){background:#242c3b;}
 .db-btn[aria-pressed="true"],.db-btn.active{background:#2f3a4f;border-color:#4a5872;color:#fff;}
 .db-btn:disabled{opacity:.4;cursor:default;}
 .db-select{background:#121620;color:#cfd5e2;border:1px solid #2c3444;border-radius:6px;padding:3px 6px;font:inherit;}
-.db-select:disabled{opacity:.4;}
 .db-pitch{min-width:40px;padding:2px 6px;border-radius:5px;background:#232c3b;border:1px solid #37445a;color:#ffd68a;font-weight:600;font-variant-numeric:tabular-nums;text-align:center;}
 .db-pitch:empty{visibility:hidden;}
-.db-hint{color:#7d8698;font-size:12px;margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .db-key{font-size:11px;color:#9fb0c9;padding:0 4px;white-space:nowrap;}
+.db-hint{color:#7d8698;font-size:12px;margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .db-canvas{display:block;flex:1;width:100%;height:100%;min-height:240px;touch-action:none;cursor:crosshair;}
 .db-root.db-readonly .db-canvas{cursor:not-allowed;}
 .db-root.db-readonly .db-hint::after{content:" · 只读";color:#ffd68a;}
-.db-legend{display:flex;align-items:center;gap:6px;color:#7d8698;font-size:12px;}
-.db-swatch{width:10px;height:10px;border-radius:3px;display:inline-block;}
 `;
 
 const TOOLS: { id: DrawTool; label: string; hint: string; key: string }[] = [
@@ -109,6 +123,12 @@ const TOOLS: { id: DrawTool; label: string; hint: string; key: string }[] = [
   { id: "dots", label: "点", hint: "单击写一格", key: "4" },
   { id: "erase", label: "橡皮", hint: "整音删除", key: "5" }
 ];
+
+const RENDER_LABELS: Record<RenderMode, string> = {
+  blocks: "音符块",
+  strokes: "笔迹",
+  both: "叠加"
+};
 
 function ensureStyles(): void {
   if (typeof document === "undefined" || document.getElementById(STYLE_ID)) {
@@ -149,17 +169,23 @@ export function mountDrawBoard(
   let readonly = options.readonly ?? false;
   let tool: DrawTool = "free";
   let fixedVelocity = false;
-  // The key is a project setting; the editor only decides whether to snap into
-  // it. A project with a key starts snapped so drawing "just works" (FR-6).
+  let renderMode: RenderMode = "blocks";
+  let drumMode = isDrumTrack(options.instrument);
   let projectKey: MusicalKey | null = options.key ?? null;
   let snapEnabled = projectKey !== null;
-  /** Cached pitch set of `projectKey`, rebuilt only when the key changes. */
   let keyPitches: ReadonlySet<number> = projectKey ? scalePitchSet(projectKey) : new Set<number>();
+  let transport: EditorTransport | null = options.transport ?? null;
+  let flashes: { pitch: number; start: number; at: number }[] = [];
+  let lastPlayTick = transport?.tick ?? 0;
+
+  const densities = availableDensities(options.grid);
+  let density: Density = densities.includes(2) ? 2 : (densities[0] ?? 1);
+
   const theme: DrawTheme = drawTheme(options.color ?? "amber");
 
-  let viewport = createViewport({
+  let viewport: PianoRollViewport = createViewport({
     ppq: options.ppq,
-    grid: options.grid,
+    grid: gridForDensity(density),
     timeSignature: options.timeSignature
   });
 
@@ -173,6 +199,7 @@ export function mountDrawBoard(
   /** Last audition time per pitch: FR-7 caps a pitch at one preview per 50 ms. */
   const auditionAt = new Map<number, number>();
   let viewPinned = false;
+  let flashFrame: number | null = null;
 
   const root = element("div", "db-root");
   root.tabIndex = 0;
@@ -180,7 +207,7 @@ export function mountDrawBoard(
   const toolbar = element("div", "db-toolbar");
   const title = element("span", "db-title", clip.name || "片段");
   const pitchReadout = element("span", "db-pitch");
-  pitchReadout.title = "指针所在的音";
+  pitchReadout.title = "指针所在的行";
 
   const toolGroup = element("div", "db-group");
   const toolButtons = new Map<DrawTool, HTMLButtonElement>();
@@ -203,6 +230,29 @@ export function mountDrawBoard(
   redoButton.title = "重做（Ctrl+Shift+Z）";
   historyGroup.append(undoButton, redoButton);
 
+  const editGroup = element("div", "db-group");
+  const clearButton = element("button", "db-btn", "清空");
+  clearButton.type = "button";
+  clearButton.title = "清空本片段的音符（可撤销）";
+  const randomButton = element("button", "db-btn", "随机");
+  randomButton.type = "button";
+  randomButton.title = "在调式内随机生成一笔（可撤销）";
+  editGroup.append(clearButton, randomButton);
+
+  const densitySelect = element("select", "db-select");
+  densitySelect.title = "每拍的音符数（横向分辨率）";
+  for (const option of densities) {
+    const node = document.createElement("option");
+    node.value = String(option);
+    node.textContent = `每拍 ${option} 个音`;
+    densitySelect.append(node);
+  }
+  const renderButton = element("button", "db-btn", RENDER_LABELS[renderMode]);
+  renderButton.type = "button";
+  renderButton.title = "切换画布显示：音符块 / 笔迹 / 叠加";
+  const viewGroup = element("div", "db-group");
+  viewGroup.append(densitySelect, renderButton);
+
   const velocityButton = element("button", "db-btn", "固定力度");
   velocityButton.type = "button";
   velocityButton.title = "开启后所有音符力度恒为 100，关闭则按笔画速度映射 40–120";
@@ -224,6 +274,18 @@ export function mountDrawBoard(
     render();
   });
 
+  const transportGroup = element("div", "db-group");
+  const editorPlay = element("button", "db-btn", "▶");
+  editorPlay.type = "button";
+  editorPlay.title = "试听（含草稿，空格）";
+  const editorPause = element("button", "db-btn", "❚❚");
+  editorPause.type = "button";
+  editorPause.title = "暂停试听（空格）";
+  const editorStop = element("button", "db-btn", "■");
+  editorStop.type = "button";
+  editorStop.title = "停止试听";
+  transportGroup.append(editorPlay, editorPause, editorStop);
+
   const zoomGroup = element("div", "db-group");
   const zoomOut = element("button", "db-btn", "－");
   zoomOut.type = "button";
@@ -233,15 +295,18 @@ export function mountDrawBoard(
   zoomIn.title = "放大";
   zoomGroup.append(zoomOut, zoomIn);
 
-  const hint = element("span", "db-hint", "画线即写音符 · 1–5 切工具 · 拖动滚轮平移 · Ctrl+滚轮缩放");
+  const hint = element("span", "db-hint", "画线即写音符 · 1–5 切工具 · 空格试听 · Ctrl+Z 撤销");
 
   toolbar.append(
     title,
     pitchReadout,
     toolGroup,
     historyGroup,
+    editGroup,
+    viewGroup,
     velocityButton,
     keyGroup,
+    transportGroup,
     zoomGroup,
     hint
   );
@@ -266,6 +331,11 @@ export function mountDrawBoard(
   }
 
   function audition(pitch: number, velocity: number, force = false): void {
+    if (drumMode) {
+      // Drums are short hits; no need for the per-pitch throttle.
+      options.onPreview?.(pitch, velocity);
+      return;
+    }
     const now = performance.now();
     if (!force) {
       const last = auditionAt.get(pitch);
@@ -285,6 +355,11 @@ export function mountDrawBoard(
     return velocityForStroke(strokeSpeed(points), fixedVelocity);
   }
 
+  /** What new notes snap to right now; `null` = free semitones. */
+  function snapTarget(): MusicalKey | null {
+    return drumMode || !snapEnabled ? null : projectKey;
+  }
+
   function syncViewportSize(): void {
     const rect = canvas.getBoundingClientRect();
     const width = Math.max(1, Math.floor(rect.width));
@@ -296,6 +371,26 @@ export function mountDrawBoard(
       context2d.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     viewport = { ...viewport, width, height };
+  }
+
+  /** Vertical centre of a pitch row (or of a drum band). */
+  function yForPitch(pitch: number): number {
+    if (drumMode) {
+      const band = viewport.height / DRUM_ZONES.length;
+      return drumZoneIndex(pitch) * band + band / 2;
+    }
+    return pitchToY(pitch, viewport) + viewport.pxPerPitch / 2;
+  }
+
+  function noteRectFor(note: Note): NoteRect {
+    const x = tickToX(note.start, viewport);
+    const w = Math.max(2, note.duration * viewport.pxPerTick);
+    if (drumMode) {
+      const band = viewport.height / DRUM_ZONES.length;
+      const h = Math.max(6, band * 0.42);
+      return { x, y: drumZoneIndex(note.pitch) * band + band * 0.29, w, h };
+    }
+    return noteToRect(note, viewport);
   }
 
   function drawRoundedRect(
@@ -312,14 +407,9 @@ export function mountDrawBoard(
     ctx.arcTo(x, y, x + w, y, r);
   }
 
-  function renderGrid(ctx: CanvasRenderingContext2D): void {
+  function renderPitchRows(ctx: CanvasRenderingContext2D): void {
     const width = viewport.width;
     const height = viewport.height;
-
-    ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = theme.canvasBg;
-    ctx.fillRect(0, 0, width, height);
-
     for (let pitch = viewport.highPitch; pitch >= viewport.lowPitch; pitch -= 1) {
       const y = pitchToY(pitch, viewport);
       if (y + viewport.pxPerPitch < 0 || y > height) {
@@ -332,8 +422,7 @@ export function mountDrawBoard(
         ctx.fillRect(0, y, width, viewport.pxPerPitch);
       }
       if (projectKey && snapEnabled) {
-        // Dim the rows the stroke cannot reach and mark the tonic, so "why did
-        // it jump to that note" is visible instead of surprising.
+        // Dim rows the stroke cannot reach and mark the tonic.
         if (!keyPitches.has(pitch)) {
           ctx.fillStyle = "rgba(7, 9, 14, 0.42)";
           ctx.fillRect(0, y, width, viewport.pxPerPitch);
@@ -344,7 +433,6 @@ export function mountDrawBoard(
           ctx.globalAlpha = 1;
         }
       }
-
       ctx.strokeStyle = theme.lineLight;
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -360,7 +448,37 @@ export function mountDrawBoard(
         ctx.fillText(pitchName(pitch), 4, y + viewport.pxPerPitch / 2 + 0.5);
       }
     }
+  }
 
+  function renderDrumRows(ctx: CanvasRenderingContext2D): void {
+    const width = viewport.width;
+    const height = viewport.height;
+    const band = height / DRUM_ZONES.length;
+    DRUM_ZONES.forEach((zone, index) => {
+      const y = index * band;
+      ctx.fillStyle = index === 1 ? theme.rowBlack : theme.rowWhite;
+      ctx.fillRect(0, y, width, band);
+      if (hoverPitch !== null && drumZoneIndex(hoverPitch) === index) {
+        ctx.fillStyle = theme.rowAccent;
+        ctx.fillRect(0, y, width, band);
+      }
+      ctx.strokeStyle = theme.lineMedium;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, y + band);
+      ctx.lineTo(width, y + band);
+      ctx.stroke();
+      ctx.fillStyle = theme.label;
+      ctx.font = "600 11px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(zone.label, 6, y + band / 2);
+    });
+  }
+
+  function renderGridLines(ctx: CanvasRenderingContext2D): void {
+    const width = viewport.width;
+    const height = viewport.height;
     const bar = barUnit(viewport);
     const beat = beatUnit(viewport);
     const gridStep = unit();
@@ -377,8 +495,11 @@ export function mountDrawBoard(
       ctx.lineTo(x, height);
       ctx.stroke();
     }
+  }
 
-    // Everything past the clip length is not editable; dim it (FR-2).
+  function renderClipEnd(ctx: CanvasRenderingContext2D): void {
+    const width = viewport.width;
+    const height = viewport.height;
     const endX = tickToX(clip.duration, viewport);
     if (endX < width) {
       ctx.fillStyle = theme.clipEnd;
@@ -389,85 +510,170 @@ export function mountDrawBoard(
       ctx.lineTo(Math.max(0, endX) + 0.5, height);
       ctx.stroke();
     }
-    ctx.textAlign = "start";
-    ctx.textBaseline = "alphabetic";
   }
 
-  function drawNoteRuns(
-    ctx: CanvasRenderingContext2D,
-    cells: readonly Cell[],
-    fill: string,
-    outline: string,
-    alpha: number
-  ): void {
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    for (const run of mergeRuns(cells)) {
-      const x = tickToX(run.startStep * unit(), viewport);
-      const y = pitchToY(run.pitch, viewport);
-      const w = Math.max(2, run.lengthSteps * unit() * viewport.pxPerTick);
-      const h = Math.max(2, viewport.pxPerPitch - 1);
-      if (x + w < 0 || x > viewport.width || y + h < 0 || y > viewport.height) {
-        continue;
+  function activeFlashKeys(now: number): Set<string> {
+    const keys = new Set<string>();
+    for (const flash of flashes) {
+      if (now - flash.at < 460) {
+        keys.add(`${flash.pitch}:${flash.start}`);
       }
-      const rect: NoteRect = { x, y, w, h };
-      ctx.beginPath();
-      drawRoundedRect(ctx, rect, Math.min(4, h / 2));
-      ctx.fillStyle = fill;
-      ctx.fill();
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 1;
-      ctx.stroke();
     }
-    ctx.restore();
+    return keys;
   }
 
-  function renderNotes(ctx: CanvasRenderingContext2D): void {
-    for (const note of currentClip().notes) {
-      const rect = noteToRect(note, viewport);
+  function renderNotesAsBlocks(ctx: CanvasRenderingContext2D, glowing: Set<string>): void {
+    const now = performance.now();
+    for (const note of clip.notes) {
+      const rect = noteRectFor(note);
       if (rect.x + rect.w < 0 || rect.x > viewport.width || rect.y + rect.h < 0 || rect.y > viewport.height) {
         continue;
       }
+      const lit = glowing.has(`${note.pitch}:${note.start}`);
       ctx.save();
-      ctx.globalAlpha = clamp(0.45 + (note.velocity / 127) * 0.55, 0.35, 1);
+      ctx.globalAlpha = lit ? 1 : clamp(0.45 + (note.velocity / 127) * 0.55, 0.35, 1);
       ctx.beginPath();
       drawRoundedRect(ctx, rect, Math.min(4, rect.h / 2));
-      ctx.fillStyle = note.velocity >= 96 ? theme.noteHi : theme.note;
+      ctx.fillStyle = lit ? theme.noteHi : note.velocity >= 96 ? theme.noteHi : theme.note;
       ctx.fill();
+      if (lit) {
+        ctx.shadowColor = theme.stroke;
+        ctx.shadowBlur = 14;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
       ctx.restore();
       ctx.strokeStyle = theme.noteEdge;
       ctx.lineWidth = 1;
       ctx.stroke();
     }
+    void now;
+  }
+
+  function drawStrokePath(
+    ctx: CanvasRenderingContext2D,
+    color: string,
+    alpha: number,
+    lineWidth: number
+  ): void {
+    const runs = mergeRuns(cellsFromNotes(clip.notes, unit())).filter(
+      (run) => run.startStep * unit() < clip.duration
+    );
+    if (runs.length === 0) {
+      return;
+    }
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    let previousY: number | null = null;
+    for (const run of runs) {
+      const x0 = tickToX(run.startStep * unit(), viewport);
+      const x1 = tickToX((run.startStep + run.lengthSteps) * unit(), viewport);
+      const y = yForPitch(run.pitch);
+      if (previousY === null) {
+        ctx.moveTo(x0, y);
+      } else {
+        ctx.lineTo(x0, previousY);
+      }
+      ctx.lineTo(x1, y);
+      previousY = y;
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 
   function renderPreview(ctx: CanvasRenderingContext2D): void {
     if (!stroke || previewCells.length === 0) {
       return;
     }
-    if (tool === "erase") {
-      drawNoteRuns(ctx, previewCells, theme.erase, theme.erase, 0.35);
-      return;
-    }
-    const velocity = previewVelocity(stroke);
+    const color = tool === "erase" ? theme.erase : theme.stroke;
     ctx.save();
-    ctx.globalAlpha = clamp(0.3 + (velocity / 127) * 0.4, 0.25, 0.75);
-    drawNoteRuns(ctx, previewCells, theme.stroke, theme.stroke, 1);
+    ctx.globalAlpha = tool === "erase" ? 0.35 : 0.55;
+    for (const run of mergeRuns(previewCells)) {
+      const rect: NoteRect = {
+        x: tickToX(run.startStep * unit(), viewport),
+        y: yForPitch(run.pitch) - Math.max(3, (drumMode ? viewport.height / 3 : viewport.pxPerPitch) * 0.22),
+        w: Math.max(2, run.lengthSteps * unit() * viewport.pxPerTick),
+        h: Math.max(6, (drumMode ? viewport.height / 3 : viewport.pxPerPitch) * 0.44)
+      };
+      ctx.beginPath();
+      drawRoundedRect(ctx, rect, Math.min(4, rect.h / 2));
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
-  function renderEmptyState(ctx: CanvasRenderingContext2D): void {
-    if (currentClip().notes.length > 0 || readonly) {
+  function renderPlayhead(ctx: CanvasRenderingContext2D): void {
+    if (!transport) {
       return;
     }
+    if (!transport.playing && transport.tick <= 0) {
+      return;
+    }
+    const x = tickToX(transport.tick, viewport);
+    if (x < -80 || x > viewport.width + 80) {
+      return;
+    }
+    const height = viewport.height;
+    const gradient = ctx.createLinearGradient(x - 70, 0, x, 0);
+    gradient.addColorStop(0, "rgba(255,255,255,0)");
+    gradient.addColorStop(1, "rgba(255,255,255,0.10)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(x - 70, 0, 70, height);
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    ctx.fillRect(x, 0, 1.5, height);
+    ctx.fillStyle = theme.stroke;
+    ctx.beginPath();
+    ctx.arc(x, 4, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function renderFlashBlooms(ctx: CanvasRenderingContext2D): void {
+    const now = performance.now();
+    for (const flash of flashes) {
+      const age = now - flash.at;
+      if (age < 0 || age > 460) {
+        continue;
+      }
+      const x = tickToX(flash.start, viewport);
+      const y = yForPitch(flash.pitch);
+      const radius = 6 + (age / 460) * 18;
+      const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      gradient.addColorStop(0, "rgba(255,255,255,0.35)");
+      gradient.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function renderEmptyState(ctx: CanvasRenderingContext2D, glowing: Set<string>): void {
+    if (clip.notes.length > 0 || readonly) {
+      return;
+    }
+    void glowing;
     ctx.fillStyle = theme.muted;
     ctx.font = "600 15px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("在这里画一条线", viewport.width / 2, viewport.height / 2);
+    ctx.fillText("画一条线，然后按播放", viewport.width / 2, viewport.height / 2);
     ctx.font = "12px system-ui, sans-serif";
     ctx.fillStyle = theme.label;
-    ctx.fillText("横向是时间 · 纵向是音高 · 松开即落成音符", viewport.width / 2, viewport.height / 2 + 22);
+    ctx.fillText(
+      drumMode ? "横向是时间 · 纵向是底鼓/军鼓/踩镲 · 松开即落成音符" : "横向是时间 · 纵向是音高 · 松开即落成音符",
+      viewport.width / 2,
+      viewport.height / 2 + 22
+    );
     ctx.textAlign = "start";
     ctx.textBaseline = "alphabetic";
   }
@@ -477,21 +683,58 @@ export function mountDrawBoard(
       return;
     }
     const ctx = context2d;
-    renderGrid(ctx);
-    renderNotes(ctx);
-    renderPreview(ctx);
-    renderEmptyState(ctx);
+    ctx.clearRect(0, 0, viewport.width, viewport.height);
+    ctx.fillStyle = theme.canvasBg;
+    ctx.fillRect(0, 0, viewport.width, viewport.height);
 
-    pitchReadout.textContent = hoverPitch === null ? "" : pitchName(hoverPitch);
+    if (drumMode) {
+      renderDrumRows(ctx);
+    } else {
+      renderPitchRows(ctx);
+    }
+    renderGridLines(ctx);
+    renderClipEnd(ctx);
+
+    const glowing = activeFlashKeys(performance.now());
+    if (renderMode !== "strokes") {
+      renderNotesAsBlocks(ctx, glowing);
+    }
+    if (renderMode !== "blocks") {
+      drawStrokePath(
+        ctx,
+        theme.stroke,
+        renderMode === "both" ? 0.75 : 1,
+        Math.max(3, Math.min(7, (drumMode ? viewport.height / 3 : viewport.pxPerPitch) * 0.28))
+      );
+    }
+
+    renderPreview(ctx);
+    renderPlayhead(ctx);
+    renderFlashBlooms(ctx);
+    renderEmptyState(ctx, glowing);
+
+    pitchReadout.textContent =
+      hoverPitch === null
+        ? ""
+        : drumMode
+          ? (DRUM_ZONES[drumZoneIndex(hoverPitch)]?.label ?? "")
+          : pitchName(hoverPitch);
     undoButton.disabled = readonly || !history.canUndo();
     redoButton.disabled = readonly || !history.canRedo();
+    clearButton.disabled = readonly || clip.notes.length === 0;
+    randomButton.disabled = readonly;
     for (const entry of TOOLS) {
-      const button = toolButtons.get(entry.id);
-      button?.classList.toggle("active", entry.id === tool);
+      toolButtons.get(entry.id)?.classList.toggle("active", entry.id === tool);
     }
     keyToggle.setAttribute("aria-pressed", String(snapEnabled && projectKey !== null));
     keyToggle.disabled = projectKey === null;
-    keyBadge.textContent = projectKey ? keyLabel(projectKey) : "自由音高";
+    keyBadge.textContent = projectKey ? keyLabel(projectKey) : drumMode ? "鼓组" : "自由音高";
+    densitySelect.value = String(density);
+    renderButton.textContent = RENDER_LABELS[renderMode];
+    const audition = transport;
+    editorPlay.disabled = !audition || !audition.canPlay || audition.playing;
+    editorPause.disabled = !audition || !audition.playing;
+    editorStop.disabled = !audition || (!audition.playing && audition.tick <= 0);
   }
 
   function setTool(next: DrawTool): void {
@@ -503,7 +746,6 @@ export function mountDrawBoard(
     render();
   }
 
-  /** Project key changed (transport bar); keeps the user's snap preference. */
   function setKey(next: MusicalKey | null): void {
     const hadKey = projectKey !== null;
     projectKey = next;
@@ -517,9 +759,50 @@ export function mountDrawBoard(
     render();
   }
 
-  /** What new notes snap to right now; `null` = free semitones. */
-  function snapTarget(): MusicalKey | null {
-    return snapEnabled ? projectKey : null;
+  function setInstrument(next?: InstrumentRef): void {
+    const wasDrum = drumMode;
+    drumMode = isDrumTrack(next);
+    if (wasDrum !== drumMode) {
+      stroke = null;
+      previewCells = [];
+      hoverPitch = null;
+    }
+    render();
+  }
+
+  function ensureFlashLoop(): void {
+    if (flashFrame !== null) {
+      return;
+    }
+    flashFrame = requestAnimationFrame(function tick() {
+      flashFrame = null;
+      const now = performance.now();
+      flashes = flashes.filter((flash) => now - flash.at < 460);
+      render();
+      if (flashes.length > 0) {
+        flashFrame = requestAnimationFrame(tick);
+      }
+    });
+  }
+
+  function setTransport(next: EditorTransport | null): void {
+    const wasPlaying = transport?.playing ?? false;
+    // Resuming from a paused tick must not flash every note that already played.
+    const from = wasPlaying ? lastPlayTick : next && next.tick > 0 ? next.tick - 1 : -1;
+    transport = next;
+    if (next?.playing) {
+      const now = performance.now();
+      for (const note of clip.notes) {
+        if (note.start > from && note.start <= next.tick) {
+          flashes.push({ pitch: note.pitch, start: note.start, at: now });
+        }
+      }
+      lastPlayTick = next.tick;
+      ensureFlashLoop();
+    } else {
+      lastPlayTick = next?.tick ?? 0;
+    }
+    render();
   }
 
   function strokeOptions() {
@@ -527,16 +810,31 @@ export function mountDrawBoard(
       viewport,
       tool,
       velocity: fixedVelocity ? FIXED_VELOCITY : previewVelocity(stroke ?? []),
-      key: snapTarget()
+      key: snapTarget(),
+      drum: drumMode,
+      projectGrid: options.grid
     };
   }
 
+  function validate(next: Clip): boolean {
+    const result = validateClip(next, {
+      ppq: viewport.ppq,
+      // Density may be coarser than the project grid; notes drawn earlier at a
+      // finer grid must still be legal.
+      grid: options.grid,
+      clipDuration: clip.duration
+    });
+    return result.ok;
+  }
+
   function commit(next: Clip): void {
+    if (!validate(next)) {
+      return;
+    }
     history.push(next);
     clip = next;
     previewCells = [];
     stroke = null;
-    root.classList.toggle("db-readonly", readonly);
     render();
     options.onChange?.(next);
   }
@@ -566,10 +864,7 @@ export function mountDrawBoard(
   }
 
   function beginStroke(event: PointerEvent): void {
-    if (readonly) {
-      return;
-    }
-    if (event.button !== 0) {
+    if (readonly || event.button !== 0) {
       return;
     }
     const point = localPoint(event);
@@ -625,17 +920,10 @@ export function mountDrawBoard(
       return;
     }
     const result = applyStroke(clip, cells, strokeOptions());
-    if (!result.ok) {
-      // Rejected writes never reach the document; the stroke just disappears.
-      stroke = null;
-      previewCells = [];
-      render();
-      return;
-    }
     const unchanged = result.clip === clip;
     stroke = null;
     previewCells = [];
-    if (unchanged) {
+    if (!result.ok || unchanged) {
       render();
       return;
     }
@@ -651,9 +939,11 @@ export function mountDrawBoard(
 
   function onPointerDown(event: PointerEvent): void {
     root.focus();
+    const point = localPoint(event);
     if (readonly) {
-      const point = localPoint(event);
-      hoverPitch = snapToScale(yToPitch(point.y, viewport), snapTarget());
+      hoverPitch = drumMode
+        ? drumPitchForY(point.y, viewport.height)
+        : snapToScale(yToPitch(point.y, viewport), snapTarget());
       render();
       return;
     }
@@ -666,7 +956,9 @@ export function mountDrawBoard(
       return;
     }
     const point = localPoint(event);
-    const pitch = snapToScale(yToPitch(point.y, viewport), snapTarget());
+    const pitch = drumMode
+      ? drumPitchForY(point.y, viewport.height)
+      : snapToScale(yToPitch(point.y, viewport), snapTarget());
     if (pitch !== hoverPitch) {
       hoverPitch = pitch;
       render();
@@ -695,6 +987,25 @@ export function mountDrawBoard(
     }
   }
 
+  function noteUnder(x: number, y: number): Note | null {
+    if (!drumMode) {
+      return hitTestNote(clip.notes, x, y, viewport)?.note ?? null;
+    }
+    const band = viewport.height / DRUM_ZONES.length;
+    const index = clamp(Math.floor(y / band), 0, DRUM_ZONES.length - 1);
+    const tick = xToTick(x, viewport);
+    for (const note of clip.notes) {
+      if (
+        drumZoneIndex(note.pitch) === index &&
+        tick >= note.start &&
+        tick < note.start + note.duration
+      ) {
+        return note;
+      }
+    }
+    return null;
+  }
+
   function onWheel(event: WheelEvent): void {
     event.preventDefault();
     viewPinned = true;
@@ -715,12 +1026,23 @@ export function mountDrawBoard(
       return;
     }
     const point = localPoint(event);
-    const hit = hitTestNote(currentClip().notes, point.x, point.y, viewport);
-    if (!hit) {
+    const note = noteUnder(point.x, point.y);
+    if (!note) {
       return;
     }
     event.preventDefault();
-    commit(deleteNote(clip, hit.note.id));
+    commit(deleteNote(clip, note.id));
+  }
+
+  function togglePlay(): void {
+    if (!transport) {
+      return;
+    }
+    if (transport.playing) {
+      transport.onPause();
+    } else {
+      transport.onPlay();
+    }
   }
 
   function onKeyDown(event: KeyboardEvent): void {
@@ -734,7 +1056,17 @@ export function mountDrawBoard(
       }
       return;
     }
+    if (event.code === "Space") {
+      event.preventDefault();
+      togglePlay();
+      return;
+    }
     if (readonly) {
+      return;
+    }
+    if (event.key.toLowerCase() === "e") {
+      event.preventDefault();
+      setTool("erase");
       return;
     }
     const match = TOOLS.find((entry) => entry.key === event.key);
@@ -746,6 +1078,39 @@ export function mountDrawBoard(
 
   undoButton.addEventListener("click", undo);
   redoButton.addEventListener("click", redo);
+  clearButton.addEventListener("click", () => {
+    if (clip.notes.length > 0) {
+      commit({ ...clip, notes: [] });
+    }
+  });
+  randomButton.addEventListener("click", () => {
+    if (readonly) {
+      return;
+    }
+    const notes = randomPattern({
+      clip,
+      viewport,
+      key: snapTarget(),
+      drum: drumMode
+    });
+    commit({ ...clip, notes });
+  });
+  densitySelect.addEventListener("change", () => {
+    const next = Number(densitySelect.value) as Density;
+    if (next !== density) {
+      density = next;
+      viewport = { ...viewport, grid: gridForDensity(density) };
+      previewCells = stroke ? cellsFromStroke(stroke, strokeOptions()) : [];
+      render();
+    }
+  });
+  renderButton.addEventListener("click", () => {
+    renderMode = renderMode === "blocks" ? "strokes" : renderMode === "strokes" ? "both" : "blocks";
+    render();
+  });
+  editorPlay.addEventListener("click", () => transport?.onPlay());
+  editorPause.addEventListener("click", () => transport?.onPause());
+  editorStop.addEventListener("click", () => transport?.onStop());
   zoomIn.addEventListener("click", () => {
     viewPinned = true;
     viewport = zoomAt(viewport, 1.25, viewport.width / 2);
@@ -819,6 +1184,10 @@ export function mountDrawBoard(
         cancelAnimationFrame(resizeFrame);
         resizeFrame = null;
       }
+      if (flashFrame !== null) {
+        cancelAnimationFrame(flashFrame);
+        flashFrame = null;
+      }
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
@@ -829,6 +1198,7 @@ export function mountDrawBoard(
       root.removeEventListener("keydown", onKeyDown);
       stroke = null;
       previewCells = [];
+      flashes = [];
       root.remove();
     },
     setClip(next: Clip): void {
@@ -838,7 +1208,8 @@ export function mountDrawBoard(
       previewCells = [];
       pointerId = null;
       hoverPitch = null;
-      auditionAt.clear();
+      flashes = [];
+      lastPlayTick = transport?.tick ?? 0;
       viewPinned = false;
       title.textContent = clip.name || "片段";
       centerView();
@@ -852,6 +1223,8 @@ export function mountDrawBoard(
     getTool(): DrawTool {
       return tool;
     },
-    setKey
+    setKey,
+    setInstrument,
+    setTransport
   };
 }

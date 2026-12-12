@@ -66,6 +66,25 @@
 3. **一个人能画调外音，但不会污染别人**：吸附是编辑器行为，key 才是工程契约；二者分离。
 4. **不 bump schema**：可选字段对旧 JSON 是天然兼容的，`validateProject` 只在字段存在时检查。
 
+## 0.1 v2.2 追加：编辑面试听 / 密度 / 鼓区（已应用，需你审阅）
+
+| 文件 | 改动 | 兼容性 |
+| --- | --- | --- |
+| `features/arrangement/contracts.ts` | `PianoRollProps` 追加可选 `instrument?: InstrumentRef` 与 `transport?: EditorTransport` | 纯可选字段；v1 钢琴窗忽略，实现方无需改动 |
+| `features/drawboard/*` | 每拍 1/2/4 密度、块/笔迹/叠加三态、鼓三段、试听传输、扫过与点亮、随机、清空 | 编辑器内部 |
+| `features/arrangement/ArrangementPage.tsx` | 生成「全轨 + 当前草稿 clip」的试听快照，本地播放 | 不请求房间快照、不广播、不改 revision |
+| `audio/engine.ts` | `rebuildChannels` 复用音色未变的通道 | 行为修复：不再每次 `loadSnapshot` 重建采样器 |
+
+设计要点：
+
+1. **试听与房间播放彻底分开**：试听只用同一个 `PlaybackSnapshot` 形状驱动本机引擎，不调用 `play:request`、
+   不广播 `play:*`、不产生 revision；房间正在播放时试听按钮禁用，避免两套播放争用同一个 AudioContext。
+2. **只有编辑者能试听**：`transport` 只注入 `mode="edit"` 的编辑器，只读视图保持静止。
+3. **通道复用是"提交后没声音"的直接修复**：之前每次 `loadSnapshot` 都把全部 `TrackChannel` 重建，
+   等于每次播放都重新解析钢琴 9MB + 弦乐 5.6MB + 鼓 1.6MB；现在音色未变就沿用已解码的采样器。
+4. **播放不再抢跑提交**：`playPause` 在 `commitPending` 时直接提示；主传输按钮在提交期间禁用，
+   避免"快照比 commit 早到 → 该轨被排除 → 静音"。
+
 ## 3. v2 阶段放弃、v2.1 才做的契约改动
 
 **A. 把 key/scale 加进 `Project`** —— 见 §0，现已按你的要求实施。当时的顾虑（schemaVersion 迁移、
@@ -114,7 +133,7 @@
 
 ```text
 pnpm --filter @iart/client typecheck   ✅ 0 error
-pnpm test                              ✅ 118 passed（shared 53 + client 61 + server 4）
+pnpm test                              ✅ 127 passed（shared 53 + client 70 + server 4）
                                        新增：path 23 条、scale 5 条、key 校验/协议 6 条
 pnpm build                             ✅ 产出 dist/drawboard.html
 Vite dev 冒烟                          ✅ /、/src/main.tsx、drawboard 模块均 200
@@ -136,6 +155,7 @@ Vite dev 冒烟                          ✅ /、/src/main.tsx、drawboard 模�
 - [ ] 接受「`/` 默认画谱板，`?editor=pianoroll` 回退」（`main.tsx`）
 - [ ] 接受 `ArrangementPage.updateClip` 的串行保存队列
 - [ ] 接受**调式工程化**（`Project.key?` + `project:update`，见 §0）
+- [ ] 接受 v2.2 的编辑器可选扩展（`instrument` / `transport`）与音频通道复用
 - [ ] 接受「覆盖=拆分、橡皮=整音删除」
 - [ ] 接受力度公式与固定 100
 

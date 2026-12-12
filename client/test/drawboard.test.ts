@@ -4,11 +4,18 @@ import type { Clip, Note } from "@iart/shared";
 import { createViewport, gridUnit } from "../src/features/pianoroll/grid";
 import {
   applyStroke,
+  availableDensities,
   cellAt,
   cellsFromNotes,
   cellsFromStroke,
+  DRUM_ZONES,
+  drumPitchForY,
+  drumZoneIndex,
   FIXED_VELOCITY,
+  gridForDensity,
+  isDrumTrack,
   mergeRuns,
+  randomPattern,
   scalePitchSet,
   snapToScale,
   strokeSpeed,
@@ -267,5 +274,156 @@ describe("scale snap (FR-6)", () => {
 
   it("leaves the pitch alone when no scale is selected", () => {
     expect(snapToScale(61, null)).toBe(61);
+  });
+});
+
+describe("x density (notes per beat)", () => {
+  it("maps notes per beat onto grid divisions", () => {
+    expect(gridForDensity(1)).toBe(4);
+    expect(gridForDensity(2)).toBe(8);
+    expect(gridForDensity(4)).toBe(16);
+  });
+
+  it("never offers a density finer than the project grid", () => {
+    expect(availableDensities(16)).toEqual([1, 2, 4]);
+    expect(availableDensities(8)).toEqual([1, 2]);
+    expect(availableDensities(4)).toEqual([1]);
+  });
+
+  it("writes one cell per beat at density 1", () => {
+    const coarse = createViewport({ ...VIEWPORT, grid: gridForDensity(1) });
+    expect(gridUnit(coarse)).toBe(960);
+    const cells = cellsFromStroke(
+      [point(0, 60), { x: 500, y: (84 - 60) * 14 + 7, t: 100 }],
+      { viewport: coarse, tool: "free" }
+    );
+    expect(cells.map((cell) => cell.step)).toEqual([0, 1, 2]);
+  });
+});
+
+describe("coarse density on a fine clip", () => {
+  const coarse = createViewport({ ...VIEWPORT, grid: gridForDensity(1) });
+
+  it("cuts finer notes at the cell boundary instead of rounding their steps", () => {
+    const clip = createClip({
+      name: "Coarse",
+      start: 0,
+      duration: 1920,
+      notes: [
+        createNote({ id: "a", pitch: 60, start: 240, duration: 240 }),
+        createNote({ id: "b", pitch: 60, start: 960, duration: 240 })
+      ]
+    });
+    const result = applyStroke(clip, [{ step: 0, pitch: 60 }], {
+      viewport: coarse,
+      tool: "free",
+      velocity: 100,
+      projectGrid: 16
+    });
+    expect(result.ok).toBe(true);
+    expect(
+      result.clip.notes.map((note) => [note.start, note.duration])
+    ).toEqual([
+      [0, 960],
+      [960, 240]
+    ]);
+  });
+
+  it("keeps the untouched half of a long note", () => {
+    const clip = createClip({
+      name: "Long",
+      start: 0,
+      duration: 1920,
+      notes: [createNote({ id: "long", pitch: 62, start: 0, duration: 1920 })]
+    });
+    const result = applyStroke(clip, [{ step: 0, pitch: 62 }], {
+      viewport: coarse,
+      tool: "free",
+      velocity: 100,
+      projectGrid: 16
+    });
+    expect(result.ok).toBe(true);
+    expect(
+      result.clip.notes.map((note) => [note.start, note.duration])
+    ).toEqual([
+      [0, 960],
+      [960, 960]
+    ]);
+  });
+});
+
+describe("drum zones", () => {
+  it("detects drum tracks", () => {
+    expect(isDrumTrack({ kind: "sampler", preset: "drums-cc0" })).toBe(true);
+    expect(isDrumTrack({ kind: "sampler", preset: "piano" })).toBe(false);
+    expect(isDrumTrack({ kind: "synth", preset: "basic-saw" })).toBe(false);
+    expect(isDrumTrack(undefined)).toBe(false);
+  });
+
+  it("maps the vertical thirds to hat/snare/kick", () => {
+    expect(drumPitchForY(0, 300)).toBe(DRUM_ZONES[0]?.pitch);
+    expect(drumPitchForY(150, 300)).toBe(DRUM_ZONES[1]?.pitch);
+    expect(drumPitchForY(299, 300)).toBe(DRUM_ZONES[2]?.pitch);
+    expect(drumZoneIndex(42)).toBe(0);
+    expect(drumZoneIndex(38)).toBe(1);
+    expect(drumZoneIndex(36)).toBe(2);
+  });
+
+  it("uses drum pitches when the board is in drum mode", () => {
+    expect(cellAt(VIEWPORT, 30, 470, null, true).pitch).toBe(36);
+    expect(cellAt(VIEWPORT, 30, 10, null, true).pitch).toBe(42);
+  });
+});
+
+describe("surprise generator", () => {
+  function sequence(values: number[]): () => number {
+    let index = 0;
+    return () => values[index++ % values.length] ?? 0;
+  }
+
+  it("keeps every generated note on the grid and inside the clip", () => {
+    const clip = emptyClip(UNIT * 8);
+    const notes = randomPattern({
+      clip,
+      viewport: VIEWPORT,
+      random: sequence([0.5, 0.1, 0.9, 0.2, 0.6])
+    });
+    expect(notes.length).toBeGreaterThan(0);
+    for (const note of notes) {
+      expect(note.start % UNIT).toBe(0);
+      expect(note.duration % UNIT).toBe(0);
+      expect(note.start + note.duration).toBeLessThanOrEqual(clip.duration);
+    }
+  });
+
+  it("stays inside the project key", () => {
+    const clip = emptyClip(UNIT * 8);
+    const key: MusicalKey = { root: 5, mode: "blues" };
+    const legal = scalePitchSet(key);
+    const notes = randomPattern({
+      clip,
+      viewport: VIEWPORT,
+      key,
+      random: sequence([0.3, 0.2, 0.7, 0.9, 0.4])
+    });
+    expect(notes.length).toBeGreaterThan(0);
+    for (const note of notes) {
+      expect(legal.has(note.pitch)).toBe(true);
+    }
+  });
+
+  it("uses the drum zones on drum tracks", () => {
+    const clip = emptyClip(UNIT * 8);
+    const allowed = new Set(DRUM_ZONES.map((zone) => zone.pitch));
+    const notes = randomPattern({
+      clip,
+      viewport: VIEWPORT,
+      drum: true,
+      random: sequence([0.6, 0.1, 0.2, 0.7, 0.9])
+    });
+    expect(notes.length).toBeGreaterThan(0);
+    for (const note of notes) {
+      expect(allowed.has(note.pitch)).toBe(true);
+    }
   });
 });
