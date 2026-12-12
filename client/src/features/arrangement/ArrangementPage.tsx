@@ -12,6 +12,12 @@ import './arrangement.css';
 
 const zoomLevels = [75, 100, 125, 150, 175, 200];
 
+/** Editor label follows the injection switch in `main.tsx` (FR-1). */
+const EDITOR_LABEL =
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('editor') === 'pianoroll'
+    ? '钢琴窗'
+    : '画谱板';
+
 export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps) {
   const subscribe = useCallback((listener: () => void) => room.subscribe(listener), [room]);
   const read = useCallback(() => room.getProject(), [room]);
@@ -29,12 +35,14 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const activeSnapshot = useRef<PlaybackSnapshot | null>(null);
   const liveMix = useRef(new Map<string, Partial<Pick<MixerState, 'pan' | 'volume'>>>());
+  /** Per-track save chain so two fast strokes cannot land out of order (v2 D3). */
+  const clipSaves = useRef(new Map<string, Promise<void>>());
   const playRequest = useRef<symbol | undefined>(undefined);
   const commitPending = useRef(false);
   const track = project.tracks.find((candidate) => candidate.id === selection?.trackId);
   const clip = track && visibleClips(track).find((candidate) => candidate.id === selection?.clipId);
   const bars = projectBars(project);
-  const timing: Timing = { bpm: project.bpm, timeSignature: project.timeSignature, grid: project.grid, ppq: project.ppq };
+  const timing: Timing = { bpm: project.bpm, timeSignature: project.timeSignature, grid: project.grid, ppq: project.ppq, key: project.key };
   const barTicks = ticksPerBar(timing.timeSignature, timing.ppq);
   const roomPlayback = room.playback?.getState();
   const canPlay = project.canAddTracks !== false && (!roomPlayback || roomPlayback.snapshot.requestedBy === room.playback?.selfId());
@@ -193,14 +201,26 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
 
   function updateClip(target: ArrangementTrack, next: Clip) {
     if (!target.canEdit) return;
-    void run(async () => {
-      const result = validateClip(next, timing);
-      if (!result.ok) {
-        const issue = result.errors[0];
-        throw new Error(issue ? `片段校验失败（${issue.path} · ${issue.code}）` : '片段校验失败。');
-      }
-      await room.saveClip(target.id, next);
-    });
+    const result = validateClip(next, timing);
+    if (!result.ok) {
+      const issue = result.errors[0];
+      setNotice({ text: issue ? `片段校验失败（${issue.path} · ${issue.code}）` : '片段校验失败。', error: true });
+      return;
+    }
+    // The draw board emits one change per stroke; chain saves per track so the
+    // collaboration layer sees them in drawing order instead of racing.
+    const previous = clipSaves.current.get(target.id) ?? Promise.resolve();
+    const task = previous.then(() => room.saveClip(target.id, next));
+    const guarded = task.catch(() => undefined);
+    clipSaves.current.set(target.id, guarded);
+    void task
+      .then(() => setNotice(undefined))
+      .catch((error: unknown) => report(error))
+      .finally(() => {
+        if (clipSaves.current.get(target.id) === guarded) {
+          clipSaves.current.delete(target.id);
+        }
+      });
   }
 
   function changeMix(trackId: string, patch: Partial<MixerState>) {
@@ -306,7 +326,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
 
         <div className="editor">
           <div className="editor-header">
-            <button type="button" className="editor-toggle" aria-expanded={editorOpen} aria-controls="clip-editor" onClick={() => setEditorOpen(!editorOpen)}><PanelBottom size={16} />钢琴窗<ChevronDown size={14} className={editorOpen ? '' : 'closed-chevron'} /></button>
+            <button type="button" className="editor-toggle" aria-expanded={editorOpen} aria-controls="clip-editor" onClick={() => setEditorOpen(!editorOpen)}><PanelBottom size={16} />{EDITOR_LABEL}<ChevronDown size={14} className={editorOpen ? '' : 'closed-chevron'} /></button>
             {clip && <span className="editor-title">{clip.name}</span>}
             {track && <span className={`editor-badge ${!editable ? 'readonly' : ''}`}>{!editable ? <><LockKeyhole size={11} />只读{isCommitted(track) ? ` · V${track.revision}` : ''}</> : hasDraftChanges(track) || !isCommitted(track) ? '草稿' : `已提交 · V${track.revision}`}</span>}
           </div>
@@ -339,7 +359,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
           ? `播放快照 · ${activeSnapshot.current.tracks.length} 轨`
           : roomPlayback ? `房间${roomPlayback.state === 'paused' ? '已暂停' : '播放中'} · ${roomPlayback.snapshot.tracks.length} 轨` : '播放来源 · 已提交版本'}</div>
       </footer>
-      {helpOpen && <aside className="help-panel"><strong>编排快捷操作</strong><p>双击轨道空白处创建片段。拖动片段移动，拖动右缘调整长度。</p><p>片段获得焦点时，按方向键移动一格，按住 Shift 调整长度。</p><p>点击时间轴定位。钢琴窗中点击空格添加音符，右击音符删除。</p></aside>}
+      {helpOpen && <aside className="help-panel"><strong>编排快捷操作</strong><p>双击轨道空白处创建片段。拖动片段移动，拖动右缘调整长度。</p><p>片段获得焦点时，按方向键移动一格，按住 Shift 调整长度。</p><p>点击时间轴定位。在编辑面板里按住拖动即可画出音符（1–5 切换工具，Ctrl+Z 撤销整笔），右击音符删除。</p></aside>}
     </main>
   );
 }

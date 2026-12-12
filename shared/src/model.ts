@@ -10,6 +10,8 @@
  * - `Track.revision === 0` means the track has never been committed.
  */
 
+import type { MusicalKey } from "./scale.js";
+
 /** Schema version of the serialized document. Bump on breaking changes. */
 export const SCHEMA_VERSION = 1;
 
@@ -168,6 +170,12 @@ export interface Project {
   /** Minimum editable unit. Note lengths must be multiples of it. */
   grid: GridDivision;
   ppq: number;
+  /**
+   * Optional musical key of the whole project. The draw board snaps new notes
+   * into it so untrained users can sketch something that fits; absent means
+   * free semitones (v1 behaviour).
+   */
+  key?: MusicalKey;
   tracks: Track[];
   createdAt: number;
   updatedAt: number;
@@ -297,13 +305,14 @@ export interface CreateProjectInput {
   timeSignature?: TimeSignature;
   grid?: GridDivision;
   ppq?: number;
+  key?: MusicalKey;
   tracks?: Track[];
   now?: number;
 }
 
 export function createProject(input: CreateProjectInput): Project {
   const now = input.now ?? Date.now();
-  return {
+  const project: Project = {
     schemaVersion: SCHEMA_VERSION,
     id: input.id ?? createId("project"),
     name: input.name,
@@ -315,6 +324,10 @@ export function createProject(input: CreateProjectInput): Project {
     createdAt: now,
     updatedAt: now
   };
+  if (input.key) {
+    project.key = { root: input.key.root, mode: input.key.mode };
+  }
+  return project;
 }
 
 /** Deep copy of committed content, so snapshots cannot be mutated by editors. */

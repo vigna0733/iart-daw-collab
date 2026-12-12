@@ -206,3 +206,27 @@ describe("validateTrackDraft", () => {
     expect(codes(validateTrackDraft(draft))).toContain("INVALID_REVISION");
   });
 });
+
+describe("validateProject key", () => {
+  it("accepts projects with and without a key", () => {
+    const project = makeProject();
+    expect(validateProject(project).ok).toBe(true);
+    expect(
+      validateProject({ ...project, key: { root: 5, mode: "blues" } }).ok
+    ).toBe(true);
+  });
+
+  it("rejects a root outside 0-11 or an unknown mode", () => {
+    const project = makeProject();
+    const badRoot = {
+      ...project,
+      key: { root: 12, mode: "blues" }
+    } as unknown as Project;
+    const badMode = {
+      ...project,
+      key: { root: 0, mode: "chromatic" }
+    } as unknown as Project;
+    expect(codes(validateProject(badRoot))).toContain("INVALID_KEY");
+    expect(codes(validateProject(badMode))).toContain("INVALID_KEY");
+  });
+});

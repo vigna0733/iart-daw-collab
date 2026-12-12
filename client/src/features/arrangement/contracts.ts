@@ -1,8 +1,11 @@
-import type { Clip, InstrumentRef, MixerState, PlaybackSnapshot, Project, RoomPlayback, ServerLiveControlMessage, Tick, Track, TrackDraft, TrackEffects } from '@iart/shared';
+import type { Clip, InstrumentRef, MixerState, MusicalKey, PlaybackSnapshot, Project, RoomPlayback, ServerLiveControlMessage, Tick, Track, TrackDraft, TrackEffects } from '@iart/shared';
 import type { ComponentType } from 'react';
 
 export type TrackColor = 'amber' | 'teal' | 'lilac' | 'rose';
-export type Timing = Pick<Project, 'bpm' | 'timeSignature' | 'grid' | 'ppq'>;
+export type Timing = Pick<Project, 'bpm' | 'timeSignature' | 'grid' | 'ppq'> & {
+  /** `null` (or absent) = free semitones; see `Project.key`. */
+  key?: MusicalKey | null;
+};
 export type TrackMix = Pick<MixerState, 'volume' | 'pan' | 'muted' | 'soloed'>;
 /** Local track settings: channel strip mixer plus the track's sound and inserts. */
 export type TrackSettingsPatch = Partial<MixerState> & Partial<Pick<Track, 'instrument' | 'effects'>>;

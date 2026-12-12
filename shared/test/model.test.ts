@@ -47,6 +47,16 @@ describe("factories", () => {
     expect(project.tracks).toEqual([]);
   });
 
+  it("keeps an optional project key", () => {
+    const keyed = createProject({
+      name: "Blues",
+      key: { root: 5, mode: "blues" },
+      now: 1
+    });
+    expect(keyed.key).toEqual({ root: 5, mode: "blues" });
+    expect(createProject({ name: "Free", now: 1 }).key).toBeUndefined();
+  });
+
   it("creates never-committed tracks", () => {
     const track = createTrack({ name: "Bass", ownerId: "user_1" });
     expect(track.revision).toBe(0);

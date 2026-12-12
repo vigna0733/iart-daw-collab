@@ -19,6 +19,7 @@ import {
   type TrackDraft,
   type TrackEffects
 } from "./model.js";
+import { isMusicalKey } from "./scale.js";
 
 export type ValidationErrorCode =
   | "INVALID_TYPE"
@@ -39,7 +40,8 @@ export type ValidationErrorCode =
   | "INVALID_MIXER"
   | "INVALID_EFFECTS"
   | "INVALID_SCHEMA"
-  | "INVALID_TIMESTAMP";
+  | "INVALID_TIMESTAMP"
+  | "INVALID_KEY";
 
 export interface ValidationIssue {
   code: ValidationErrorCode;
@@ -681,6 +683,13 @@ export function validateProject(project: Project): ValidationResult {
       "INVALID_GRID",
       `${path}.grid`,
       "grid must be one of 1, 2, 4, 8, 16, 32"
+    );
+  }
+  if (project.key !== undefined && !isMusicalKey(project.key)) {
+    collector.add(
+      "INVALID_KEY",
+      `${path}.key`,
+      "key must be { root: 0-11, mode: major|minor|pentatonic|blues }"
     );
   }
 

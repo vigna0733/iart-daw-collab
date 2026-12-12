@@ -181,6 +181,9 @@ export function createSeed(): DemoState {
     id: 'night-signals',
     name: 'Blue Hour',
     bpm: 132,
+    // F blues: the seed is a 12-bar jazz blues, and the draw board snaps new
+    // notes into this key so sketches stay inside the changes.
+    key: { root: 5, mode: 'blues' },
     tracks: [
       commitTrack(seedTrack('drums', 'Brush Kit', 0.9, {
         reverb: { mix: 0.1 }

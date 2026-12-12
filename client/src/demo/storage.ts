@@ -4,8 +4,9 @@ import type { TrackColor } from '../features/arrangement/contracts';
 import { createSeed, demoInstrument, linId, selfId, trackPalette } from './project';
 import type { DemoState } from './project';
 
-const storageKey = 'iart:night-signals:arrangement-v4';
-const previousKey = 'iart:night-signals:arrangement-v2';
+const storageKey = 'iart:night-signals:arrangement-v5';
+const previousKey = 'iart:night-signals:arrangement-v4';
+const olderKey = 'iart:night-signals:arrangement-v2';
 const legacyKey = 'iart:night-signals:arrangement-v1';
 
 interface LegacyClip extends Omit<Clip, 'duration' | 'notes'> {
@@ -47,11 +48,14 @@ export function persistDemoState(state: DemoState) {
 
 export function readDemoState(): DemoState {
   try {
-    const saved = localStorage.getItem(storageKey) ?? localStorage.getItem(previousKey);
+    const current = localStorage.getItem(storageKey);
+    const saved = current ?? localStorage.getItem(previousKey) ?? localStorage.getItem(olderKey);
     if (saved) {
-      const state = upgradeState(JSON.parse(saved) as DemoState);
+      // Only a pre-v5 payload needs the demo key backfilled; a v5 payload that
+      // has no key means the user chose "free semitones" and must stay free.
+      const state = upgradeState(JSON.parse(saved) as DemoState, current === null);
       if (isValidDemoState(state)) {
-        if (!localStorage.getItem(storageKey)) persistDemoState(state);
+        if (current === null) persistDemoState(state);
         return state;
       }
     }
@@ -70,14 +74,16 @@ export function readDemoState(): DemoState {
 }
 
 /**
- * Upgrades a saved v2 demo state: re-maps legacy instrument ids and fills the
- * per-track effects added in the E-stage engine.
+ * Upgrades a saved demo state: re-maps legacy instrument ids, fills the
+ * per-track effects added in the E-stage engine, and (v5) gives the jazz demo
+ * its project key so the draw board can snap to F blues.
  */
-function upgradeState(state: DemoState): DemoState {
+function upgradeState(state: DemoState, backfillKey: boolean): DemoState {
   return {
     ...state,
     project: {
       ...state.project,
+      key: state.project.key ?? (backfillKey ? { root: 5, mode: 'blues' } : undefined),
       tracks: state.project.tracks.map((track) => ({
         ...track,
         instrument: demoInstrument(track.instrument?.preset ?? 'basic-saw'),
