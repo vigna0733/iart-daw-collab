@@ -16,9 +16,12 @@ pnpm dev
 
 | 页面 | 地址 | 用途 |
 | --- | --- | --- |
-| DAW 工作台 | `/` | C 组编排界面 + D 组钢琴窗 + E 组音频引擎 |
+| DAW 工作台 | `/` | 编排界面 + 画谱板（默认）+ 音频引擎 |
+| 画谱板自测 | `/drawboard.html` | D 组独立编辑器：五工具、显示切换、鼓区、随机 |
+| 画谱板压测 | `/drawboard-perf.html` | 200 音符脚本拖动，输出 p50/p95/max 与 fps |
+| v1 钢琴窗 | `/?editor=pianoroll` | 回退到旧编辑器，验证注入可切换 |
 | 音频自测 | `/audio-demo.html` | E 组自测页：音色、M/S、FX、离线渲染 |
-| 钢琴窗自测 | `/pianoroll.html` | D 组独立画布自测页 |
+| 钢琴窗自测 | `/pianoroll.html` | D 组 v1 画布自测页 |
 
 ## DAW 工作台
 
