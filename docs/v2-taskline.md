@@ -4,9 +4,10 @@
 > 依据：[需求规格 v2](./requirements.md)、[团队分工](./team-plan.md)、`shared/`、`client/src/{features,audio}`、GitHub Issues/PR 现状
 > 用途：这一份可以直接当「Issue 正文 + 本周排期」用；与 `requirements.md` 冲突时以规格为准，本文件只负责**排序、落点、验收**。
 >
-> **实现状态（2026-12-12 之后）**：M0 + M1 + M2 已按本文实现，D1–D5 按 §1 的建议取值；
-> v2.1 追加**工程级调式**（`Project.key?`，见 [需求规格 v2.1](./requirements.md)），
-> 其余契约零改动，逐条审阅见 [契约审阅单](./drawboard-contract-review.md)。
+> **实现状态（2026-12-12 之后）**：M0–M3 已实现并验收（M3 含协议层自动化与双浏览器人工），
+> M4 的压测页与静态审计已完成、真机待测；v2.1 起追加 **工程级调式** `Project.key?`，
+> v2.5 起笔迹成为数据 `Clip.strokes?`，其余契约零改动，逐条审阅见
+> [契约审阅单](./drawboard-contract-review.md)。
 
 ---
 

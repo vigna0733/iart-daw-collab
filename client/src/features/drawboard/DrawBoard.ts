@@ -871,6 +871,8 @@ export function mountDrawBoard(
       stroke = null;
       previewCells = [];
       flashes = [];
+      auditionAt.clear();
+      pointerId = null;
       root.remove();
     },
     setClip(next: Clip): void {
