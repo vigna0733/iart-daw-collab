@@ -15,16 +15,19 @@
 | 提交 | `Track.content` 只存**已提交**内容；草稿在 `TrackDraft` |
 | revision | 从 0 开始，0 表示从未提交；每次提交 +1 |
 | effects | 每轨 chorus/delay/reverb，范围在 `shared/src/validation.ts` 校验 |
+| key（v2.1） | `Project.key?` = `{ root: 0–11, mode: "major"\|"minor"\|"pentatonic"\|"blues" }`；缺省 = 自由半音。`project:update` 可改，`null` 清除 |
+| strokes（v2.5） | `Clip.strokes?` 是绘制提示：每笔采样点 `{ tick, pitch }`（可小数），上限 64 笔 × 512 点；**不参与播放**，音符仍是唯一真相 |
 | 快照 | `PlaybackSnapshot` 只包含 revision > 0 的音轨，且深拷贝、不可变 |
 | 实时控制 | `live:control` 是临时消息，不进入工程历史 |
 
 ## 模块
 
 ```
-src/model.ts       类型、工厂、commitTrack、createPlaybackSnapshot
+src/model.ts       类型、工厂、commitTrack、createPlaybackSnapshot、cloneContent/cloneStrokes
+src/scale.ts       MusicalKey、音阶集合、吸附、标签与选择值解析
 src/time.ts        tick ↔ 秒 / 拍 / 小节，网格换算，吸附
-src/validation.ts  运行时校验（稳定错误码 + JSON path）
-src/protocol.ts    WS 客户端/服务端消息联合类型与守卫
+src/validation.ts  运行时校验（稳定错误码 + JSON path；含 INVALID_KEY / INVALID_STROKE）
+src/protocol.ts    WS 客户端/服务端消息联合类型与守卫（project:update 带可选 key）
 ```
 
 ## 用法
@@ -63,7 +66,10 @@ validateProject({ ...project, tracks: [committed] }); // { ok: true, errors: [] 
 - 音符不得超出所在 Clip；
 - 同一 TrackContent 内 Clip/Note id 唯一；同一 Project 内 Track id 唯一；
 - revision 0 的音轨不得有 `committedAt/committedBy`；revision > 0 必须有 `committedAt`；
-- 快照只能引用 revision > 0 的音轨，且修改源工程不影响已生成的快照。
+- 快照只能引用 revision > 0 的音轨，且修改源工程不影响已生成的快照；
+- `Project.key` 存在时 `root ∈ 0…11` 且 `mode` 属于枚举（否则 `INVALID_KEY`）；
+- `Clip.strokes` 存在时：id 唯一、tool ∈ free|line|steps|dots、点数 1–512、`tick ∈ [0, clip.duration]`、`pitch ∈ [0, 127]`（否则 `INVALID_STROKE` / `OUT_OF_RANGE`）；
+- `cloneContent` / `cloneStrokes` 深拷贝笔迹，快照与编辑器不共享数组。
 
 ## 脚本
 
@@ -76,6 +82,7 @@ pnpm --filter @iart/shared build
 ## 协议要点
 
 - `session:join` 携带房间 ID 和服务端签发的 `token`。`session:joined` 返回用户、角色、房主 ID、工程、私有草稿、在线成员和当前播放状态。
+- `project:update` 仅房主可发：`bpm / timeSignature / grid` 可选，`key` 可选（`null` 表示清除为自由半音）；广播 `project:updated`（带 `key?: MusicalKey | null`）。非法 key 返回 `VALIDATION_FAILED`。
 - `track:draft` 返回私有 `track:draft:saved`。`track:commit` 校验 `baseRevision` 后广播 `track:committed`，冲突返回 `REVISION_CONFLICT`。
 - `track:commit` 可带可选 `instrument` / `effects`，用于提交音色或效果变更；`track:committed` 会带回它们
 - `track:add`、`track:remove`、`track:mix` 分别产生 `track:added`、`track:removed`、`track:mixed`。
