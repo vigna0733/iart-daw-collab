@@ -1,4 +1,4 @@
-import { PITCH_CLASS_NAMES, SCALE_LABELS, SCALE_MODES, keyValue, parseKeyValue, ticksToSeconds } from '@iart/shared';
+import { PITCH_CLASS_NAMES, SCALE_GROUPS, SCALE_LABELS, keyValue, parseKeyValue, ticksToSeconds } from '@iart/shared';
 import type { GridDivision } from '@iart/shared';
 import { Grid2X2, Music2, Pause, Play, Rewind, Square, Timer } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -78,11 +78,13 @@ export function Transport({ project, position, playbackTiming, pending, canPlay,
               onTiming({ ...timing, key: parseKeyValue(event.target.value) });
             }}>
               <option value="">自由（不限制）</option>
-              {SCALE_MODES.map((mode) => (
-                <optgroup key={mode} label={SCALE_LABELS[mode]}>
-                  {PITCH_CLASS_NAMES.map((name, root) => (
-                    <option key={`${root}:${mode}`} value={`${root}:${mode}`}>{name} {SCALE_LABELS[mode]}</option>
-                  ))}
+              {SCALE_GROUPS.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.modes.map((mode) =>
+                    PITCH_CLASS_NAMES.map((name, root) => (
+                      <option key={`${root}:${mode}`} value={`${root}:${mode}`}>{name} {SCALE_LABELS[mode]}</option>
+                    ))
+                  )}
                 </optgroup>
               ))}
             </select>

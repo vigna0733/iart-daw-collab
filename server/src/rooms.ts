@@ -34,7 +34,13 @@ export function issueSession(room: Room, user: UserProfile, role: SessionRole) {
 export function createRoom(name: string, owner: UserProfile): Room {
   return {
     ownerId: owner.id,
-    project: createProject({ id: credential(), name }),
+    // Zero-barrier default: a pentatonic key means the first thing anyone draws
+    // sounds consonant. The owner can change or clear it via project:update.
+    project: createProject({
+      id: credential(),
+      name,
+      key: { root: 0, mode: "pentatonic" }
+    }),
     editorInvite: credential(),
     viewerInvite: credential(),
     sessions: new Map(),
