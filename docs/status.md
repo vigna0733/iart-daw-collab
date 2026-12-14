@@ -70,6 +70,8 @@ Comp Piano 只读 / Blue Vibes 草稿），工程调式为 **F 布鲁斯**。
 - lookahead 调度、每轨通道（Chorus/Delay/Reverb → Gain → Pan → master → limiter）。
 - **通道复用**：`loadSnapshot` 时音色不变就沿用已解码采样器，提交后播放不再重解析 SF2。
 - 房间：创建/加入、编辑与只读码、`track:draft` / `track:commit` / `play:request` / `live:control`。
+- **播放状态按会话独立（v2.9）**：`play:request` 的 `play:snapshot` 只回发起者；暂停/继续/停止只作用于自己那一轮；
+  `session:joined` 只恢复自己的 `playback`；别人的播放不会锁住你的主传输或编辑面试听。
 - 播放与提交不再抢跑：提交期间禁用主传输，`playPause` 会提示。
 
 ---
@@ -83,6 +85,7 @@ Comp Piano 只读 / Blue Vibes 草稿），工程调式为 **F 布鲁斯**。
 | `revision === 0` | 表示从未提交；服务端权威 revision，不用 CRDT |
 | 笔迹只是渲染 | `Clip.strokes?` 不参与播放；音符是唯一真相；不一致时以音符为准 |
 | 试听不碰房间 | 编辑面试听只在本机 `loadSnapshot` + `play`，不产生 `play:*` |
+| 播放按会话独立 | 每个客户端持有自己的 `PlaybackSnapshot` 与传输状态；`play:request/pause/resume/stop` 只回发起者，不广播给其他成员 |
 | 一轨一音色 | 音色在通道条，画布内没有乐器选择 |
 | solo/mute | 引擎算全局可听性，mute 优先于 solo |
 

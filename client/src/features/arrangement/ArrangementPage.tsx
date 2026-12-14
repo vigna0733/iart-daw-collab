@@ -50,8 +50,9 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
   const bars = projectBars(project);
   const timing: Timing = { bpm: project.bpm, timeSignature: project.timeSignature, grid: project.grid, ppq: project.ppq, key: project.key };
   const barTicks = ticksPerBar(timing.timeSignature, timing.ppq);
-  const roomPlayback = room.playback?.getState();
-  const canPlay = project.canAddTracks !== false && (!roomPlayback || roomPlayback.snapshot.requestedBy === room.playback?.selfId());
+  // Playback is per client (v2.9): another member playing never locks the main
+  // transport. Viewers have no edit permission, so they do not get to play.
+  const canPlay = project.canAddTracks !== false;
 
   useEffect(() => {
     function applyMix(snapshot: PlaybackSnapshot, trackId: string) {
@@ -81,29 +82,13 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
         activeSnapshot.current = null;
         liveMix.current.clear();
         if (room.playback?.getState()?.snapshot.id === snapshot.id) {
-          void room.playback.transition('stop', snapshot.id, 0).catch((error: unknown) => {
-            setNotice({ text: error instanceof Error ? error.message : '停止同步失败。', error: true });
-          });
+          // Tell the server this client's own round ended; failures only leave a
+          // stale record on the server and must not disturb local transport.
+          void room.playback.transition('stop', snapshot.id, 0).catch(() => undefined);
         }
       }
       setPosition(next);
     });
-    const unsubscribeRoom = room.playback ? room.subscribe(() => {
-      const snapshot = activeSnapshot.current;
-      if (!snapshot) return;
-      const current = room.playback?.getState();
-      if (!current || current.snapshot.id !== snapshot.id) {
-        activeSnapshot.current = null;
-        liveMix.current.clear();
-        audio.stop();
-        return;
-      }
-      if (current.state === 'paused') {
-        liveMix.current.clear();
-        audio.pause();
-      }
-      for (const entry of snapshot.tracks) applyMix(snapshot, entry.trackId);
-    }) : undefined;
     const unsubscribeLive = room.playback?.subscribeLive((message) => {
       const snapshot = activeSnapshot.current;
       if (!snapshot || snapshot.id !== message.snapshotId) return;
@@ -119,7 +104,6 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
       activeSnapshot.current = null;
       liveMix.current.clear();
       unsubscribe();
-      unsubscribeRoom?.();
       unsubscribeLive?.();
       audio.stop();
     };
@@ -153,8 +137,11 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
       setAuditioning(false);
       const activeId = activeSnapshot.current?.id;
       if (position.state === 'playing') {
-        if (activeId) await room.playback?.transition('pause', activeId, position.tick);
         audio.pause();
+        if (activeId) {
+          // Best effort: the local transport is authoritative for this client.
+          void room.playback?.transition('pause', activeId, position.tick).catch(() => undefined);
+        }
         return;
       }
       await audio.unlock();
@@ -173,7 +160,10 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
         activeSnapshot.current = snapshot;
         startTick = snapshot.startTick;
       } else {
-        await room.playback?.transition('resume', activeId, startTick);
+        // Resume this client's own round; never wait on the server for it.
+        if (activeId) {
+          void room.playback?.transition('resume', activeId, startTick).catch(() => undefined);
+        }
         if (playRequest.current !== request || activeSnapshot.current?.id !== activeId) return;
       }
       activatingAudio = true;
@@ -206,10 +196,6 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
 
   async function auditionPlay() {
     if (!track || !clip) return;
-    if (roomPlayback) {
-      setNotice({ text: '房间正在播放，先停止再试听本片段。', error: true });
-      return;
-    }
     try {
       setNotice(undefined);
       await audio.unlock();
@@ -396,7 +382,8 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
   const pianoRollProps = clip && track ? { clip, timing, color: track.color, onPreview: previewNote, instrument: track.instrument } : null;
   // The editor keeps its own audition transport: it plays the clip being edited
   // (draft notes included) through the same engine as the main transport, so a
-  // draw can be heard without committing. It only runs when the room is idle.
+  // draw can be heard without committing. It is local to this client and is
+  // never blocked by (or visible to) another member's playback.
   const editorTransport: EditorTransport | undefined = clip && track && editable
     ? {
         // The editor draws in clip-local ticks; the engine reports project ticks.
@@ -404,7 +391,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
         // transport, so the workbench stays idle while the editor auditions.
         tick: auditioning ? Math.max(0, auditionPosition.tick - clip.start) : 0,
         playing: auditioning && auditionPosition.state === 'playing',
-        canPlay: !roomPlayback,
+        canPlay: true,
         onPlay: () => { auditionStart(); },
         onPause: () => { auditionPause(); },
         onStop: () => { auditionStop(); }
@@ -468,8 +455,8 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
         <button type="button" className="help-button" aria-expanded={helpOpen} onClick={() => setHelpOpen(!helpOpen)}><CircleHelp size={15} />操作帮助</button>
         <span className={notice?.error ? 'notice error' : 'notice'} role={notice?.error ? 'alert' : 'status'}>{notice?.text}</span>
         <div className="snapshot-label" role="status"><span className="state-dot" />{activeSnapshot.current
-          ? `播放快照 · ${activeSnapshot.current.tracks.length} 轨`
-          : roomPlayback ? `房间${roomPlayback.state === 'paused' ? '已暂停' : '播放中'} · ${roomPlayback.snapshot.tracks.length} 轨` : '播放来源 · 已提交版本'}</div>
+          ? `播放快照 · ${activeSnapshot.current.tracks.length} 轨（本机）`
+          : '播放来源 · 已提交版本'}</div>
       </footer>
       {helpOpen && <aside className="help-panel"><strong>编排快捷操作</strong><p>双击轨道空白处创建片段。拖动片段移动，拖动右缘调整长度。</p><p>片段获得焦点时，按方向键移动一格，按住 Shift 调整长度。</p><p>点击时间轴定位。在编辑面板里按住拖动即可画出音符（1–5 切换工具，Ctrl+Z 撤销整笔），右击音符删除。</p></aside>}
     </main>

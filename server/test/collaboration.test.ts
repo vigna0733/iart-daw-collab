@@ -119,8 +119,8 @@ it("binds identity to the issued token and isolates private drafts and rooms", a
   expect((await duplicate.receive("error")).code).toBe("REVISION_CONFLICT");
 });
 
-it("freezes committed content and restores the active round on reconnect", async () => {
-  const { alice, bob, viewer, bobTicket } = await setup();
+it("freezes committed content and keeps each session's playback to itself", async () => {
+  const { alice, bob, viewer, aliceTicket, bobTicket } = await setup();
   const started = await addTrack(alice, "Lead", "lead");
   const uncommitted = await addTrack(bob, "Bass", "bass");
   const instrument = { kind: "sampler", preset: "piano" } as const;
@@ -134,21 +134,37 @@ it("freezes committed content and restores the active round on reconnect", async
   expect(snapshot.startTick).toBe(240);
   expect(snapshot.tracks.map((track) => track.trackId)).toEqual([started]);
   expect(snapshot.tracks[0]).toMatchObject({ instrument, effects });
-  expect((await viewer.receive("play:snapshot")).snapshot.id).toBe(snapshot.id);
+
+  // Playback events are private to the requester (v2.9).
+  await viewer.barrier();
+  expect(viewer.inbox.some((event) => event.type === "play:snapshot")).toBe(false);
+
   alice.send({ v: 1, type: "play:pause", snapshotId: snapshot.id, positionTick: 480 });
-  expect((await viewer.receive("play:state")).state).toBe("paused");
+  expect((await alice.receive("play:state")).state).toBe("paused");
+  await viewer.barrier();
+  expect(viewer.inbox.some((event) => event.type === "play:state")).toBe(false);
+
   alice.send({ v: 1, type: "track:commit", trackId: started, baseRevision: 1, content: phrase(62) });
   await alice.receive("track:committed");
+
+  // Bob's reconnect restores his own draft, but not Alice's playback round.
   bob.socket.close();
   await once(bob.socket, "close");
-  const restored = (await join(bobTicket)).state;
-  expect(restored.playback).toMatchObject({ state: "paused", positionTick: 480, snapshot });
-  expect(restored.drafts[0]?.trackId).toBe(uncommitted);
-  expect(restored.project.tracks.find((track) => track.id === started)?.revision).toBe(2);
+  const restoredBob = (await join(bobTicket)).state;
+  expect(restoredBob.playback).toBeNull();
+  expect(restoredBob.drafts[0]?.trackId).toBe(uncommitted);
+  expect(restoredBob.project.tracks.find((track) => track.id === started)?.revision).toBe(2);
+
+  // Alice's own reconnect restores her paused round.
+  const restoredAlice = (await join(aliceTicket)).state;
+  expect(restoredAlice.playback).toMatchObject({ state: "paused", positionTick: 480, snapshot });
+
   alice.send({ v: 1, type: "play:resume", snapshotId: snapshot.id, positionTick: 480 });
-  expect((await viewer.receive("play:state")).snapshotId).toBe(snapshot.id);
+  expect((await alice.receive("play:state")).state).toBe("playing");
+  await viewer.barrier();
+  expect(viewer.inbox.some((event) => event.type === "play:state")).toBe(false);
   alice.send({ v: 1, type: "play:stop", snapshotId: snapshot.id });
-  await viewer.receive("play:stopped");
+  await alice.receive("play:stopped");
   alice.send({ v: 1, type: "play:request" });
   expect((await alice.receive("play:snapshot")).snapshot.tracks[0]?.revision).toBe(2);
 });
@@ -178,7 +194,8 @@ it("routes valid performer frames to the current snapshot and rejects stale fram
   await viewer.barrier();
   expect(viewer.inbox.some((event) => event.type === "live:control")).toBe(false);
   alice.send({ v: 1, type: "play:pause", snapshotId: snapshot.id, positionTick: 240 });
-  await phone.receive("play:state");
+  // Pause is private to Alice; the performer session gets nothing for it.
+  await alice.receive("play:state");
   phone.send({ ...frame, seq: 2 });
   await phone.barrier();
   await viewer.barrier();

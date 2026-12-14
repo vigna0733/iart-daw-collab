@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { createProject, type Project, type RoomPlayback, type ServerMessage, type SessionRole, type TrackDraft, type UserProfile } from "@iart/shared";
 
 export interface Session {
+  token: string;
   user: UserProfile;
   role: SessionRole;
   replies: Map<string, { type: string; event: ServerMessage }>;
@@ -14,7 +15,11 @@ export interface Room {
   viewerInvite: string;
   sessions: Map<string, Session>;
   drafts: Map<string, TrackDraft>;
-  playback: RoomPlayback | null;
+  /**
+   * Playback rounds keyed by session token (v2.9): every client plays
+   * independently, so one user pausing or stopping cannot touch another.
+   */
+  playbacks: Map<string, RoomPlayback>;
 }
 
 export function credential() {
@@ -27,7 +32,7 @@ export function createMember(name: string): UserProfile {
 
 export function issueSession(room: Room, user: UserProfile, role: SessionRole) {
   const token = credential();
-  room.sessions.set(token, { user, role, replies: new Map() });
+  room.sessions.set(token, { token, user, role, replies: new Map() });
   return { projectId: room.project.id, token, user, role };
 }
 
@@ -45,7 +50,7 @@ export function createRoom(name: string, owner: UserProfile): Room {
     viewerInvite: credential(),
     sessions: new Map(),
     drafts: new Map(),
-    playback: null,
+    playbacks: new Map(),
   };
 }
 

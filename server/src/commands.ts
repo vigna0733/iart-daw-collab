@@ -30,14 +30,6 @@ function saveTrack(room: Room, track: Track, now: number) {
   room.project = { ...room.project, updatedAt: now, tracks: room.project.tracks.map((item) => item.id === track.id ? track : item) };
 }
 
-function canControlPlayback(room: Room, session: Session) {
-  editor(session);
-  const controller = room.playback?.snapshot.requestedBy;
-  if (controller && controller !== session.user.id && room.ownerId !== session.user.id) {
-    throw new RequestError("FORBIDDEN", "Only the playback controller or room owner can control this round");
-  }
-}
-
 export function runCommand(room: Room, session: Session, message: Command): Reply {
   const now = Date.now();
   const { requestId } = message;
@@ -101,29 +93,31 @@ export function runCommand(room: Room, session: Session, message: Command): Repl
         content: updated.content, instrument: updated.instrument, effects: updated.effects, committedBy: session.user.id, committedAt: now, requestId });
     }
     case "play:request": {
-      canControlPlayback(room, session);
+      editor(session);
       const startTick = message.startTick === undefined ? 0 : message.startTick;
       requireInput(Number.isSafeInteger(startTick) && startTick >= 0, "Invalid startTick");
       const snapshot = createPlaybackSnapshot(room.project, session.user.id, startTick, now);
       requireInput(snapshot.tracks.some((track) => track.content.clips.some((clip) => clip.notes.length > 0)), "No committed notes to play");
       requireInput(startTick < snapshotEndTick(snapshot), "Playback start is outside the snapshot");
-      room.playback = { snapshot, state: "playing", positionTick: startTick };
-      return reply({ v, type: "play:snapshot", snapshot, requestId, serverTime: now });
+      // Per-session playback (v2.9): the snapshot and transport state belong to
+      // the requesting client only and are never broadcast to other members.
+      room.playbacks.set(session.token, { snapshot, state: "playing", positionTick: startTick });
+      return reply({ v, type: "play:snapshot", snapshot, requestId, serverTime: now }, false);
     }
     case "play:pause":
     case "play:resume":
     case "play:stop": {
-      canControlPlayback(room, session);
-      const active = room.playback;
+      editor(session);
+      const active = room.playbacks.get(session.token);
       if (!active || active.snapshot.id !== message.snapshotId) throw new RequestError("NOT_FOUND", "Playback round is no longer active");
       if (message.type === "play:stop") {
-        room.playback = null;
-        return reply({ v, type: "play:stopped", snapshotId: active.snapshot.id, stoppedBy: session.user.id, serverTime: now, requestId });
+        room.playbacks.delete(session.token);
+        return reply({ v, type: "play:stopped", snapshotId: active.snapshot.id, stoppedBy: session.user.id, serverTime: now, requestId }, false);
       }
       requireInput(Number.isSafeInteger(message.positionTick) && message.positionTick >= 0 && message.positionTick < snapshotEndTick(active.snapshot), "Invalid playback position");
       const state = message.type === "play:pause" ? "paused" : "playing";
-      room.playback = { ...active, state, positionTick: message.positionTick };
-      return reply({ v, type: "play:state", snapshotId: active.snapshot.id, state, positionTick: message.positionTick, serverTime: now, requestId });
+      room.playbacks.set(session.token, { ...active, state, positionTick: message.positionTick });
+      return reply({ v, type: "play:state", snapshotId: active.snapshot.id, state, positionTick: message.positionTick, serverTime: now, requestId }, false);
     }
   }
 }

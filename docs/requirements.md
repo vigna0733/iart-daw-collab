@@ -54,7 +54,7 @@ v1 已完成 DAW 工作台、音频引擎、WebSocket 房间与钢琴窗编辑�
 | `Project / Track / Clip / Note` | `shared/src/model.ts` | 字段与语义不变。**例外只有两处可选字段**：v2.1 的 `Project.key?`、v2.5 的 `Clip.strokes?`（渲染提示，不参与播放）；`Note` 不新增字段 |
 | 校验 | `shared/src/validation.ts` | 所有写路径仍经 `validateNote` / `validateClip` |
 | 协议 v1 | `shared/src/protocol.ts` | 消息类型不变，服务端无需改动 |
-| 协作语义 | `server/src/` | 草稿仅本人可见；快照只收已提交音轨；`REVISION_CONFLICT` 语义不变 |
+| 协作语义 | `server/src/` | 草稿仅本人可见；快照只收已提交音轨；`REVISION_CONFLICT` 语义不变；**播放状态按会话独立**（v2.9：`play:request/pause/resume/stop` 只作用于发起者自己的那一轮，不广播给其他成员） |
 | 播放 | `client/src/audio/engine.ts` | `loadSnapshot / play / pause / stop / seek / previewNote` 不变 |
 | 编辑器插槽 | `features/arrangement/contracts.ts` | `PianoRollProps` 不变 |
 | 传感器表演 | `features/performance/` | `live:control` 链路不变 |
@@ -307,3 +307,4 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
 | v2.6 | 2026-12-13 | 拖拽中的实时预览改为**笔迹本身**（自由/直线/阶梯/点各不相同），音符只在松手后出现 |
 | v2.7 | 2026-12-13 | 试听位置与主传输分离（主界面不再跟着播）；无有效快照时主播放必重新取快照（消除残段）；空格改为文档级绑定并屏蔽滚动/按钮激活 |
 | v2.8 | 2026-12-13 | 调式预设加入五种中古调式（多利亚/弗里吉亚/利底亚/混合利底亚/洛克里亚）；新建房间默认 C 五声（无门槛、好听） |
+| v2.9 | 2026-12-13 | 播放状态按客户端会话独立：`play:request` 的 `play:snapshot` 只回发起者，暂停/继续/停止只作用于自己那一轮；`session:joined` 只恢复自己的 `playback`；主传输与编辑面试听不再被其他成员的播放阻断 |

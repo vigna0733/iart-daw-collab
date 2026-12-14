@@ -39,6 +39,7 @@
 - 音符写入必须过 `validateClip` / `validateNote`；不要绕过 `applyStroke` 直接改 `notes`；
 - `Clip.strokes?` 只是渲染提示，播放只读 `notes`；`Project.key?` 缺省 = 自由半音；
 - 编辑面试听只在本机 `loadSnapshot` + `play`，不产生 `play:*`、不改 revision；
+- 播放状态按会话独立（v2.9）：`play:request` 的 `play:snapshot` 只回发起者，暂停/继续/停止只作用于自己那一轮，不要广播给其他成员；
 - 坐标换算只在 `features/pianoroll/grid.ts`，不要写第二套；
 - 不新增运行时依赖（NFR-2）；不要提交大体积采样；不要 force push `main`。
 
