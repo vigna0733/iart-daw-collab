@@ -12,7 +12,16 @@
  * - A project without `key` means "free semitones" (the v1 behaviour).
  */
 
-export type ScaleMode = "major" | "minor" | "pentatonic" | "blues";
+export type ScaleMode =
+  | "major"
+  | "minor"
+  | "pentatonic"
+  | "blues"
+  | "dorian"
+  | "phrygian"
+  | "lydian"
+  | "mixolydian"
+  | "locrian";
 
 export interface MusicalKey {
   /** Pitch class 0-11 (0 = C). */
@@ -20,21 +29,54 @@ export interface MusicalKey {
   mode: ScaleMode;
 }
 
-export const SCALE_MODES = ["major", "minor", "pentatonic", "blues"] as const;
+export const SCALE_MODES = [
+  "major",
+  "minor",
+  "pentatonic",
+  "blues",
+  "dorian",
+  "phrygian",
+  "lydian",
+  "mixolydian",
+  "locrian"
+] as const;
+
+/**
+ * Select groups: the four everyday presets first, then the five church modes
+ * that are not already `major` (Ionian) and `minor` (Aeolian).
+ */
+export const SCALE_GROUPS: readonly { label: string; modes: readonly ScaleMode[] }[] = [
+  { label: "常用", modes: ["major", "minor", "pentatonic", "blues"] },
+  {
+    label: "中古调式",
+    modes: ["dorian", "phrygian", "lydian", "mixolydian", "locrian"]
+  }
+];
 
 /** Semitone offsets inside one octave, starting at the root. */
 export const SCALE_INTERVALS: Record<ScaleMode, readonly number[]> = {
   major: [0, 2, 4, 5, 7, 9, 11],
   minor: [0, 2, 3, 5, 7, 8, 10],
   pentatonic: [0, 2, 4, 7, 9],
-  blues: [0, 3, 5, 6, 7, 10]
+  blues: [0, 3, 5, 6, 7, 10],
+  // Church modes (Ionian = major, Aeolian = minor).
+  dorian: [0, 2, 3, 5, 7, 9, 10],
+  phrygian: [0, 1, 3, 5, 7, 8, 10],
+  lydian: [0, 2, 4, 6, 7, 9, 11],
+  mixolydian: [0, 2, 4, 5, 7, 9, 10],
+  locrian: [0, 1, 3, 5, 6, 8, 10]
 };
 
 export const SCALE_LABELS: Record<ScaleMode, string> = {
   major: "大调",
   minor: "小调",
   pentatonic: "五声",
-  blues: "布鲁斯"
+  blues: "布鲁斯",
+  dorian: "多利亚",
+  phrygian: "弗里吉亚",
+  lydian: "利底亚",
+  mixolydian: "混合利底亚",
+  locrian: "洛克里亚"
 };
 
 export const PITCH_CLASS_NAMES = [

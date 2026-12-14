@@ -150,6 +150,18 @@ function drawClip(pitch: number, start = 0) {
   };
 }
 
+it("gives new rooms a consonant default key that the owner can change", async () => {
+  const { owner, viewer } = await setup();
+  expect(owner.state.project.key).toEqual({ root: 0, mode: "pentatonic" });
+  expect(viewer.state.project.key).toEqual({ root: 0, mode: "pentatonic" });
+
+  owner.send({ v: 1, type: "project:update", key: { root: 2, mode: "dorian" } });
+  expect((await viewer.receive("project:updated")).key).toEqual({ root: 2, mode: "dorian" });
+
+  owner.send({ v: 1, type: "project:update", key: null });
+  expect((await viewer.receive("project:updated")).key ?? null).toBeNull();
+});
+
 it("shares committed notes and strokes with read-only members", async () => {
   const { owner, viewer, ownerTicket, path } = await setup();
   const trackId = await addTrack(owner, "Lead", "lead");

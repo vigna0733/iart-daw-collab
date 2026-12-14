@@ -15,7 +15,7 @@
 | 提交 | `Track.content` 只存**已提交**内容；草稿在 `TrackDraft` |
 | revision | 从 0 开始，0 表示从未提交；每次提交 +1 |
 | effects | 每轨 chorus/delay/reverb，范围在 `shared/src/validation.ts` 校验 |
-| key（v2.1） | `Project.key?` = `{ root: 0–11, mode: "major"\|"minor"\|"pentatonic"\|"blues" }`；缺省 = 自由半音。`project:update` 可改，`null` 清除 |
+| key（v2.1 / v2.8） | `Project.key?` = `{ root: 0–11, mode }`；`mode` 取 `major/minor/pentatonic/blues` 与五种中古调式 `dorian/phrygian/lydian/mixolydian/locrian`；缺省 = 自由半音。`project:update` 可改，`null` 清除。新建房间默认 `{ root: 0, mode: "pentatonic" }` |
 | strokes（v2.5） | `Clip.strokes?` 是绘制提示：每笔采样点 `{ tick, pitch }`（可小数），上限 64 笔 × 512 点；**不参与播放**，音符仍是唯一真相 |
 | 快照 | `PlaybackSnapshot` 只包含 revision > 0 的音轨，且深拷贝、不可变 |
 | 实时控制 | `live:control` 是临时消息，不进入工程历史 |

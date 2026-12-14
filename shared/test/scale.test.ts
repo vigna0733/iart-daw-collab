@@ -4,6 +4,7 @@ import {
   keyLabel,
   keyValue,
   parseKeyValue,
+  SCALE_GROUPS,
   scalePitchSet,
   snapToScale
 } from "../src/scale.js";
@@ -44,10 +45,37 @@ describe("scale helpers", () => {
   it("rejects malformed keys at the boundary", () => {
     expect(isMusicalKey({ root: 5, mode: "blues" })).toBe(true);
     expect(isMusicalKey({ root: 11, mode: "pentatonic" })).toBe(true);
+    expect(isMusicalKey({ root: 0, mode: "dorian" })).toBe(true);
+    expect(isMusicalKey({ root: 0, mode: "phrygian" })).toBe(true);
+    expect(isMusicalKey({ root: 0, mode: "lydian" })).toBe(true);
+    expect(isMusicalKey({ root: 0, mode: "mixolydian" })).toBe(true);
+    expect(isMusicalKey({ root: 0, mode: "locrian" })).toBe(true);
     expect(isMusicalKey({ root: 12, mode: "blues" })).toBe(false);
     expect(isMusicalKey({ root: 5.5, mode: "blues" })).toBe(false);
     expect(isMusicalKey({ root: 5, mode: "chromatic" })).toBe(false);
     expect(isMusicalKey(null)).toBe(false);
     expect(isMusicalKey("F blues")).toBe(false);
+  });
+
+  it("covers the church modes with the right semitone offsets", () => {
+    const c = (mode: Parameters<typeof scalePitchSet>[0]["mode"]) =>
+      [...scalePitchSet({ root: 0, mode })].filter((pitch) => pitch < 12);
+    expect(c("dorian")).toEqual([0, 2, 3, 5, 7, 9, 10]);
+    expect(c("phrygian")).toEqual([0, 1, 3, 5, 7, 8, 10]);
+    expect(c("lydian")).toEqual([0, 2, 4, 6, 7, 9, 11]);
+    expect(c("mixolydian")).toEqual([0, 2, 4, 5, 7, 9, 10]);
+    expect(c("locrian")).toEqual([0, 1, 3, 5, 6, 8, 10]);
+    // 7 modes x 12 roots + "free" are in the picker groups.
+    expect(SCALE_GROUPS.flatMap((group) => group.modes)).toEqual([
+      "major",
+      "minor",
+      "pentatonic",
+      "blues",
+      "dorian",
+      "phrygian",
+      "lydian",
+      "mixolydian",
+      "locrian"
+    ]);
   });
 });
