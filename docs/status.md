@@ -72,6 +72,7 @@ Comp Piano 只读 / Blue Vibes 草稿），工程调式为 **F 布鲁斯**。
 - 房间：创建/加入、编辑与只读码、`track:draft` / `track:commit` / `play:request` / `live:control`。
 - **播放状态按会话独立（v2.9）**：`play:request` 的 `play:snapshot` 只回发起者；暂停/继续/停止只作用于自己那一轮；
   `session:joined` 只恢复自己的 `playback`；别人的播放不会锁住你的主传输或编辑面试听。
+- **只读成员也能播放（v2.10）**：听不是编辑，viewer 可发起/控制自己的播放；编辑、提交、`live:control` 仍限权限。
 - 播放与提交不再抢跑：提交期间禁用主传输，`playPause` 会提示。
 
 ---

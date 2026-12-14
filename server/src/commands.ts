@@ -93,7 +93,8 @@ export function runCommand(room: Room, session: Session, message: Command): Repl
         content: updated.content, instrument: updated.instrument, effects: updated.effects, committedBy: session.user.id, committedAt: now, requestId });
     }
     case "play:request": {
-      editor(session);
+      // Playback is listening, not editing: read-only members may play the
+      // committed project too (v2.10). Only editing stays editor-only.
       const startTick = message.startTick === undefined ? 0 : message.startTick;
       requireInput(Number.isSafeInteger(startTick) && startTick >= 0, "Invalid startTick");
       const snapshot = createPlaybackSnapshot(room.project, session.user.id, startTick, now);
@@ -107,7 +108,6 @@ export function runCommand(room: Room, session: Session, message: Command): Repl
     case "play:pause":
     case "play:resume":
     case "play:stop": {
-      editor(session);
       const active = room.playbacks.get(session.token);
       if (!active || active.snapshot.id !== message.snapshotId) throw new RequestError("NOT_FOUND", "Playback round is no longer active");
       if (message.type === "play:stop") {
