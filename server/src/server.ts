@@ -53,8 +53,12 @@ export function createCollaborationServer() {
 
   function live(peer: Peer, message: ClientLiveControlMessage) {
     const { room, session } = peer;
-    const active = room.playback;
-    if (!active || active.state !== "playing" || active.snapshot.id !== message.snapshotId) return;
+    // Per-session playback (v2.9): a sensor frame targets whichever session is
+    // playing the snapshot it names; other rounds are untouched.
+    const active = [...room.playbacks.values()].find(
+      (round) => round.state === "playing" && round.snapshot.id === message.snapshotId
+    );
+    if (!active || active.snapshot.id !== message.snapshotId) return;
     const track = findTrack(room.project, message.trackId);
     if (session.role === "viewer" || track?.ownerId !== session.user.id) throw new RequestError("FORBIDDEN", "Track control is not granted");
     if (!active.snapshot.tracks.some((item) => item.trackId === track.id)) return;
@@ -85,7 +89,7 @@ export function createCollaborationServer() {
       peers.set(socket, { socket, sourceId: credential(), room, session, presence });
       output({ v, type: "session:joined", self: session.user, role: session.role, ownerId: room.ownerId, project: room.project,
         drafts: session.role === "editor" ? [...room.drafts.values()].filter((draft) => draft.ownerId === session.user.id) : [],
-        playback: room.playback, members: members(room), serverTime: Date.now() });
+        playback: room.playbacks.get(session.token) ?? null, members: members(room), serverTime: Date.now() });
       broadcast(room, { v, type: "presence:state", members: members(room) }, socket);
       return;
     }

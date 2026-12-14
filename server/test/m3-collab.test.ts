@@ -206,9 +206,9 @@ it("keeps drafts and uncommitted tracks out of the snapshot", async () => {
   const { snapshot } = await owner.receive("play:snapshot", (event) => event.requestId === "play");
   expect(snapshot.tracks.map((track) => track.trackId)).toEqual([lead]);
 
-  const viewerSnapshot = await viewer.receive("play:snapshot");
-  expect(viewerSnapshot.snapshot.id).toBe(snapshot.id);
-  expect(viewerSnapshot.snapshot.tracks).toHaveLength(1);
+  // The round is private to its requester (v2.9): the viewer hears nothing.
+  await viewer.barrier();
+  expect(viewer.inbox.some((event) => event.type === "play:snapshot")).toBe(false);
 
   // A member joining now knows the draft track exists, but not its content, and
   // cannot see somebody else's draft.
@@ -251,6 +251,40 @@ it("rejects a stale base revision instead of overwriting silently", async () => 
   const committed = late.state.project.tracks.find((track) => track.id === trackId);
   expect(committed?.revision).toBe(1);
   expect(committed?.content.clips[0]?.notes[0]?.pitch).toBe(40);
+});
+
+it("keeps each member's playback independent", async () => {
+  const { owner, editor, viewer, ownerTicket, editorTicket } = await setup();
+  const lead = await addTrack(owner, "Lead", "lead");
+  owner.send({ v: 1, type: "track:commit", trackId: lead, baseRevision: 0, content: drawClip(64) });
+  await owner.receive("track:committed", (event) => event.trackId === lead);
+
+  // Both editors start their own round; neither is blocked by the other.
+  owner.send({ v: 1, type: "play:request", startTick: 0, requestId: "o-play" });
+  const ownerRound = await owner.receive("play:snapshot", (event) => event.requestId === "o-play");
+  editor.send({ v: 1, type: "play:request", startTick: 0, requestId: "e-play" });
+  const editorRound = await editor.receive("play:snapshot", (event) => event.requestId === "e-play");
+  expect(editorRound.snapshot.id).not.toBe(ownerRound.snapshot.id);
+
+  // Owner pauses and stops; the editor's round and the viewer see nothing.
+  owner.send({ v: 1, type: "play:pause", snapshotId: ownerRound.snapshot.id, positionTick: 240 });
+  expect((await owner.receive("play:state")).state).toBe("paused");
+  owner.send({ v: 1, type: "play:stop", snapshotId: ownerRound.snapshot.id });
+  await owner.receive("play:stopped");
+  await editor.barrier();
+  await viewer.barrier();
+  expect(editor.inbox.some((event) => event.type === "play:state" || event.type === "play:stopped")).toBe(false);
+  expect(viewer.inbox.some((event) => event.type.startsWith("play:"))).toBe(false);
+
+  // The editor's own round is still alive and controllable.
+  editor.send({ v: 1, type: "play:pause", snapshotId: editorRound.snapshot.id, positionTick: 240 });
+  expect((await editor.receive("play:state")).state).toBe("paused");
+
+  // Reconnect restores only the caller's own round.
+  const editorAgain = await join(editorTicket);
+  expect(editorAgain.state.playback).toMatchObject({ snapshot: { id: editorRound.snapshot.id } });
+  const ownerAgain = await join(ownerTicket);
+  expect(ownerAgain.state.playback).toBeNull();
 });
 
 it("restores project, own draft and the playing round after a reconnect", async () => {

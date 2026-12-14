@@ -50,6 +50,12 @@ export interface SessionJoinMessage {
   token: string;
 }
 
+/**
+ * One client's own playback round (v2.9). Rounds are keyed by session token on
+ * the server: `play:request` returns the snapshot only to its requester, and
+ * pause/resume/stop never touch another member's round. `session:joined`
+ * carries the joining session's own round (or null).
+ */
 export interface RoomPlayback {
   snapshot: PlaybackSnapshot;
   state: "playing" | "paused";
