@@ -50,9 +50,9 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
   const bars = projectBars(project);
   const timing: Timing = { bpm: project.bpm, timeSignature: project.timeSignature, grid: project.grid, ppq: project.ppq, key: project.key };
   const barTicks = ticksPerBar(timing.timeSignature, timing.ppq);
-  // Playback is per client (v2.9): another member playing never locks the main
-  // transport. Viewers have no edit permission, so they do not get to play.
-  const canPlay = project.canAddTracks !== false;
+  // Playback is a local listening action: read-only members may play too, and
+  // another member's round never locks the main transport (v2.9 / v2.10).
+  const canPlay = true;
 
   useEffect(() => {
     function applyMix(snapshot: PlaybackSnapshot, trackId: string) {

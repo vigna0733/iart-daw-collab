@@ -86,7 +86,7 @@ pnpm --filter @iart/shared build
 - `track:draft` 返回私有 `track:draft:saved`。`track:commit` 校验 `baseRevision` 后广播 `track:committed`，冲突返回 `REVISION_CONFLICT`。
 - `track:commit` 可带可选 `instrument` / `effects`，用于提交音色或效果变更；`track:committed` 会带回它们
 - `track:add`、`track:remove`、`track:mix` 分别产生 `track:added`、`track:removed`、`track:mixed`。
-- `play:request` 为**发起连接的会话**生成一轮 `play:snapshot`，只回给发起者（不广播）。暂停、继续和停止携带 `snapshotId`，只作用于该会话自己的那一轮，也只回给发起者；`session:joined` 恢复的 `playback` 是加入者自己的一轮（v2.9 起各用户播放/暂停互不干涉）。
+- `play:request` 为**发起连接的会话**生成一轮 `play:snapshot`，只回给发起者（不广播）。任何已加入会话（含只读成员）都可以播放；暂停、继续和停止携带 `snapshotId`，只作用于该会话自己的那一轮，也只回给发起者；`session:joined` 恢复的 `playback` 是加入者自己的一轮（v2.9/v2.10 起各用户播放/暂停互不干涉）。
 - 在线房间的 `live:control` 需要 `snapshotId` 和单调递增的 `seq`，服务端按 `snapshotId` 找到正在播放该快照的会话并转发，其他轮次不受影响。实时混音独立于文档提交。
 - 操作可附 `requestId` 以匹配回包，广播给其他连接时省去请求方的 ID。
 - 所有消息带 `v: 1`；错误统一为 `error` + `ProtocolErrorCode`

@@ -150,6 +150,30 @@ function drawClip(pitch: number, start = 0) {
   };
 }
 
+it("lets read-only members start and control their own playback", async () => {
+  const { owner, viewer } = await setup();
+  const lead = await addTrack(owner, "Lead", "lead");
+  owner.send({ v: 1, type: "track:commit", trackId: lead, baseRevision: 0, content: drawClip(60) });
+  await owner.receive("track:committed", (event) => event.trackId === lead);
+
+  viewer.send({ v: 1, type: "play:request", startTick: 0, requestId: "v-play" });
+  const { snapshot } = await viewer.receive("play:snapshot", (event) => event.requestId === "v-play");
+  expect(snapshot.tracks[0]?.trackId).toBe(lead);
+
+  // Listening does not grant sensor control or editing.
+  viewer.send({ v: 1, type: "live:control", trackId: lead, snapshotId: snapshot.id, seq: 1, pan: 0.2 });
+  expect((await viewer.receive("error")).code).toBe("FORBIDDEN");
+  viewer.send({ v: 1, type: "track:add", name: "Blocked", requestId: "ro" });
+  expect((await viewer.receive("error")).code).toBe("FORBIDDEN");
+
+  viewer.send({ v: 1, type: "play:pause", snapshotId: snapshot.id, positionTick: 240 });
+  expect((await viewer.receive("play:state")).state).toBe("paused");
+  viewer.send({ v: 1, type: "play:resume", snapshotId: snapshot.id, positionTick: 240 });
+  expect((await viewer.receive("play:state")).state).toBe("playing");
+  viewer.send({ v: 1, type: "play:stop", snapshotId: snapshot.id });
+  await viewer.receive("play:stopped");
+});
+
 it("gives new rooms a consonant default key that the owner can change", async () => {
   const { owner, viewer } = await setup();
   expect(owner.state.project.key).toEqual({ root: 0, mode: "pentatonic" });
