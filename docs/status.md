@@ -1,12 +1,15 @@
 # 项目进度与交接说明（v2）
 
-> 快照：`main` = `77e0a77`（PR #11 合并后）
+> 快照：`main` = `ba5a234`（PR #12 合并后）
 > 测试：**150 passed**（shared 57 + client 85 + server 8）
 > 构建：`pnpm typecheck` 0 error，`pnpm build` 通过
 
 这是 v2「画谱编辑器」的进度与交接说明，取代 v1 的同类文档。完整规格见
 [需求规格 v2](requirements.md)，本期的实现取舍见 [契约审阅单](drawboard-contract-review.md)，
 排期与任务线见 [开工任务线](v2-taskline.md)。
+
+> 还没做完的事与待决策项见 [收尾待办与完善清单](backlog-v2.md)（总览 issue #24）；
+> 各组 agent 的接力提示词见 [agent-prompt.md](agent-prompt.md)。
 
 ---
 
