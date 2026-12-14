@@ -1,7 +1,7 @@
 # v2 收尾待办与完善清单
 
-> 基线：`main` = `ba5a234`（PR #12 合并后）
-> 验证：`pnpm test` 150 passed（shared 57 + client 85 + server 8），`pnpm typecheck` / `pnpm build` 通过
+> 基线：`main` = `41dd3b0`（PR #28 合并后）
+> 验证：`pnpm test` 154 passed（shared 58 + client 85 + server 11），`pnpm typecheck` / `pnpm build` 通过
 > 总览 issue：[#24 v2 roadmap](https://github.com/vigna0733/iart-daw-collab/issues/24)
 > 相关：[需求规格](requirements.md) · [进度与交接](status.md) · [任务线](v2-taskline.md) · [契约审阅单](drawboard-contract-review.md)
 
@@ -44,6 +44,23 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）。�
 ## 已经确认不必再做（避免重复劳动）
 
 - 画谱板：五工具、单声部笔迹、密度、鼓区、笔迹数据、实时预览、随机、清空、撤销 —— 已实现并有测试。
-- 工程级调式：`Project.key?`、传输栏选择、服务端校验与广播 —— 已实现。
+- 工程级调式：`Project.key?`、传输栏选择、服务端校验与广播 —— 已实现；**中古调式五种已加（v2.8）**；
+  新建房间默认 C 五声。
 - 编辑面试听与主传输隔离、提交/播放竞态、音频通道复用 —— 已修复。
+- 播放状态按会话独立、只读成员也可发起播放（v2.9 / v2.10）—— 已实现并有服务端测试。
 - M3 协作红线：只读同形、草稿不进快照、`REVISION_CONFLICT`、重连恢复 —— 自动化 + 人工双端均通过。
+
+## 剩余分工（按组，对应 `docs/agent-prompt.md` 的接力提示词）
+
+| 组 | 剩余 issue | 一句话目标 |
+| --- | --- | --- |
+| A | [#23](https://github.com/vigna0733/iart-daw-collab/issues/23) | 旧 issue 对齐 v2、维护 backlog、推动 4 个决策项、演示脚本 |
+| B + E | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16)、[#21](https://github.com/vigna0733/iart-daw-collab/issues/21) | WAV 导出；SF3 / 用户采样 / 效果预设 / 鼓增益 |
+| C | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16)、[#17](https://github.com/vigna0733/iart-daw-collab/issues/17) | 工作台导出入口；分享链接 |
+| D | [#14](https://github.com/vigna0733/iart-daw-collab/issues/14)、[#15](https://github.com/vigna0733/iart-daw-collab/issues/15)、[#22](https://github.com/vigna0733/iart-daw-collab/issues/22) | 真机验收、帧率实测、工具条拆分 |
+| F | [#18](https://github.com/vigna0733/iart-daw-collab/issues/18) | 房间持久化、`track:mix` 版本 |
+| G | [#19](https://github.com/vigna0733/iart-daw-collab/issues/19) | PR #8 合入、真实房间 `live:control`、真机传感器 |
+| H | [#13](https://github.com/vigna0733/iart-daw-collab/issues/13)、[#20](https://github.com/vigna0733/iart-daw-collab/issues/20) | CI 门禁、Playwright E2E |
+
+每条 issue 的验收标准、现状与依赖见表与 issue 正文；接力提示词按组放在
+[`docs/agent-prompt.md`](agent-prompt.md)，总览见 [#24](https://github.com/vigna0733/iart-daw-collab/issues/24)。
