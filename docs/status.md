@@ -1,7 +1,7 @@
 # 项目进度与交接说明（v2）
 
-> 快照：`main` = `d1d70c7`（PR #41 合并后）
-> 测试：**202 passed**（shared 65 + client 125 + server 12）
+> 快照：`main` = `dba5ebb`（PR #43 合并后）
+> 测试：**215 passed**（shared 66 + client 137 + server 12）
 > 构建：`pnpm typecheck` 0 error，`pnpm build` 通过
 
 这是 v2「画谱编辑器」的进度与交接说明，取代 v1 的同类文档。完整规格见
@@ -91,6 +91,12 @@ Dorian Keys 可编辑（已解锁） / Dorian Lead 草稿），工程调式为 *
 - **随机乐句（v2.17，#40）**：画谱板工具栏「随机」改为「风格」（旋律/贝斯线/分解和弦/长音铺底/爵士乐句/布鲁斯乐句；鼓轨=鼓点）+「密度」（稀疏/适中/密集）+ 随机按钮；
   生成按乐器音域/中心、调式稳定/特征/终止度数、乐句语法（动机→应答→变奏→收束、休止、重音）进行，4/4 下旋律/爵士/布鲁斯优先拼接原创种子 cell（`features/drawboard/phrases.ts`），
   鼓轨按 `Project.rhythm` 风格复用 `BEAT_STYLES` groove；同日节拍风格新增 `jazz`（ride 八分 + 轻 kick/rim，默认 swing 0.55，反拍八分摆动），节拍风格共 10 种。
+- **Modal 16 参考版（v2.18，#42）**：音色与听感设计参考 [modal-16](https://github.com/madmonk13/modal-16)（MIT，已在 `THIRD_PARTY_NOTICES.md` 登记）；
+  新增 8 种合成音色（vibes / rhodes / wurly / kalimba / bells / mellotron / warm-pad / electric-bass，FM/AM/三角波 + modal-16 包络/滤波/音量）；
+  主控链改为低通 8.2k → 轻 tanh 饱和 → 房间混响（3.2s / 14%）→ 磁带抖动（0.55Hz）→ 压缩（-16dB 4:1）→ 0.82 增益 → 安全限幅（引擎与离线共用 `audio/master.ts`）；
+  示例工程改用 vibes 主奏 + Rhodes 和弦 + 电贝斯 + 合成鼓，旧 v6 存档一次性迁移内置轨音色（自定义音色与分享导入不动）；
+  `drawboard/harmony.ts` 从其他已提交非鼓轨推断每小节和弦（最低音根音 + 调式叠三度七和弦 + avoid 音；五/六声调式不加约束），
+  随机生成按和弦重配强拍/长音、贝斯跟根音、arp 用当前和弦、pad 为 2–3 音 voicing；`swingTickOffset` 让所有音符轨播放/离线渲染跟随 `Project.rhythm.swing`（存储 tick 仍网格对齐）。
 
 ---
 
