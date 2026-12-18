@@ -1,0 +1,37 @@
+.room-entry, .room-bar {
+  padding: .5rem 1.1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: .85rem;
+}
+.room-entry summary { cursor: pointer; width: fit-content; }
+.room-forms, .room-forms form, .room-bar {
+  display: flex;
+  gap: .65rem;
+  flex-wrap: wrap;
+  align-items: end;
+}
+.room-forms { margin-top: .6rem; }
+.room-forms form { padding: .3rem .6rem .3rem 0; }
+.room-forms label, .room-bar label { display: grid; gap: .2rem; color: var(--muted); font-size: .78rem; }
+.room-entry input, .room-bar input {
+  min-width: 0;
+  width: 12rem;
+  padding: .4rem .7rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink);
+}
+.room-forms [role='alert'], .room-bar [role='alert'] { color: var(--danger); }
+.room-entry button, .room-bar button {
+  padding: .42rem .95rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: .82rem;
+  font-weight: 600;
+}
+.room-entry button:hover:not(:disabled), .room-bar button:hover:not(:disabled) { background: var(--surface-3); }

@@ -15,6 +15,14 @@ import { computeAudibility, TrackChannel } from "./channel.js";
 import { createInstrument } from "./instruments.js";
 import { DEFAULT_PRESET_ID } from "./presets.js";
 import {
+  BEAT_INSTRUMENT,
+  BEAT_MIXER,
+  BEAT_TRACK_ID,
+  buildBeatEvents,
+  loopLengthTicks,
+  wrapLoopTick
+} from "./beat.js";
+import {
   buildPlaybackEvents,
   collectDueEvents,
   type PlaybackEvent
@@ -36,6 +44,11 @@ const DEFAULT_INSTRUMENT: InstrumentRef = {
   kind: "synth",
   preset: DEFAULT_PRESET_ID
 };
+
+/** Stable identity for "the same sound", used to detect stale channels. */
+function instrumentKey(instrument: InstrumentRef): string {
+  return `${instrument.kind}:${instrument.preset}`;
+}
 
 const DEFAULT_MIXER: MixerState = {
   volume: 0.8,
@@ -62,12 +75,19 @@ export class WebAudioEngine implements AudioEngine {
   private master: GainNode | null = null;
   private snapshot: PlaybackSnapshot | null = null;
   private channels = new Map<TrackId, TrackChannel>();
+  /** Instrument each live channel was built with (see `previewNote`). */
+  private readonly channelInstruments = new Map<TrackId, InstrumentRef>();
 
   private events: PlaybackEvent[] = [];
   private cursor = 0;
   private startTick: Tick = 0;
   private startTime = 0;
   private endTick: Tick = 0;
+  /** Loop length in ticks (v2.15); 0 = play once through `endTick`. */
+  private loopLength = 0;
+  private loopEvents: PlaybackEvent[] = [];
+  /** Furthest loop-relative tick already scheduled (loop mode only). */
+  private scheduledUntil = -1;
   private pausedTick: Tick = 0;
   private playing = false;
   private playRequest = 0;
@@ -88,12 +108,22 @@ export class WebAudioEngine implements AudioEngine {
       options.maxVoicesPerTrack ?? DEFAULTS.maxVoicesPerTrack;
   }
 
+  async unlock(): Promise<void> {
+    const ctx = this.ensureContext();
+    if (ctx.state !== "running") {
+      await ctx.resume();
+    }
+  }
+
   loadSnapshot(snapshot: PlaybackSnapshot): void {
     this.stop();
     this.snapshot = snapshot;
     this.endTick = snapshotEndTick(snapshot);
+    this.loopLength = loopLengthTicks(snapshot);
     this.events = [];
+    this.loopEvents = [];
     this.cursor = 0;
+    this.scheduledUntil = -1;
     this.pendingEffects.clear();
     if (this.ctx) {
       this.rebuildChannels();
@@ -116,9 +146,22 @@ export class WebAudioEngine implements AudioEngine {
       return;
     }
 
-    const start = this.clampTick(Math.round(fromTick));
-    this.events = buildPlaybackEvents(this.snapshot, start);
-    this.cursor = 0;
+    const start =
+      this.loopLength > 0
+        ? wrapLoopTick(Math.round(fromTick), this.loopLength)
+        : this.clampTick(Math.round(fromTick));
+    if (this.loopLength > 0) {
+      this.loopEvents = this.buildLoopEvents();
+      this.scheduledUntil = -1;
+      this.events = [];
+      this.cursor = 0;
+    } else {
+      this.events = this.mergeEvents(
+        buildPlaybackEvents(this.snapshot, start),
+        buildBeatEvents(this.snapshot, start, this.endTick)
+      );
+      this.cursor = 0;
+    }
     this.startTick = start;
     this.pausedTick = start;
     this.startTime = ctx.currentTime + this.startDelaySeconds;
@@ -155,7 +198,10 @@ export class WebAudioEngine implements AudioEngine {
 
   seek(tick: Tick): void {
     this.playRequest += 1;
-    const target = this.clampTick(Math.round(tick));
+    const target =
+      this.loopLength > 0
+        ? wrapLoopTick(Math.round(tick), this.loopLength)
+        : this.clampTick(Math.round(tick));
     this.pausedTick = target;
 
     if (!this.playing) {
@@ -167,8 +213,20 @@ export class WebAudioEngine implements AudioEngine {
     }
 
     this.hardStopVoices();
-    this.events = buildPlaybackEvents(this.snapshot, target);
-    this.cursor = 0;
+    if (this.loopLength > 0) {
+      if (this.loopEvents.length === 0) {
+        this.loopEvents = this.buildLoopEvents();
+      }
+      this.scheduledUntil = -1;
+      this.events = [];
+      this.cursor = 0;
+    } else {
+      this.events = this.mergeEvents(
+        buildPlaybackEvents(this.snapshot, target),
+        buildBeatEvents(this.snapshot, target, this.endTick)
+      );
+      this.cursor = 0;
+    }
     this.startTick = target;
     this.startTime = this.ctx.currentTime + this.startDelaySeconds;
     this.pump();
@@ -237,6 +295,7 @@ export class WebAudioEngine implements AudioEngine {
     previous?.instrument.allNotesOff(ctx.currentTime);
     previous?.dispose();
     this.channels.set(trackId, channel);
+    this.channelInstruments.set(trackId, track.instrument);
     this.pendingEffects.delete(trackId);
 
     const pending = this.pendingMixes.get(trackId);
@@ -255,13 +314,34 @@ export class WebAudioEngine implements AudioEngine {
   async previewNote(
     trackId: TrackId,
     pitch: number,
-    velocity = 100
+    velocity = 100,
+    instrument?: InstrumentRef
   ): Promise<void> {
     const ctx = this.ensureContext();
     if (ctx.state !== "running") {
       await ctx.resume();
     }
-    const channel = this.getChannel(trackId);
+
+    // Audition follows the track's current sound. A channel can be older than
+    // the requested instrument when the sound changed before the engine ever
+    // saw a play request (the workbench applies settings locally); rebuilding
+    // it while stopped keeps the audition faithful. Never touches playback.
+    if (instrument && !this.playing) {
+      const stale = this.channels.get(trackId);
+      const builtWith = this.channelInstruments.get(trackId);
+      if (
+        stale &&
+        builtWith &&
+        instrumentKey(builtWith) !== instrumentKey(instrument)
+      ) {
+        stale.instrument.allNotesOff(ctx.currentTime);
+        stale.dispose();
+        this.channels.delete(trackId);
+        this.channelInstruments.delete(trackId);
+      }
+    }
+
+    const channel = this.getChannel(trackId, instrument);
     if (!channel) {
       return;
     }
@@ -332,6 +412,9 @@ export class WebAudioEngine implements AudioEngine {
     const tick =
       this.startTick +
       secondsToTicks(elapsed, this.snapshot.bpm, this.snapshot.ppq);
+    if (this.loopLength > 0) {
+      return wrapLoopTick(tick, this.loopLength);
+    }
     return Math.min(tick, this.endTick);
   }
 
@@ -365,12 +448,16 @@ export class WebAudioEngine implements AudioEngine {
       channel.dispose();
     }
     this.channels.clear();
+    this.channelInstruments.clear();
     this.positionListeners.clear();
     this.endedListeners.clear();
     this.pendingMixes.clear();
     this.pendingEffects.clear();
     this.snapshot = null;
     this.events = [];
+    this.loopEvents = [];
+    this.loopLength = 0;
+    this.scheduledUntil = -1;
 
     const ctx = this.ctx;
     this.ctx = null;
@@ -413,11 +500,15 @@ export class WebAudioEngine implements AudioEngine {
   }
 
   private rebuildChannels(): void {
-    for (const channel of this.channels.values()) {
-      channel.dispose();
-    }
+    const previous = new Map(this.channels);
+    const previousInstruments = new Map(this.channelInstruments);
     this.channels.clear();
+    this.channelInstruments.clear();
+
     if (!this.ctx || !this.master || !this.snapshot) {
+      for (const channel of previous.values()) {
+        channel.dispose();
+      }
       return;
     }
     const ctx = this.ctx;
@@ -425,6 +516,33 @@ export class WebAudioEngine implements AudioEngine {
     for (const track of this.snapshot.tracks) {
       const effects =
         this.pendingEffects.get(track.trackId) ?? track.effects;
+      const existing = previous.get(track.trackId);
+      const builtWith = previousInstruments.get(track.trackId);
+      // Reuse a channel when the sound did not change: a new TrackChannel would
+      // create a fresh sampler and re-parse its SF2 file, which is what made the
+      // first note after every commit wait for megabytes of samples.
+      if (
+        existing &&
+        builtWith &&
+        instrumentKey(builtWith) === instrumentKey(track.instrument)
+      ) {
+        existing.setMix(track.mixer);
+        existing.setEffects(effects);
+        this.pendingEffects.delete(track.trackId);
+        const pending = this.pendingMixes.get(track.trackId);
+        if (pending) {
+          existing.setMix(pending);
+          this.pendingMixes.delete(track.trackId);
+        }
+        this.channels.set(track.trackId, existing);
+        this.channelInstruments.set(track.trackId, track.instrument);
+        previous.delete(track.trackId);
+        continue;
+      }
+      if (existing) {
+        existing.dispose();
+        previous.delete(track.trackId);
+      }
       const channel = new TrackChannel(
         ctx,
         master,
@@ -445,11 +563,60 @@ export class WebAudioEngine implements AudioEngine {
         this.pendingMixes.delete(track.trackId);
       }
       this.channels.set(track.trackId, channel);
+      this.channelInstruments.set(track.trackId, track.instrument);
+    }
+    // v2.15: the auto beat is a synthetic drums channel, not a project track.
+    if (this.snapshot.rhythm && this.snapshot.rhythm.style !== "none") {
+      const existing = previous.get(BEAT_TRACK_ID);
+      const builtWith = previousInstruments.get(BEAT_TRACK_ID);
+      if (
+        existing &&
+        builtWith &&
+        instrumentKey(builtWith) === instrumentKey(BEAT_INSTRUMENT)
+      ) {
+        existing.setMix(BEAT_MIXER);
+        existing.setEffects(createTrackEffects());
+        this.channels.set(BEAT_TRACK_ID, existing);
+        this.channelInstruments.set(BEAT_TRACK_ID, BEAT_INSTRUMENT);
+        previous.delete(BEAT_TRACK_ID);
+      } else {
+        if (existing) {
+          existing.dispose();
+          previous.delete(BEAT_TRACK_ID);
+        }
+        const channel = new TrackChannel(
+          ctx,
+          master,
+          BEAT_MIXER,
+          createTrackEffects(),
+          (destination) =>
+            createInstrument(
+              ctx,
+              destination,
+              BEAT_INSTRUMENT,
+              this.maxVoicesPerTrack
+            )
+        );
+        this.channels.set(BEAT_TRACK_ID, channel);
+        this.channelInstruments.set(BEAT_TRACK_ID, BEAT_INSTRUMENT);
+      }
+    }
+    // Channels for tracks that left the snapshot (or were only auditioned).
+    for (const channel of previous.values()) {
+      channel.dispose();
     }
     this.refreshAudibility();
   }
 
-  private getChannel(trackId: TrackId): TrackChannel | null {
+  /**
+   * Returns the track channel, creating it on demand. `instrument` is only
+   * used when the channel is created: it lets `previewNote` audition a draft
+   * track that is not part of the playback snapshot yet with its own sound.
+   */
+  private getChannel(
+    trackId: TrackId,
+    instrument?: InstrumentRef
+  ): TrackChannel | null {
     const existing = this.channels.get(trackId);
     if (existing) {
       return existing;
@@ -466,6 +633,7 @@ export class WebAudioEngine implements AudioEngine {
       this.pendingEffects.get(trackId) ??
       track?.effects ??
       createTrackEffects();
+    const resolvedInstrument = instrument ?? track?.instrument ?? DEFAULT_INSTRUMENT;
     const channel = new TrackChannel(
       ctx,
       master,
@@ -475,7 +643,7 @@ export class WebAudioEngine implements AudioEngine {
         createInstrument(
           ctx,
           destination,
-          track?.instrument ?? DEFAULT_INSTRUMENT,
+          resolvedInstrument,
           this.maxVoicesPerTrack
         )
     );
@@ -486,6 +654,7 @@ export class WebAudioEngine implements AudioEngine {
       this.pendingMixes.delete(trackId);
     }
     this.channels.set(trackId, channel);
+    this.channelInstruments.set(trackId, resolvedInstrument);
     this.refreshAudibility();
     return channel;
   }
@@ -495,21 +664,27 @@ export class WebAudioEngine implements AudioEngine {
       return;
     }
     const now = this.ctx.currentTime;
-    const position = this.getPositionTick();
-
-    if (now >= this.startTime && position >= this.endTick) {
-      this.finish();
-      return;
-    }
-
     const { bpm, ppq } = this.snapshot;
     const horizonSeconds = Math.max(
       0,
       now + this.lookaheadSeconds - this.startTime
     );
-    const horizonTick =
-      this.startTick + secondsToTicks(horizonSeconds, bpm, ppq);
+    const horizonT = secondsToTicks(horizonSeconds, bpm, ppq);
 
+    if (this.loopLength > 0) {
+      // v2.15: loop mode repeats the first 4 or 8 bars forever until stopped.
+      this.scheduleLoop(horizonT);
+      this.emitPosition(this.getPositionTick());
+      return;
+    }
+
+    const position = this.getPositionTick();
+    if (now >= this.startTime && position >= this.endTick) {
+      this.finish();
+      return;
+    }
+
+    const horizonTick = this.startTick + horizonT;
     const { due, cursor } = collectDueEvents(
       this.events,
       this.cursor,
@@ -525,6 +700,10 @@ export class WebAudioEngine implements AudioEngine {
   };
 
   private scheduleEvent(event: PlaybackEvent): void {
+    this.scheduleEventAt(event, event.startTick - this.startTick);
+  }
+
+  private scheduleEventAt(event: PlaybackEvent, offsetTicks: number): void {
     if (!this.ctx || !this.snapshot) {
       return;
     }
@@ -535,8 +714,7 @@ export class WebAudioEngine implements AudioEngine {
     const { bpm, ppq } = this.snapshot;
     const now = this.ctx.currentTime;
     const eventTime =
-      this.startTime +
-      ticksToSeconds(event.startTick - this.startTick, bpm, ppq);
+      this.startTime + ticksToSeconds(offsetTicks, bpm, ppq);
     const eventEnd =
       eventTime + ticksToSeconds(event.durationTick, bpm, ppq);
     const when = Math.max(eventTime, now + 0.005);
@@ -549,6 +727,70 @@ export class WebAudioEngine implements AudioEngine {
       when,
       eventEnd - when
     );
+  }
+
+  /** Schedules loop passes whose event offsets fall in (scheduledUntil, horizonT]. */
+  private scheduleLoop(horizonT: number): void {
+    if (
+      !this.snapshot ||
+      this.loopLength <= 0 ||
+      horizonT <= this.scheduledUntil
+    ) {
+      return;
+    }
+    const length = this.loopLength;
+    // Event offsets are `pass * length + event.startTick - startTick`; find the
+    // first pass that can still contain an unscheduled offset.
+    const firstPass = Math.max(
+      0,
+      Math.floor((this.scheduledUntil + this.startTick) / length)
+    );
+    for (let pass = firstPass; pass < firstPass + 64; pass += 1) {
+      const base = pass * length - this.startTick;
+      if (base > horizonT) {
+        break;
+      }
+      for (const event of this.loopEvents) {
+        const offset = base + event.startTick;
+        if (offset > horizonT) {
+          break;
+        }
+        if (offset <= this.scheduledUntil) {
+          continue;
+        }
+        this.scheduleEventAt(event, offset);
+      }
+    }
+    this.scheduledUntil = horizonT;
+  }
+
+  private buildLoopEvents(): PlaybackEvent[] {
+    if (!this.snapshot || this.loopLength <= 0) {
+      return [];
+    }
+    const length = this.loopLength;
+    const trackEvents = buildPlaybackEvents(this.snapshot, 0)
+      .filter((event) => event.startTick < length)
+      .map((event) => ({
+        ...event,
+        durationTick: Math.max(
+          1,
+          Math.min(event.durationTick, length - event.startTick)
+        )
+      }));
+    return this.mergeEvents(trackEvents, buildBeatEvents(this.snapshot, 0, length));
+  }
+
+  private mergeEvents(a: PlaybackEvent[], b: PlaybackEvent[]): PlaybackEvent[] {
+    return [...a, ...b].sort((left, right) => {
+      if (left.startTick !== right.startTick) {
+        return left.startTick - right.startTick;
+      }
+      if (left.trackId !== right.trackId) {
+        return left.trackId < right.trackId ? -1 : 1;
+      }
+      return left.pitch - right.pitch;
+    });
   }
 
   private finish(): void {

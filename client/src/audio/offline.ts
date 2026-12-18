@@ -1,10 +1,18 @@
 import {
+  createTrackEffects,
   snapshotEndTick,
   ticksToSeconds,
   type PlaybackSnapshot
 } from "@iart/shared";
 import { TrackChannel, computeAudibility } from "./channel.js";
 import { createInstrument } from "./instruments.js";
+import {
+  BEAT_INSTRUMENT,
+  BEAT_MIXER,
+  BEAT_TRACK_ID,
+  buildBeatEvents,
+  loopLengthTicks
+} from "./beat.js";
 import { buildPlaybackEvents } from "./scheduler.js";
 
 export interface RenderSnapshotOptions {
@@ -25,7 +33,10 @@ export async function renderSnapshotToBuffer(
 ): Promise<AudioBuffer> {
   const sampleRate = options.sampleRate ?? 44100;
   const numberOfChannels = options.numberOfChannels ?? 2;
-  const endTick = options.durationTick ?? snapshotEndTick(snapshot);
+  // v2.15: a loop renders one pass of the loop (like "Save audio" on the site).
+  const loopLength = loopLengthTicks(snapshot);
+  const endTick =
+    options.durationTick ?? (loopLength > 0 ? loopLength : snapshotEndTick(snapshot));
   const tailSeconds = options.tailSeconds ?? 1;
   const seconds =
     ticksToSeconds(endTick, snapshot.bpm, snapshot.ppq) + tailSeconds;
@@ -57,6 +68,19 @@ export async function renderSnapshotToBuffer(
       )
     );
   }
+  if (snapshot.rhythm && snapshot.rhythm.style !== "none") {
+    strips.set(
+      BEAT_TRACK_ID,
+      new TrackChannel(
+        ctx,
+        master,
+        BEAT_MIXER,
+        createTrackEffects(),
+        (destination) =>
+          createInstrument(ctx, destination, BEAT_INSTRUMENT)
+      )
+    );
+  }
 
   await Promise.all([...strips.values()].map((strip) => strip.ready));
 
@@ -68,7 +92,14 @@ export async function renderSnapshotToBuffer(
     strip.setAudible(audibility[index]!);
   });
 
-  for (const event of buildPlaybackEvents(snapshot, 0)) {
+  const trackEvents = buildPlaybackEvents(snapshot, 0)
+    .filter((event) => event.startTick < endTick)
+    .map((event) => ({
+      ...event,
+      durationTick: Math.max(1, Math.min(event.durationTick, endTick - event.startTick))
+    }));
+  const beatEvents = buildBeatEvents(snapshot, 0, endTick);
+  for (const event of [...trackEvents, ...beatEvents]) {
     const strip = strips.get(event.trackId);
     if (!strip) {
       continue;

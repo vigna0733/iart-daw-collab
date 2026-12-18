@@ -2,10 +2,14 @@
   "name": "iart-daw-collab",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Web-based collaborative DAW / music improvisation workstation",
   "packageManager": "pnpm@12.5.1",
   "scripts": {
     "dev": "pnpm --filter @iart/client dev",
+    "dev:lan": "pnpm --filter @iart/shared build && pnpm --filter @iart/client exec vite --host 0.0.0.0",
+    "dev:server": "pnpm --filter @iart/server dev",
+    "dev:server:lan": "pnpm --filter @iart/server dev -- --lan",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"

@@ -10,16 +10,21 @@
 import type {
   GridDivision,
   InstrumentRef,
+  MixerState,
   PlaybackSnapshot,
   Project,
   SnapshotId,
   Tick,
   TimeSignature,
   TrackContent,
+  TrackDraft,
   TrackEffects,
+  Track,
   TrackId,
   UserId
 } from "./model.js";
+import type { MusicalKey } from "./scale.js";
+import type { ProjectRhythm } from "./rhythm.js";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -43,17 +48,57 @@ export interface SessionJoinMessage {
   v: typeof PROTOCOL_VERSION;
   type: "session:join";
   projectId: string;
-  user: UserProfile;
-  role: SessionRole;
+  token: string;
 }
 
-/** Only the project owner should be allowed to change tempo/grid. */
+/**
+ * One client's own playback round (v2.9). Rounds are keyed by session token on
+ * the server: `play:request` returns the snapshot only to its requester, and
+ * pause/resume/stop never touch another member's round. `session:joined`
+ * carries the joining session's own round (or null).
+ */
+export interface RoomPlayback {
+  snapshot: PlaybackSnapshot;
+  state: "playing" | "paused";
+  positionTick: Tick;
+}
+
+/** Only the project owner should be allowed to change tempo/grid/key. */
 export interface ProjectUpdateMessage {
   v: typeof PROTOCOL_VERSION;
   type: "project:update";
   bpm?: number;
   timeSignature?: TimeSignature;
   grid?: GridDivision;
+  /** `null` clears the key (free semitones); omitted keeps the current one. */
+  key?: MusicalKey | null;
+  /** `null` clears the rhythm (no auto beat); omitted keeps the current one. */
+  rhythm?: ProjectRhythm | null;
+  /** `null` clears the loop length (play once); omitted keeps the current one. */
+  loopBars?: 4 | 8 | null;
+  requestId?: string;
+}
+
+export interface TrackAddMessage {
+  v: typeof PROTOCOL_VERSION;
+  type: "track:add";
+  name: string;
+  requestId?: string;
+}
+
+export interface TrackRemoveMessage {
+  v: typeof PROTOCOL_VERSION;
+  type: "track:remove";
+  trackId: TrackId;
+  requestId?: string;
+}
+
+export interface TrackMixMessage {
+  v: typeof PROTOCOL_VERSION;
+  type: "track:mix";
+  trackId: TrackId;
+  mixer: Partial<MixerState>;
+  requestId?: string;
 }
 
 export interface TrackDraftMessage {
@@ -62,6 +107,7 @@ export interface TrackDraftMessage {
   trackId: TrackId;
   baseRevision: number;
   content: TrackContent;
+  requestId?: string;
 }
 
 export interface TrackCommitMessage {
@@ -74,6 +120,7 @@ export interface TrackCommitMessage {
   instrument?: InstrumentRef;
   /** Optional effects change committed together with the content. */
   effects?: TrackEffects;
+  requestId?: string;
 }
 
 export interface PlayRequestMessage {
@@ -86,6 +133,15 @@ export interface PlayRequestMessage {
 export interface PlayStopMessage {
   v: typeof PROTOCOL_VERSION;
   type: "play:stop";
+  snapshotId: SnapshotId;
+  requestId?: string;
+}
+
+export interface PlayTransportMessage {
+  v: typeof PROTOCOL_VERSION;
+  type: "play:pause" | "play:resume";
+  snapshotId: SnapshotId;
+  positionTick: Tick;
   requestId?: string;
 }
 
@@ -97,6 +153,8 @@ export interface ClientLiveControlMessage {
   v: typeof PROTOCOL_VERSION;
   type: "live:control";
   trackId: TrackId;
+  /** Required by room servers. Local demos may omit it. */
+  snapshotId?: SnapshotId;
   seq: number;
   pan?: number;
   volume?: number;
@@ -119,10 +177,14 @@ export interface PingMessage {
 export type ClientMessage =
   | SessionJoinMessage
   | ProjectUpdateMessage
+  | TrackAddMessage
+  | TrackRemoveMessage
+  | TrackMixMessage
   | TrackDraftMessage
   | TrackCommitMessage
   | PlayRequestMessage
   | PlayStopMessage
+  | PlayTransportMessage
   | ClientLiveControlMessage
   | PresenceUpdateMessage
   | PingMessage;
@@ -131,7 +193,11 @@ export interface SessionJoinedMessage {
   v: typeof PROTOCOL_VERSION;
   type: "session:joined";
   self: UserProfile;
+  role: SessionRole;
+  ownerId: UserId;
   project: Project;
+  drafts: TrackDraft[];
+  playback: RoomPlayback | null;
   members: PresenceState[];
   serverTime: number;
 }
@@ -142,8 +208,44 @@ export interface ProjectUpdatedMessage {
   bpm: number;
   timeSignature: TimeSignature;
   grid: GridDivision;
+  /** `null` means the project has no key (free semitones). */
+  key?: MusicalKey | null;
+  /** `null` means no auto beat. */
+  rhythm?: ProjectRhythm | null;
+  /** `null` means no loop (play once through the end). */
+  loopBars?: 4 | 8 | null;
   updatedBy: UserId;
   updatedAt: number;
+  requestId?: string;
+}
+
+export interface TrackAddedMessage {
+  v: typeof PROTOCOL_VERSION;
+  type: "track:added";
+  track: Track;
+  requestId?: string;
+}
+
+export interface TrackRemovedMessage {
+  v: typeof PROTOCOL_VERSION;
+  type: "track:removed";
+  trackId: TrackId;
+  requestId?: string;
+}
+
+export interface TrackMixedMessage {
+  v: typeof PROTOCOL_VERSION;
+  type: "track:mixed";
+  trackId: TrackId;
+  mixer: MixerState;
+  requestId?: string;
+}
+
+export interface TrackDraftSavedMessage {
+  v: typeof PROTOCOL_VERSION;
+  type: "track:draft:saved";
+  draft: TrackDraft;
+  requestId?: string;
 }
 
 export interface TrackCommittedMessage {
@@ -157,6 +259,7 @@ export interface TrackCommittedMessage {
   effects: TrackEffects;
   committedBy: UserId;
   committedAt: number;
+  requestId?: string;
 }
 
 export interface PlaySnapshotMessage {
@@ -173,6 +276,17 @@ export interface PlayStoppedMessage {
   snapshotId: SnapshotId;
   stoppedBy: UserId;
   serverTime: number;
+  requestId?: string;
+}
+
+export interface PlayStateMessage {
+  v: typeof PROTOCOL_VERSION;
+  type: "play:state";
+  snapshotId: SnapshotId;
+  state: RoomPlayback["state"];
+  positionTick: Tick;
+  serverTime: number;
+  requestId?: string;
 }
 
 export interface ServerLiveControlMessage {
@@ -180,6 +294,8 @@ export interface ServerLiveControlMessage {
   type: "live:control";
   trackId: TrackId;
   userId: UserId;
+  snapshotId?: SnapshotId;
+  sourceId?: string;
   seq: number;
   pan?: number;
   volume?: number;
@@ -222,9 +338,14 @@ export interface PongMessage {
 export type ServerMessage =
   | SessionJoinedMessage
   | ProjectUpdatedMessage
+  | TrackAddedMessage
+  | TrackRemovedMessage
+  | TrackMixedMessage
+  | TrackDraftSavedMessage
   | TrackCommittedMessage
   | PlaySnapshotMessage
   | PlayStoppedMessage
+  | PlayStateMessage
   | ServerLiveControlMessage
   | PresenceStateMessage
   | ErrorMessage
@@ -233,10 +354,15 @@ export type ServerMessage =
 const CLIENT_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   "session:join",
   "project:update",
+  "track:add",
+  "track:remove",
+  "track:mix",
   "track:draft",
   "track:commit",
   "play:request",
   "play:stop",
+  "play:pause",
+  "play:resume",
   "live:control",
   "presence:update",
   "ping"
@@ -245,9 +371,14 @@ const CLIENT_MESSAGE_TYPES: ReadonlySet<string> = new Set([
 const SERVER_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   "session:joined",
   "project:updated",
+  "track:added",
+  "track:removed",
+  "track:mixed",
+  "track:draft:saved",
   "track:committed",
   "play:snapshot",
   "play:stopped",
+  "play:state",
   "live:control",
   "presence:state",
   "error",

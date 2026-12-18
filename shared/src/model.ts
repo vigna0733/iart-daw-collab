@@ -10,6 +10,9 @@
  * - `Track.revision === 0` means the track has never been committed.
  */
 
+import type { MusicalKey } from "./scale.js";
+import { cloneRhythm, type ProjectRhythm } from "./rhythm.js";
+
 /** Schema version of the serialized document. Bump on breaking changes. */
 export const SCHEMA_VERSION = 1;
 
@@ -115,6 +118,48 @@ export interface Note {
   velocity: number;
 }
 
+/** One sampled point of a hand-drawn stroke, in clip-local coordinates. */
+export interface ClipStrokePoint {
+  /** Ticks inside the clip; fractional so the line can follow the pointer. */
+  tick: number;
+  /** MIDI pitch; fractional for smooth melody lines, integers for drums. */
+  pitch: number;
+}
+
+/** The eraser deletes strokes instead of storing one, so it is not listed. */
+export type ClipStrokeTool = "free" | "line" | "steps" | "dots";
+
+/**
+ * A hand-drawn gesture.
+ *
+ * Notes remain the single source of playback truth; `strokes` only preserves
+ * the author's hand so read-only views (and chords, which are several gestures)
+ * render as separate lines instead of one reconstructed zig-zag. Optional:
+ * clips written before v2.5, or by the piano roll, simply have no strokes and
+ * the board falls back to deriving a line from the notes.
+ */
+export interface ClipStroke {
+  id: Id;
+  tool: ClipStrokeTool;
+  points: ClipStrokePoint[];
+}
+
+export const MAX_CLIP_STROKES = 64;
+export const MAX_STROKE_POINTS = 512;
+
+export function cloneStrokes(
+  strokes: readonly ClipStroke[]
+): ClipStroke[] {
+  return strokes.map((stroke) => ({
+    id: stroke.id,
+    tool: stroke.tool,
+    points: stroke.points.map((point) => ({
+      tick: point.tick,
+      pitch: point.pitch
+    }))
+  }));
+}
+
 export interface Clip {
   id: ClipId;
   name: string;
@@ -123,6 +168,8 @@ export interface Clip {
   /** Length in ticks. Must be a multiple of the project grid. */
   duration: number;
   notes: Note[];
+  /** Optional hand-drawn gestures; rendering hint only (v2.5). */
+  strokes?: ClipStroke[];
   /** Optional UI hint, e.g. "#4f8cff". */
   color?: string;
 }
@@ -168,6 +215,22 @@ export interface Project {
   /** Minimum editable unit. Note lengths must be multiples of it. */
   grid: GridDivision;
   ppq: number;
+  /**
+   * Optional musical key of the whole project. The draw board snaps new notes
+   * into it so untrained users can sketch something that fits; absent means
+   * free semitones (v1 behaviour).
+   */
+  key?: MusicalKey;
+  /**
+   * Optional synthesised drum groove (v2.15). Absent means no auto beat; the
+   * owner can change or clear it via `project:update`.
+   */
+  rhythm?: ProjectRhythm;
+  /**
+   * Optional loop length in bars (v2.15): while set, playback repeats the
+   * first 4 or 8 bars until stopped. Absent = play once through the end.
+   */
+  loopBars?: 4 | 8;
   tracks: Track[];
   createdAt: number;
   updatedAt: number;
@@ -199,6 +262,10 @@ export interface PlaybackSnapshot {
   timeSignature: TimeSignature;
   grid: GridDivision;
   ppq: number;
+  /** Copy of `Project.rhythm` at request time (v2.15); absent = no auto beat. */
+  rhythm?: ProjectRhythm;
+  /** Copy of `Project.loopBars` at request time (v2.15); absent = no loop. */
+  loopBars?: 4 | 8;
   tracks: TrackSnapshot[];
 }
 
@@ -242,6 +309,7 @@ export interface CreateClipInput {
   start: number;
   duration: number;
   notes?: Note[];
+  strokes?: ClipStroke[];
   color?: string;
   id?: ClipId;
 }
@@ -254,6 +322,9 @@ export function createClip(input: CreateClipInput): Clip {
     duration: input.duration,
     notes: input.notes ?? []
   };
+  if (input.strokes && input.strokes.length > 0) {
+    clip.strokes = cloneStrokes(input.strokes);
+  }
   if (input.color !== undefined) {
     clip.color = input.color;
   }
@@ -297,13 +368,16 @@ export interface CreateProjectInput {
   timeSignature?: TimeSignature;
   grid?: GridDivision;
   ppq?: number;
+  key?: MusicalKey;
+  rhythm?: ProjectRhythm;
+  loopBars?: 4 | 8;
   tracks?: Track[];
   now?: number;
 }
 
 export function createProject(input: CreateProjectInput): Project {
   const now = input.now ?? Date.now();
-  return {
+  const project: Project = {
     schemaVersion: SCHEMA_VERSION,
     id: input.id ?? createId("project"),
     name: input.name,
@@ -315,15 +389,31 @@ export function createProject(input: CreateProjectInput): Project {
     createdAt: now,
     updatedAt: now
   };
+  if (input.key) {
+    project.key = { root: input.key.root, mode: input.key.mode };
+  }
+  if (input.rhythm) {
+    project.rhythm = cloneRhythm(input.rhythm);
+  }
+  if (input.loopBars !== undefined) {
+    project.loopBars = input.loopBars;
+  }
+  return project;
 }
 
 /** Deep copy of committed content, so snapshots cannot be mutated by editors. */
 export function cloneContent(content: TrackContent): TrackContent {
   return {
-    clips: content.clips.map((clip) => ({
-      ...clip,
-      notes: clip.notes.map((note) => ({ ...note }))
-    }))
+    clips: content.clips.map((clip) => {
+      const next: Clip = {
+        ...clip,
+        notes: clip.notes.map((note) => ({ ...note }))
+      };
+      if (clip.strokes) {
+        next.strokes = cloneStrokes(clip.strokes);
+      }
+      return next;
+    })
   };
 }
 
@@ -423,6 +513,8 @@ export function createPlaybackSnapshot(
     timeSignature: { ...project.timeSignature },
     grid: project.grid,
     ppq: project.ppq,
+    ...(project.rhythm ? { rhythm: cloneRhythm(project.rhythm) } : {}),
+    ...(project.loopBars ? { loopBars: project.loopBars } : {}),
     tracks: project.tracks
       .filter(isCommitted)
       .map((track) => ({

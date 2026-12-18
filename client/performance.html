@@ -7,9 +7,10 @@
 </head>
 <body><main>
   <header><span>iart / 移动表演台</span><span id="connection">本地模拟 · 已连接</span></header>
+  <a href="/">返回工作站</a>
   <h1>传感器混音</h1>
   <section><h2>演奏</h2><label for="track">我的音轨</label><select id="track"></select>
-    <button id="play">播放五轨演示</button><output id="transport" aria-live="polite">已停止</output></section>
+    <button id="play">播放五轨演示</button><output id="transport" aria-live="polite">已停止</output><p id="hint" role="status"></p></section>
   <section><h2>设备姿态</h2><p>按自然握姿标定。绕设备 X 轴倾斜调声相，绕 Z 轴旋转调音量。</p>
     <div><button id="enable">启用传感器</button><button id="calibrate" disabled>重新标定</button></div>
     <p id="sensor" role="status">当前使用手动滑杆。</p></section>

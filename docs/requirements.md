@@ -1,0 +1,333 @@
+# 需求规格 v2 · 画谱编辑器（DrawBoard）
+
+| 项 | 内容 |
+| --- | --- |
+| 版本 | v2.1（工程调式） |
+| 日期 | 2026-12-13 |
+| 状态 | 待评审 / 本期执行依据 |
+| 取代 | v1（钢琴窗 + 排列页 + 房间协作基线） |
+| 留档 | v1 全部版本见 [`docs/archive/README.md`](./archive/README.md) |
+| 关联 | [`README.md`](../README.md)、[`docs/team-plan.md`](./team-plan.md)、[`shared/src/protocol.ts`](../shared/src/protocol.ts) |
+
+---
+
+## 1. 一句话
+
+把每条音轨的编辑面从「钢琴窗里拖音符」换成「在画布上画线」：**画出来的折线就是音符**，
+横向是时间、纵向是音高；**一条音轨只允许一种音色**；房间协作、草稿/提交、只读共享、
+播放快照与传感器混音**全部保持 v1 语义不变**。
+
+v2.1 追加一条：**调式（key）是工程级设置**。工程选定一个 key 后，画谱板默认把新画出的音符
+吸附到该调式内——没学过乐理的人随手画一条线，也不会画出调外的音；需要半音时可逐人关掉吸附。
+
+## 2. 背景
+
+v1 已完成 DAW 工作台、音频引擎、WebSocket 房间与钢琴窗编辑器。钢琴窗对没受过音乐训练的人门槛高：
+需要理解音名、格子、时值。画布交互把「写乐句」降维成「画一条线」，
+同时因为所有笔迹都要落到既有的 tick 网格上，产出仍然是合法的 `Note`，不破坏任何既有契约。
+
+因此 v2 **不是新做一个 App**，而是替换 D 组（`features/pianoroll`）的编辑面，
+并借 `PianoRollProps` 这一个注入点完成集成。
+
+## 3. 本期范围
+
+### 3.1 变化的部分
+
+| 编号 | 变化 |
+| --- | --- |
+| 1 | `client/src/features/pianoroll/` 的编辑面被 `client/src/features/drawboard/` 取代（旧编辑器保留、可切回） |
+| 2 | 画布的「颜色」不再代表乐器，而是代表音轨；音色由音轨唯一决定 |
+| 3 | 新增「笔迹 ↔ 音符」双向映射与覆盖/擦除语义 |
+| 4 | 新增可选「音阶吸附」（默认关闭，保留半音自由度） |
+| 5 | 调式升级为**工程级设置** `Project.key?`：传输栏选定主音 + 调式，画谱板默认吸附（v2.1） |
+| 6 | 横向分辨率改为**每拍 1 / 2 / 4 个音**（对齐参考站点的乐句感），不再暴露 1/16 这类术语（v2.2） |
+| 7 | 画布显示可在**音符块 / 笔迹 / 叠加**间切换；笔迹由音符反推，只读端同形（v2.2） |
+| 8 | 鼓轨纵向改为**底鼓 / 军鼓 / 踩镲**三段；编辑面内置**试听传输条**（播放含草稿）并给出扫过与音符点亮反馈（v2.2） |
+| 9 | 每一笔是**单声部**：同一步只写一个音（取该步笔迹的平均高度），接近竖直的笔迹不会变成和弦（v2.3） |
+| 10 | 笔迹成为**数据** `Clip.strokes?`：随草稿/提交同步，只读端看到作者真实笔迹，和弦是并行线段（v2.5） |
+| 11 | 编辑面试听与主传输**彻底分离**：试听只推进编辑面播放头，主界面保持停止；主界面播放总是重新取快照（v2.7） |
+
+### 3.2 明确不变的部分（回归红线）
+
+| 契约 | 位置 | 不变要求 |
+| --- | --- | --- |
+| `Project / Track / Clip / Note` | `shared/src/model.ts` | 字段与语义不变。**例外只有两处可选字段**：v2.1 的 `Project.key?`、v2.5 的 `Clip.strokes?`（渲染提示，不参与播放）；`Note` 不新增字段 |
+| 校验 | `shared/src/validation.ts` | 所有写路径仍经 `validateNote` / `validateClip` |
+| 协议 v1 | `shared/src/protocol.ts` | 消息类型不变，服务端无需改动 |
+| 协作语义 | `server/src/` | 草稿仅本人可见；快照只收已提交音轨；`REVISION_CONFLICT` 语义不变；**播放状态按会话独立**（v2.9：`play:request/pause/resume/stop` 只作用于发起者自己的那一轮，不广播给其他成员） |
+| 播放 | `client/src/audio/engine.ts` | `loadSnapshot / play / pause / stop / seek / previewNote` 不变 |
+| 编辑器插槽 | `features/arrangement/contracts.ts` | `PianoRollProps` 不变 |
+| 传感器表演 | `features/performance/` | `live:control` 链路不变 |
+
+## 4. 术语
+
+- **画谱板（DrawBoard）**：音轨片段的编辑画布。
+- **格子（cell）**：`(step, pitch)` 二元组，`step` 是网格单位序号，`pitch` 是 MIDI 音高。
+- **笔迹（stroke）**：一次「按下 → 移动 → 抬起」的指针轨迹。
+- **调式（key）**：工程级设置 `{ root: 0–11, mode }`，`mode` 取：
+  常用 `major（大调/伊奥尼亚）/ minor（小调/爱奥利亚）/ pentatonic（五声）/ blues（布鲁斯）`，
+  中古调式 `dorian（多利亚）/ phrygian（弗里吉亚）/ lydian（利底亚）/ mixolydian（混合利底亚）/ locrian（洛克里亚）`；
+  缺省表示不限制，允许全部半音。
+- **反推（derive）**：把已有 `Note[]` 还原成可绘制的折线，使同一个片段在任何客户端上看起来一样。
+- **草稿 / 提交 / 播放快照**：沿用 v1 定义，见 `shared/src/model.ts`。
+
+## 5. 用户故事
+
+| 编号 | 作为 | 我想要 | 以便 |
+| --- | --- | --- | --- |
+| US-1 | 没学过乐理的人 | 在画布上随便画一条线就听到成调的音乐 | 不用学音名也能写乐句 |
+| US-2 | 音轨负责人 | 给这条音轨挑一个音色，之后画的所有线都用它 | 不用每次画都选乐器 |
+| US-3 | 编辑者 | 画错一笔能一次撤销整笔，而不是撤销一个音符 | 交互可预期 |
+| US-4 | 编辑者 | 用直线、阶梯、点、橡皮快速修正 | 画布可控 |
+| US-5 | 旁观者 | 只读看到别人提交的「同一条线」 | 看懂对方写了什么 |
+| US-6 | 表演者 | 播放时我的音轨按快照发声，传感器照常改混音 | 不因换编辑器丢功能 |
+| US-7 | 手机用户 | 用手指画，页面不跟着滚 | 移动端可用 |
+
+## 6. 功能需求
+
+### FR-1 编辑器注入与可回退
+- 新增 `DrawBoardView`，实现 `PianoRollProps`（`clip / timing / color / onPreview / mode / onChange`）。
+- 在 `main.tsx` 注入；保留 `PianoRollView`，可通过一个开关（URL 参数 `?editor=pianoroll` 或构建期常量）切回。
+- **验收**：切换开关在两种编辑器之间往返，房间状态与草稿不丢。
+
+### FR-2 绘制即写音符
+- 指针位置映射为 `(step, pitch)`；写入即在该格生成/延长音符。
+- 映射公式见 §9，必须复用 `features/pianoroll/grid.ts` 的 `pitchToY / yToPitch / tickToX / xToTick`。
+- **验收**：任意笔迹产出的 `Note.start` 都对齐网格，`duration` 均为 `ticksPerGrid()` 的整数倍。
+
+### FR-3 五种工具
+| 工具 | 行为 |
+| --- | --- |
+| 自由线 Free | 沿轨迹连续写入格子（默认） |
+| 直线 Line | 按下点到抬起点之间插值写入 |
+| 阶梯 Steps | 只在进入新格子时写入，音高吸附到最近行 |
+| 点 Dots | 单击写入一个格子，时长 = 1 网格 |
+| 橡皮 Erase | 删除轨迹经过格子上的音符（整音删除，不留碎片） |
+
+- **验收**：五种工具都能产生/删除音符；直线与阶梯在斜向拖动时行为可区分。
+
+### FR-4 合并与覆盖
+- 同一 pitch 上相邻的连续格子合并为**一个** `Note`（`duration = 格数 × 网格`）。
+- **一笔就是一条旋律线**：同一步只保留一个音。笔迹在该步内上下移动时取**平均音高**再吸附，
+  因此接近竖直的笔迹是"一次音高跳进"，而不是同时响多个音（与画板类工具的直觉一致）。
+- 需要和弦时画多笔：不同笔落在同一步的不同音高上会共存。
+- 新笔画与既有音符重叠时：重叠部分裁剪旧音符、写入新音符；旧音符被截断但不产生 < 1 网格的碎片（按 tick 边界裁剪）。
+- **验收**：横线画 4 格 → 恰好 1 个 Note；覆盖中段 → 旧音符变成两段（或按语义合并），无零长音符。
+
+### FR-5 力度
+- 默认由指针速度映射力度（快 → 响），夹在 `40–120`；工具栏可切「固定力度 100」。
+- 同一笔内力度取均值，避免单个音符抖动。
+- **验收**：快速划过与缓慢划过的 `velocity` 有可测差异；固定模式下恒为 100。
+
+### FR-6 音阶吸附（工程级调式）
+- 调式存在 `Project.key`（`{ root, mode }`），由工程所有者（`canEditTiming`）在传输栏设置，
+  经 `project:update` 同步给所有客户端；`null` 表示自由半音。
+- 调式预设：常用四种（大调 / 小调 / 五声 / 布鲁斯）+ 中古调式五种（多利亚 / 弗里吉亚 /
+  利底亚 / 混合利底亚 / 洛克里亚）；大调 = 伊奥尼亚、小调 = 爱奥利亚，七种中古调式全部可选。
+- 面向「无门槛、好听」：新建房间默认给 **C 五声**（最不容易出错的调式），房主可随时换或清空。
+- 工程有 key 时，画谱板**默认开启吸附**：`y → 最近调式音`（同距离取低音，避免拖拽抖动）；
+  每个编辑者可临时关掉吸附以画半音，但不会改动工程设置。
+- 工程没有 key 时行为退回 v1：任何半音都可写。
+- **验收**：设置 key 后新画出的所有 pitch 都落在该调式集合内；关掉吸附后可以画出调外音；
+  其他成员加入房间后看到同一个 key；`key` 非法值被服务端以 `VALIDATION_FAILED` 拒绝；
+  七种中古调式的音程序列与 `SCALE_INTERVALS` 一致。
+
+### FR-7 试听
+- 每次新建音符时调用 `onPreview(pitch, velocity)`；同一次拖动内对同一 pitch 限频 ≥ 50ms。
+- **验收**：连续快速绘制不产生音频堆积或爆音。
+
+### FR-8 撤销 / 重做
+- 一次完整笔迹 = 一个 undo 步；复用 `EditHistory`（`features/pianoroll/undoStack.ts`）。
+- 拖拽过程中只本地渲染，`pointerup` 时才提交一次 `onChange`。
+- **验收**：画、覆盖、擦除三类操作都可撤销；撤销后 `onChange` 收到合法 clip。
+
+### FR-9 只读
+- `mode === 'readonly'` 时不接受任何写操作，`onChange` 永不被调用；画笔隐藏、光标提示只读。
+- **验收**：只读模式下任意拖拽/按键均不产生变更（可用 spy 断言）。
+
+### FR-10 一轨一音色
+- 画布颜色 = 音轨颜色（`TrackColor`）；音色由 `Track.instrument` 唯一决定，画布内不提供乐器选择。
+- 切换音色仍在 `ChannelStrip`（已有），切换后画布无需重绘内容。
+- **验收**：画布内不存在「选择乐器」控件；同一音轨所有音符使用同一 `InstrumentRef`。
+
+### FR-11 协作链路不变
+- 编辑 → `onChange(clip)` → `ArrangementPage.updateClip` → `room.saveClip`（草稿）→ `commitTrack`（提交）。
+- 其他成员只读视图中，反推折线与提交者所见一致。
+- **验收**：双浏览器：A 画 → 提交 → B 只读看到同一形状；A 未提交时 B 播放听不到该轨。
+
+### FR-12 移动端
+- 画布 `touch-action: none`；画布内滚动自绘，不触发页面回弹；命中区域 ≥ 可点击下限。
+- **验收**：iOS Safari / Android Chrome 上可连续绘制，不误触页面滚动。
+
+### FR-13 空态与提示
+- 空片段显示「在这里画一条线」提示；首次绘制后消失；工具栏显示当前工具与当前音高行。
+
+### FR-14 节拍风格 / 加花 / Swing / Tap / 循环（v2.15）
+- 工程级 `Project.rhythm`：`style` 取 `none / pop / hiphop / rock / house / lofi / reggaeton / trap / bhangra`
+  （复刻参考站的 16 步鼓点表），`busy`（更密）、`fills`（每 4 小节最后一拍 tom/snare 加花）、
+  `swing`（0–0.6，反拍十六分音符后移 `swing × step`）；由复刻的合成鼓组自动演奏，随 `PlaybackSnapshot` 快照拷贝。
+- `Project.loopBars`：4 或 8，打开后从头循环前 4/8 小节直到停止；离线渲染只渲染一遍，编辑面试听不循环。
+- Tap 测速：2.5s 内连点 ≥2 次，按平均间隔换算 BPM（30–240，四舍五入）。
+- 传输栏可修改（仅房主、停止状态）；`project:update` / `project:updated` 携带 `rhythm` 与 `loopBars`（`null` 清除）；
+  新建房间默认 `{ style: "pop", busy: false, fills: true, swing: 0 }`，示例工程默认无节拍、不循环。
+- **验收**：切换风格 / Busy / Fills / Swing 后下一轮播放改变；非法值返回 `VALIDATION_FAILED`（`INVALID_RHYTHM` / `INVALID_LOOP_BARS`）；
+  4/8 小节循环不结束直到停止；离线渲染包含节拍。
+
+### FR-15 片段分享链接（v2.16，#17）
+- 本地工作台可分享当前选中的有音符片段，包含当前音符、笔迹、轨道名称和音色，以及工程速度、拍号、网格、PPQ、调式、节拍、循环设置。
+- 使用 `?song=v1.…` 的 UTF-8 base64url 载荷。导入前校验内容，成功后替换本地工作台、提交音轨并持久化。持久化成功后清除 `song`，保留其他 URL 参数。
+- **验收**：分享链接打开后可播放并编辑，刷新保留导入内容。损坏或不支持的链接会提示错误并保留原工作台。
+
+## 7. 非功能需求
+
+| 编号 | 要求 |
+| --- | --- |
+| NFR-1 | 200 个音符的片段，拖拽绘制时保持 ≥ 50fps（桌面 Chrome） |
+| NFR-2 | 不得新增运行时依赖；不引入状态管理库、不引入新 npm 包 |
+| NFR-3 | 编辑器 `destroy()` 后无残留：事件监听、`ResizeObserver`、`requestAnimationFrame`、音频节点全部释放 |
+| NFR-4 | 纯函数层（映射、合并、覆盖、力度）必须有 vitest 用例，覆盖率不为 0 |
+| NFR-5 | `pnpm typecheck` 零错误；`pnpm test` 全绿 |
+| NFR-6 | 渲染尺寸/缩放/滚动换算只能来自 `grid.ts`，不允许出现第二套坐标数学 |
+
+## 8. 代码级集成点
+
+```
+ArrangementPage.tsx:327  <PianoRoll {...pianoRollProps} mode="edit" onChange={...} />
+                         ↑ 传入的 PianoRoll 由 main.tsx 注入
+main.tsx                 PianoRoll={PianoRollView}  →  PianoRoll={DrawBoardView}
+```
+
+新增文件：
+
+```
+client/src/features/drawboard/DrawBoard.ts        # 命令式编辑器：mount/destroy/setClip/setReadonly/getClip
+client/src/features/drawboard/DrawBoardView.tsx   # React 适配，实现 PianoRollProps
+client/src/features/drawboard/path.ts             # 纯函数：cellsFromStroke / cellsFromNotes / applyStroke / mergeRuns
+client/src/features/drawboard/path.test.ts
+client/src/features/drawboard/theme.ts            # 随 TrackColor 的配色
+client/src/drawboard-dev.ts                       # 自测页 /drawboard.html
+```
+
+改动文件（均为小改）：
+
+```
+client/src/main.tsx                               # 注入切换
+client/src/features/arrangement/ArrangementPage.tsx  # 可选：编辑器切换开关
+client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
+```
+
+## 9. 坐标与数据映射
+
+设 `gridUnit = ticksPerGrid(ppq, grid)`，`clip.start` 为片段绝对起点。
+
+> v2.2：编辑面的 `grid` 由「每拍音符数」推导，`grid = 4 × density`（density = 1/2/4），
+> 因此 `gridUnit = ppq / density`；片段校验仍按工程网格，density 只会比它更粗，不会更细。
+
+```
+指针 x（画布内像素，已减去内容偏移）
+  → tickLocal = snapTick(round(x / pxPerTick), gridUnit, "nearest")
+  → Note.start = tickLocal                    // 相对片段
+指针 y（画布内像素）
+  → pitch = yToPitch(y)                        // 半音网格，夹在 lowPitch..highPitch
+  → pitch = snapToScale(pitch, key)            // key = 吸附开启时的 Project.key，缺省不吸附
+格子序号
+  → step = tickLocal / gridUnit
+```
+
+- **cells → notes**：按 pitch 分组，把 `step` 连续的格子合并成一段，`duration = 段长 × gridUnit`。
+- **notes → cells**：把每个 `Note` 按 `gridUnit` 展开成格子，用于渲染折线（保证只读端与编辑端同形）。
+- **笔迹数据（v2.5）**：每完成一笔，把指针轨迹按 `(tick, pitch)` 存进 `Clip.strokes?`（每笔 ≤ 512 点、
+  每片段 ≤ 64 笔），`Note[]` 仍是播放真相。渲染优先用存储笔迹——它就是作者的手，和弦天然是并行的多条线；
+  没有笔迹的片段（旧数据、随机生成、钢琴窗改动）回退到下面的单声部链反推。
+- **折线渲染（回退路径）**：同一段音符画成水平线段；按**单声部链**重组：只有「下一条的起始步 =
+  当前链的结束步」且该步只有唯一候选时才连线；和弦处候选多于一条，链自动断开（v2.4）。
+- **拖拽预览（v2.6）**：按住拖动时画布显示**实时笔迹**（自由=原始轨迹、直线=两点连线、
+  阶梯=量化后的折线、点=圆点、橡皮=红色轨迹），松手才落成音符；此时不预先绘制音符块。
+
+## 10. 验收标准（Definition of Done）
+
+功能：
+
+- [ ] 画一条从左到右上升的线，音符 pitch 单调不减，start 全部对齐网格，duration 均为网格整数倍。
+- [ ] 一条 4 格横线 → 合并为 1 个 `Note`，时长 = 4 × 网格。
+- [ ] 把提交后的 clip 交给 `cellsFromNotes` 再渲染，形状与提交前视觉一致（误差 ≤ 半个格子）。
+- [ ] 橡皮擦过音符 → 该音符整体删除，不产生零长或 < 1 网格的碎片。
+- [ ] 撤销/重做覆盖新增、覆盖、擦除三类操作。
+- [ ] 只读模式任意交互不产生 `onChange`。
+- [ ] 画布内无乐器选择控件；音色切换后同一音轨所有音符使用同一 `InstrumentRef`。
+- [ ] 工程设置 key 后，一次笔迹产出的所有 pitch 都落在该调式内；关闭吸附后可写出调外音。
+- [ ] 「每拍 1/2/4 个音」切换后，新笔迹落在对应网格（1/4、1/8、1/16），已有音符不变形。
+- [ ] 「音符块 / 笔迹 / 叠加」三态可切换，笔迹形状由 `cellsFromNotes` 反推。
+- [ ] 鼓轨纵向三段分别产出 36 / 38 / 42（底鼓 / 军鼓 / 踩镲），画布上标注段名。
+- [ ] 编辑面按 ▶ 可播出含草稿的工程，扫过光带与音符点亮可见；停止后回到静止。
+- [ ] 竖直或接近竖直的一笔只产生一个音符（一次音高跳进），不产生和弦；多笔才叠加成和弦。
+- [ ] 和弦（多笔或随机生成）在「笔迹」视图里是并行的多条线，不出现跨音高的乱麻折线。
+- [ ] 笔迹随草稿/提交同步：另一端只读看到的线与作者画的一致；橡皮擦掉的笔迹不会残留。
+
+协作：
+
+- [ ] 草稿保存后刷新页面，画布还原；未提交时对方播放听不到本轨。
+- [ ] 提交后对方只读形状一致，`revision` 递增。
+- [ ] 并发提交返回 `REVISION_CONFLICT`，不产生静默覆盖。
+- [ ] 断线重连后画布与房间状态一致（`session:joined` 恢复）。
+
+质量：
+
+- [ ] `pnpm typecheck` 0 error、`pnpm test` 全绿、无新增依赖。
+- [ ] 200 音符拖拽 ≥ 50fps。
+- [ ] `destroy()` 后无残留监听与 rAF。
+
+## 11. 不做清单
+
+- `Note` 不新增字段；`Clip` 的唯一增量是 v2.5 的 `strokes?`（渲染提示，播放只读 `notes`）；
+  `shared/` 的模型增量仅限 `Project.key?` 与 `Clip.strokes?` 两个可选字段。
+- 不改协议与服务端；笔迹随 `Clip` 的既有 `track:draft` / `track:commit` 传输，不新增消息类型。
+- 不做音频导出（`offline.ts` 已具备能力，留作 v2.1 增强）。
+- 不做多轨合并画布、笔刷纹理、压感硬件支持。
+- 不复制任何第三方站点的源码、素材、文案与视觉。
+- 不做账号体系、云端存储、MIDI 硬件输入。
+
+## 12. 里程碑与责任
+
+| 里程碑 | 目标 | 责任 | 退出标准 |
+| --- | --- | --- | --- |
+| M0 | 规格与纯函数冻结 | D + A | `path.ts` 测试绿，`PianoRollProps` 用法冻结 |
+| M1 | 独立可用（不接房间） | D | `/drawboard.html` 能画、能听、能撤销 |
+| M2 | 接入主界面 | D + C + P1 | 选轨 → 画 → 存草稿 → 播放 全链路通 |
+| M3 | 协作回归 | F + H | 双浏览器提交/只读/快照一致 |
+| M4 | 打磨 | G + H | 移动端可用，200 音符流畅 |
+
+组别定义见 [`docs/team-plan.md`](./team-plan.md) §3。
+
+## 13. 风险
+
+| 风险 | 缓解 |
+| --- | --- |
+| 出现第二套坐标数学，缩放漂移 | NFR-6，评审时搜索 `pxPerTick` 使用点 |
+| 笔迹反推与实际笔画观感不同 | M1 做视觉对比；必要时折线加圆角平滑 |
+| 覆盖规则含糊产生音符碎片 | `applyStroke` 先写测试再写实现 |
+| 每次 pointermove 都 `onChange` | 拖拽期只本地渲染，`pointerup` 提交一次 |
+| 触屏与页面滚动冲突 | `touch-action:none` + 自绘滚动 |
+
+## 14. 变更记录
+
+| 版本 | 日期 | 变更 |
+| --- | --- | --- |
+| v1 | 2026-12-08 | 初始 5 项目标：DAW 主界面、钢琴窗编辑、只读共享、工程播放、传感器混音（已冻结留档） |
+| v2 | 2026-12-12 | 第 2 项编辑面改为画谱板；一轨一音色显式化；新增笔迹↔音符映射与五种工具；其余契约不变 |
+| v2.1 | 2026-12-13 | 调式升级为工程级 `Project.key?`（`project:update` 可改），画谱板默认吸附；新增 `INVALID_KEY` 校验码；`Project` 之外契约不变 |
+| v2.2 | 2026-12-13 | 横向改为每拍 1/2/4 个音；音符块/笔迹/叠加三态显示；鼓轨三段映射；编辑面试听传输（含草稿）+ 扫过与点亮；随机生成；`PianoRollProps` 追加可选 `instrument` / `transport` |
+| v2.3 | 2026-12-13 | 笔迹单声部化：同一步只写一个音（平均音高后吸附），竖直笔迹不再产生和弦；裁剪改为按 tick 边界 |
+| v2.4 | 2026-12-13 | 笔迹渲染改为单声部链重组：和弦显示为并行线段，不再出现跨音高的乱麻折线 |
+| v2.5 | 2026-12-13 | 笔迹成为数据：`Clip.strokes?`（每笔采样点、随草稿/提交同步），渲染优先用存储笔迹，音符仍是播放真相；`INVALID_STROKE` 校验 |
+| v2.6 | 2026-12-13 | 拖拽中的实时预览改为**笔迹本身**（自由/直线/阶梯/点各不相同），音符只在松手后出现 |
+| v2.7 | 2026-12-13 | 试听位置与主传输分离（主界面不再跟着播）；无有效快照时主播放必重新取快照（消除残段）；空格改为文档级绑定并屏蔽滚动/按钮激活 |
+| v2.8 | 2026-12-13 | 调式预设加入五种中古调式（多利亚/弗里吉亚/利底亚/混合利底亚/洛克里亚）；新建房间默认 C 五声（无门槛、好听） |
+| v2.9 | 2026-12-13 | 播放状态按客户端会话独立：`play:request` 的 `play:snapshot` 只回发起者，暂停/继续/停止只作用于自己那一轮；`session:joined` 只恢复自己的 `playback`；主传输与编辑面试听不再被其他成员的播放阻断 |
+| v2.10 | 2026-12-13 | 只读成员也可以发起/控制自己的播放（听不是编辑）；编辑、提交、`live:control` 仍限相应权限 |
+| v2.11 | 2026-12-18 | 清空演示工作区（v1–v5 存储清除，storage 升到 v6）；示例工程改为 `Dorian Sketch`：8 小节 D 多利亚、104 BPM、四轨 + 草稿旋律 |
+| v2.12 | 2026-12-18 | 音色引擎复刻 Draw a song 的合成路径：12 种纯合成音色（piano/guitar/strings/flute/trumpet/marimba/bell/chime/synth/choir/bass/drums）+ 合成鼓组（滤波噪声/扫频）；示例音轨改用新合成音色，旧采样器自动迁移；采样器版本打 tag `backup/sampler-v2.11` |
+| v2.13 | 2026-12-18 | 空格在无片段/编辑面收起时控制主播放（打开片段时仍是编辑面试听）；UI 向参考站看齐：中性深色 + 黄色强调、胶囊按钮、大播放键、圆角卡片、统一音色面板；产品决定：节拍风格/加花/Swing/Tap 速度放进后续版本（v3） |
+| v2.14 | 2026-12-18 | LICENSE = MIT（根目录 `LICENSE`，`package.json` 标 `license: MIT`，`THIRD_PARTY_NOTICES.md` 登记第三方库/音源/参考项目）；产品决定：触屏行高无需放大 |
+| v2.15 | 2026-12-18 | 节拍风格（9 种，含 Busy/Fills/Swing）、Tap 测速、4/8 小节循环开工并实现：`Project.rhythm` + `Project.loopBars` 进入模型/校验/协议/快照；合成鼓组自动演奏节拍；引擎支持循环播放；离线渲染与编辑面试听适配 |
+| v2.16 | 2026-12-18 | 新增 FR-15，本地工作台支持通过 URL 分享、校验和还原选中片段 |

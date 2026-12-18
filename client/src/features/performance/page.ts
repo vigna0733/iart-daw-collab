@@ -1,3 +1,6 @@
+import type { ServerLiveControlMessage } from "@iart/shared";
+import { readTicket } from "../arrangement/room-ticket";
+import { WebSocketRoomGateway } from "../arrangement/websocket-room";
 import { createAudioEngine } from "../../audio";
 import { createDemoSnapshot } from "../../demo";
 import { mapPose, smoothMix, type Mix, type Pose } from "./mapping";
@@ -7,13 +10,11 @@ function element<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }
 const engine = createAudioEngine();
-const snapshot = createDemoSnapshot();
-engine.loadSnapshot(snapshot);
-// The local demo project assigns all five tracks to demo_user_1.
-// In a room this list comes from session:joined.project and the signed-in user.
-const owned = snapshot.tracks;
+const roomMode = new URLSearchParams(location.search).has("room");
+const ticket = roomMode ? readTicket() : undefined;
+const room = ticket ? new WebSocketRoomGateway(ticket) : undefined;
 const track = element<HTMLSelectElement>("track");
-for (const item of owned) track.add(new Option(item.name, item.trackId));
+const hint = element("hint");
 const play = element<HTMLButtonElement>("play");
 const transport = element("transport");
 const sensor = element("sensor");
@@ -21,8 +22,8 @@ const enable = element<HTMLButtonElement>("enable");
 const calibrate = element<HTMLButtonElement>("calibrate");
 const pan = element<HTMLInputElement>("pan");
 const volume = element<HTMLInputElement>("volume");
-const mixes = new Map(owned.map(item => [item.trackId, { pan: item.mixer.pan, volume: item.mixer.volume }]));
-let current = mixes.get(track.value)!;
+const mixes = new Map<string, Mix>();
+let current: Mix = { pan: 0, volume: 0.7 };
 let target = current;
 let neutral = current;
 let zero: Pose | undefined;
@@ -43,11 +44,17 @@ function eligible(id: string) {
   return !document.hidden && engine.isPlaying() && mixes.has(id)
     && engine.getSnapshot()?.tracks.some(item => item.trackId === id);
 }
-const channel = new LocalLiveChannel("demo_user_1", frame => {
+const received = new Map<string, number>();
+function applyFrame(frame: ServerLiveControlMessage) {
+  const source = frame.sourceId ?? frame.userId;
+  if (room && frame.snapshotId !== engine.getSnapshot()?.id) return;
+  if (frame.seq <= (received.get(source) ?? -1)) return;
   if (!eligible(frame.trackId)) return;
+  received.set(source, frame.seq);
   engine.setTrackMix(frame.trackId, { pan: frame.pan, volume: frame.volume });
   element("frame").textContent = "已接收 #" + frame.seq;
-});
+}
+const channel = new LocalLiveChannel("demo_user_1", applyFrame);
 
 function tick() {
   if (document.hidden) return;
@@ -58,8 +65,12 @@ function tick() {
   } else {
     current = target;
   }
+  if (!track.value) return;
   mixes.set(track.value, current);
-  if (eligible(track.value)) channel.send(track.value, current);
+  const snapshot = engine.getSnapshot();
+  if (!snapshot || !eligible(track.value)) return;
+  if (room) room.sendLive(snapshot.id, track.value, current);
+  else channel.send(track.value, current);
 }
 
 function markZero() {
@@ -68,11 +79,51 @@ function markZero() {
   target = current;
 }
 calibrate.onclick = markZero;
-track.onchange = () => {
+function selectTrack() {
   current = mixes.get(track.value)!;
   markZero();
   showMix(current);
-};
+}
+track.onchange = selectTrack;
+
+function populate(items: { trackId: string; name: string; mixer: Mix }[]) {
+  const previous = track.value;
+  track.replaceChildren();
+  const saved = new Map(mixes);
+  mixes.clear();
+  for (const item of items) {
+    track.add(new Option(item.name, item.trackId));
+    mixes.set(item.trackId, saved.get(item.trackId) ?? { pan: item.mixer.pan, volume: item.mixer.volume });
+  }
+  if (mixes.has(previous)) track.value = previous;
+  track.disabled = pan.disabled = volume.disabled = !items.length;
+  if (items.length && previous !== track.value) selectTrack();
+}
+
+function refreshRoom() {
+  if (!room || !ticket) return;
+  const state = room.getConnection();
+  const ready = state.status === "ready";
+  element("connection").textContent = ready ? "房间 · 已连接" : state.message ?? "房间连接中…";
+  if (!ready) {
+    play.disabled = !engine.isPlaying();
+    return;
+  }
+  const owned = room.getProject().tracks.filter(item => item.ownerId === ticket.user.id && item.revision > 0);
+  if (engine.isPlaying()) {
+    const active = room.playback.getState();
+    if (active?.state === "playing" && active.snapshot.id === engine.getSnapshot()?.id &&
+        owned.some(item => item.id === track.value)) return;
+    engine.stop();
+    stopped();
+  }
+  if (starting) return;
+  const available = ticket.role === "viewer" ? [] : owned;
+  populate(available.map(item => ({ ...item, trackId: item.id })));
+  play.disabled = !available.length;
+  hint.textContent = ticket.role === "viewer" ? "只读成员无法控制混音。" :
+    available.length ? "" : "请返回工作站，先提交自己的音轨。";
+}
 
 function manual(message: string) {
   ++sensorRequest;
@@ -135,8 +186,15 @@ enable.onclick = async () => {
   }
 };
 
+let starting = false;
+let generation = 0;
 function stopped() {
-  play.textContent = "播放五轨演示";
+  ++generation;
+  const id = engine.getSnapshot()?.id;
+  if (room && id && room.playback.getState()?.snapshot.id === id) {
+    void room.playback.transition("stop", id, 0).catch(() => {});
+  }
+  play.textContent = roomMode ? "播放房间快照" : "播放五轨演示";
   transport.textContent = "已停止";
 }
 engine.onEnded(stopped);
@@ -147,18 +205,36 @@ play.onclick = async () => {
     return;
   }
   play.disabled = true;
+  const attempt = ++generation;
+  starting = true;
   transport.textContent = "正在加载音源…";
   try {
+    if (room && ticket) {
+      await engine.unlock();
+      if (attempt !== generation) return;
+      const snapshot = await room.requestPlayback(0);
+      if (attempt !== generation || document.hidden) {
+        await room.playback.transition("stop", snapshot.id, 0);
+        return;
+      }
+      engine.loadSnapshot(snapshot);
+      received.clear();
+      const owned = room.getProject().tracks.filter(item => item.ownerId === ticket.user.id);
+      populate(snapshot.tracks.filter(item => owned.some(owner => owner.id === item.trackId)));
+      if (!track.value) throw new Error("当前快照没有可控制的音轨。");
+    }
     await engine.play(0);
     if (engine.isPlaying()) {
       play.textContent = "停止播放";
       transport.textContent = "播放中";
     } else stopped();
-  } catch {
+  } catch (error) {
     stopped();
-    transport.textContent = "播放失败，请重试";
+    transport.textContent = error instanceof Error ? error.message : "播放失败，请重试";
   } finally {
+    starting = false;
     play.disabled = false;
+    refreshRoom();
   }
 };
 
@@ -173,9 +249,37 @@ function disconnect() {
   element("connection").textContent = "本地模拟 · 等待重连";
   retry = window.setTimeout(connect, 1000);
 }
-element("drop").onclick = disconnect;
-window.addEventListener("offline", disconnect);
-window.addEventListener("online", connect);
+if (roomMode) {
+  element("drop").hidden = true;
+  play.disabled = true;
+  populate([]);
+  stopped();
+  element("connection").textContent = "未加入房间";
+  if (room) {
+    room.subscribe(refreshRoom);
+    room.playback.subscribeLive(applyFrame);
+    refreshRoom();
+    room.open();
+    window.addEventListener("pagehide", () => {
+      if (engine.isPlaying() || starting) {
+        engine.stop();
+        stopped();
+      }
+      room.close();
+    });
+    window.addEventListener("pageshow", event => {
+      if (event.persisted) location.reload();
+    });
+  } else hint.textContent = "请返回工作站，加入房间后从房间栏进入表演台。";
+} else {
+  const demo = createDemoSnapshot();
+  engine.loadSnapshot(demo);
+  populate(demo.tracks);
+  element("drop").onclick = disconnect;
+  window.addEventListener("offline", disconnect);
+  window.addEventListener("online", connect);
+  connect();
+}
 document.addEventListener("visibilitychange", () => {
   clearInterval(sending);
   if (document.hidden) {
@@ -192,10 +296,9 @@ document.addEventListener("visibilitychange", () => {
       window.addEventListener("deviceorientation", orientation);
       awaitReading();
     }
-    connect();
+    if (!roomMode) connect();
     sending = window.setInterval(tick, FRAME_MS);
   }
 });
 showMix(current);
-connect();
 sending = window.setInterval(tick, FRAME_MS);
