@@ -1,6 +1,6 @@
 # 项目进度与交接说明（v2）
 
-> 快照：`main` = `efacd02`（PR #30 合并后）
+> 快照：`main` = `166d388`（PR #31 合并后）
 > 测试：**155 passed**（shared 58 + client 86 + server 11）
 > 构建：`pnpm typecheck` 0 error，`pnpm build` 通过
 
