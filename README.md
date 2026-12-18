@@ -47,6 +47,26 @@
 
 > `shared/` 提供模型、校验和协议。`client/` 提供工作台和自测页。`server/` 提供内存房间、版本提交与实时混音转发。
 
+## 运行与临时入口
+
+```bash
+pnpm install
+pnpm dev             # 前端 http://127.0.0.1:5173
+pnpm dev:server      # 协作后端 127.0.0.1:8787
+```
+
+同一局域网的人要访问时用"临时入口"（监听所有网卡）：
+
+```bash
+pnpm dev:server:lan  # 0.0.0.0:8787
+pnpm dev:lan         # 0.0.0.0:5173
+```
+
+对方打开 `http://<你的内网 IP>:5173/`，协作房间通过 Vite 代理访问 8787。
+需要公网临时入口时可以再套隧道（如 `npx localtunnel --port 5173`；Vite 已允许 `.loca.lt`、
+`.trycloudflare.com`、`.ngrok-free.app/io` 这些隧道域名）。临时入口只用于演示，用完即关；
+Windows 防火墙首次可能弹出放行 5173 / 8787 的提示。
+
 ## 文档
 
 - [需求规格 v2 · 画谱编辑器](docs/requirements.md)：本期执行依据（FR/NFR/验收标准）
