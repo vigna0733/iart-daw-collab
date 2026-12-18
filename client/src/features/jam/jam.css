@@ -762,12 +762,6 @@ body {
   gap: 5px;
   width: 100%;
 }
-.jam-steps--melodic {
-  grid-template-columns:
-    repeat(4, minmax(34px, 1fr)) 8px repeat(4, minmax(34px, 1fr)) 8px
-    repeat(4, minmax(34px, 1fr)) 8px repeat(4, minmax(34px, 1fr));
-  min-width: 660px;
-}
 .jam-steps--drum {
   grid-template-columns:
     repeat(4, minmax(32px, 1fr)) 8px repeat(4, minmax(32px, 1fr)) 8px
@@ -789,46 +783,6 @@ body {
   color: var(--jam-muted);
   transition: background .12s linear, border-color .12s linear, box-shadow .12s linear,
     color .12s linear;
-}
-.jam-step--melodic {
-  height: 38px;
-  cursor: default;
-}
-.jam-step--melodic.is-readonly { cursor: default; }
-.jam-step--melodic:not(.is-readonly):hover {
-  border-color: color-mix(in srgb, var(--lane-color) 55%, transparent);
-}
-.jam-step--melodic.is-readonly:not(.is-active) { background: rgba(255, 255, 255, .03); }
-
-.jam-step-select {
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  padding: 0 2px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  font: 700 12px var(--jam-mono);
-  text-align: center;
-  text-align-last: center;
-  appearance: none;
-  -webkit-appearance: none;
-  cursor: pointer;
-  transition: background .12s linear, color .12s linear;
-}
-.jam-step-select:hover { background: rgba(255, 255, 255, .08); }
-.jam-step-select:focus-visible { outline-offset: -2px; }
-.jam-step-select option {
-  background: #15161a;
-  color: var(--jam-ink);
-  font: 600 12px var(--jam-mono);
-}
-.jam-step--melodic:not(.is-active) .jam-step-select { color: var(--jam-quiet); }
-.jam-step-static {
-  pointer-events: none;
-  font: 700 12px var(--jam-mono);
-  line-height: 1;
 }
 
 .jam-step--drum {
@@ -852,14 +806,11 @@ body {
 .jam-step--drum:not(:disabled):hover .jam-step-dot { background: color-mix(in srgb, var(--lane-color) 55%, transparent); }
 
 /* active step fill (lane colour, darker text for contrast) */
-.jam-step--melodic.is-active,
 .jam-step--drum.is-active {
   border-color: color-mix(in srgb, var(--lane-color) 72%, transparent);
   background: color-mix(in srgb, var(--lane-color) 80%, #0b0c0e);
   color: #101114;
 }
-.jam-step--melodic.is-active .jam-step-select { color: #101114; }
-.jam-step--melodic.is-active .jam-step-select:hover { background: rgba(0, 0, 0, .1); }
 .jam-step--drum.is-active .jam-step-dot { background: rgba(11, 12, 14, .85); transform: scale(1.2); }
 .jam-lane.is-readonly .jam-step.is-active {
   background: color-mix(in srgb, var(--lane-color) 58%, #0b0c0e);
@@ -880,6 +831,180 @@ body {
   animation: jam-step-fire .16s ease-out;
 }
 .jam-step--drum:disabled.is-current.is-active { animation: jam-step-fire .16s ease-out; }
+
+/* --------------------------------------------------- step piano roll (v3.1) */
+
+.jam-roll {
+  --roll-row-h: 20px;
+  --roll-head-h: 34px;
+  width: 100%;
+  min-width: 660px;
+  touch-action: pan-x;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.jam-roll-grid {
+  display: grid;
+  grid-template-columns:
+    46px repeat(4, minmax(32px, 1fr)) 8px repeat(4, minmax(32px, 1fr)) 8px
+    repeat(4, minmax(32px, 1fr)) 8px repeat(4, minmax(32px, 1fr));
+  gap: 2px 4px;
+  align-items: stretch;
+  width: 100%;
+}
+.jam-roll-gap { display: block; min-width: 0; }
+
+.jam-roll-corner,
+.jam-roll-headcell {
+  height: var(--roll-head-h);
+  border-radius: 7px;
+}
+.jam-roll-corner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, .03);
+  color: var(--jam-quiet);
+  font: 600 9px var(--jam-mono);
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+.jam-roll-headcell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  background: rgba(255, 255, 255, .03);
+  color: var(--jam-muted);
+  font-family: var(--jam-mono);
+  line-height: 1.05;
+  transition: background .12s linear, color .12s linear, box-shadow .12s linear;
+}
+.jam-roll-stepnum { color: var(--jam-quiet); font-size: 9px; }
+.jam-roll-headnote {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--jam-quiet);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.jam-roll-headcell.is-active .jam-roll-headnote {
+  color: color-mix(in srgb, var(--lane-color) 78%, var(--jam-ink));
+}
+.jam-roll-headcell.is-current {
+  background: color-mix(in srgb, var(--lane-color) 14%, transparent);
+  box-shadow: inset 0 -2px 0 var(--lane-color);
+}
+.jam-roll-headcell.is-current .jam-roll-stepnum,
+.jam-roll-headcell.is-current .jam-roll-headnote { color: var(--jam-ink); }
+.jam-roll-headcell.is-current.is-active .jam-roll-headnote { color: var(--lane-color); }
+
+.jam-roll-rowlabel {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: var(--roll-row-h);
+  padding-right: 6px;
+  overflow: hidden;
+  color: var(--jam-muted);
+  font: 600 10px var(--jam-mono);
+  white-space: nowrap;
+}
+.jam-roll-rowlabel.is-tonic { color: var(--jam-ink); }
+.jam-roll-rowlabel.is-out-of-mode {
+  color: #c9a0ff;
+  opacity: .85;
+}
+
+.jam-roll-cell {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: var(--roll-row-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, .04);
+  color: transparent;
+  font: inherit;
+  line-height: 0;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .1s linear, box-shadow .1s linear;
+}
+.jam-roll-cell.is-out-of-mode:not(.is-root):not(.is-chord-tone) {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(201, 160, 255, .1) 0 3px,
+    transparent 3px 6px
+  );
+}
+.jam-roll.is-controlling .jam-roll-cell {
+  touch-action: none;
+  cursor: pointer;
+}
+.jam-roll.is-controlling .jam-roll-cell:hover {
+  background-color: color-mix(in srgb, var(--lane-color) 24%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lane-color) 50%, transparent);
+}
+.jam-roll.is-dragging .jam-roll-cell { cursor: crosshair; }
+
+/* playhead column (drawn before active states so note fills win) */
+.jam-roll-cell.is-current:not(.is-root):not(.is-chord-tone) {
+  background-color: color-mix(in srgb, var(--lane-color) 11%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lane-color) 30%, transparent);
+}
+.jam-roll.is-controlling .jam-roll-cell.is-current:not(.is-root):not(.is-chord-tone):hover {
+  background-color: color-mix(in srgb, var(--lane-color) 26%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lane-color) 55%, transparent);
+  cursor: pointer;
+}
+
+/* chord tones are softer than the root; the root is the lane-colour anchor */
+.jam-roll-cell.is-chord-tone {
+  background-color: color-mix(in srgb, var(--lane-color) 30%, #15161a);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lane-color) 45%, transparent);
+}
+.jam-roll-cell.is-root {
+  background-color: color-mix(in srgb, var(--lane-color) 82%, #0b0c0e);
+  box-shadow: 0 0 12px -4px color-mix(in srgb, var(--lane-color) 70%, transparent);
+}
+.jam-roll.is-controlling .jam-roll-cell.is-root:hover {
+  background-color: color-mix(in srgb, var(--lane-color) 92%, #0b0c0e);
+  box-shadow: 0 0 14px -3px color-mix(in srgb, var(--lane-color) 80%, transparent);
+}
+.jam-roll.is-controlling .jam-roll-cell.is-chord-tone:hover {
+  background-color: color-mix(in srgb, var(--lane-color) 42%, #15161a);
+}
+.jam-roll.is-readonly .jam-roll-cell.is-root {
+  background-color: color-mix(in srgb, var(--lane-color) 62%, #0b0c0e);
+  box-shadow: none;
+}
+.jam-roll-cell.is-current.is-root {
+  box-shadow: 0 0 0 1px var(--lane-color), 0 0 14px -2px color-mix(in srgb, var(--lane-color) 75%, transparent);
+  animation: jam-roll-fire .16s ease-out;
+}
+.jam-roll-cell.is-current.is-chord-tone {
+  box-shadow: inset 0 0 0 1px var(--lane-color), 0 0 10px -3px color-mix(in srgb, var(--lane-color) 60%, transparent);
+}
+.jam-roll-cell:focus-visible { outline: 2px solid var(--jam-accent); outline-offset: -1px; }
+
+.jam-roll-hint {
+  margin: -3px 2px 0;
+  color: var(--jam-quiet);
+  font-size: 10.5px;
+  line-height: 1.55;
+  letter-spacing: .01em;
+}
+.jam-lane.is-controlling .jam-roll-hint { color: var(--jam-muted); }
 
 /* ------------------------------------------------------------- drums group */
 
@@ -975,6 +1100,15 @@ body {
     background-color: color-mix(in srgb, var(--lane-color) 80%, #0b0c0e);
   }
 }
+@keyframes jam-roll-fire {
+  0% {
+    background-color: #ffffff;
+    box-shadow: 0 0 22px 2px color-mix(in srgb, var(--lane-color) 80%, transparent);
+  }
+  100% {
+    background-color: color-mix(in srgb, var(--lane-color) 82%, #0b0c0e);
+  }
+}
 @keyframes jam-pulse {
   from { opacity: 1; }
   to { opacity: .35; }
@@ -1023,11 +1157,14 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .jam-step.is-current.is-active { animation: none; }
+  .jam-step.is-current.is-active,
+  .jam-roll-cell.is-current.is-root { animation: none; }
   .jam-conn[data-status="connecting"] i,
   .jam-conn[data-status="reconnecting"] i { animation: none; }
   .jam-toast { animation: none; }
   .jam-play,
   .jam-btn,
-  .jam-step { transition: none; }
+  .jam-step,
+  .jam-roll-cell,
+  .jam-roll-headcell { transition: none; }
 }

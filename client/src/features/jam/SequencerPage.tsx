@@ -1035,6 +1035,7 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
           <kbd>Z</kbd> / <kbd>X</kbd> 按住卡顿 1× / 2×
         </span>
         <span className="jam-hint">静音键需先加入操控，或由房主操作</span>
+        <span className="jam-hint">加入操控后可在音高网格上点按落音 · 按住拖动绘制</span>
       </footer>
     </div>
   );

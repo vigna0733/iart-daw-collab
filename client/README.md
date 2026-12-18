@@ -28,8 +28,10 @@ pnpm dev
 
 - 入口 `src/main.tsx` → `features/jam/JamWorkbench.tsx`。本地模式使用 `features/jam/local-jam-room.ts`（浏览器内 bar 时钟自动演化）；协作模式通过 `/api/collab/rooms` 创建 `kind: "jam"` 的房间并连 `/ws`，`features/jam/websocket-jam-room.ts` 负责乐观更新与回滚。
 - 页面 `features/jam/SequencerPage.tsx`：16 步 × 8 轨（melody / chords / bass / kick / snare / hihat / clap / openhat）。每轨可「加入操控」，加入后编辑步进、音高/根音、音色、电平/密度、LP/混响/延迟/展开、静音与随机；未加入的轨由房间自动生成/漂移。房主额外控制 BPM、主音/调式、pattern/harmonic drift、进行、冻结、全局 FX（wobble / lofi / vinyl）、鼓总线与「随机自动轨」。
+- **步进钢琴窗（v3.1）**：`features/jam/StepPianoRoll.tsx` 取代旋律/和弦/贝斯的 16 步下拉。横轴与音序器 16 步/拍组对齐，纵轴为当前调式在该轨八度池内的音高行（并入该轨已存音符，调外行有标记），高音在上；**点选**落音或选和弦根音（自动叠三度五度），再点当前音/根音取消；**按住拖动**手绘旋律/和弦根音，跨列线性插值，落点按 Density 用 `applySequencerDraw` / `sequencerDrawStride` 抽稀（4 分/8 分/16 分，首尾保留），笔触覆盖的列会被重写（跳过的内部列清空），拖动中预览、松手一次提交。只读成员显示同样网格但不可编辑；鼓轨保持点击开关。共享纯函数在 `shared/src/sequencer.ts`。
 - 交互：空格播放/停止；1–3 静音 melody/chords/bass，4 整组鼓，5–9 鼓分轨；Shift+数字独奏（房主），0 全部取消静音（房主）；Z/X 本地 1×/2× 顿音；当前步高亮。
 - 音频 `audio/jam.ts`（`createJamEngine`）：16 步 lookahead 循环、每轨低通/合唱/混响/延迟、鼓总线、主控 `setFx`、本地顿音；`audio/jam-voices.ts` 覆盖全部 modal-16 音色（10 旋律 / 8 和弦 / 7 贝斯）与 5 种合成鼓，复用 v2.18 的 `kit.ts`/`master.ts`。`audio/master.ts` 新增 `setFx`（lo-fi 低通、wobble 深度、vinyl 噪声）。
+- **音序器音色微调（v3.1）**：`audio/jam-voices.ts` 对 modal-16 的 MonoSynth 类音色（Supersaw / Juno / Acid 303 + 全部贝斯）启用单音快速换音，Fretless（0.07s）与 Acid/Acid 303（0.08s）带 portamento 滑音；电贝斯（ELECTRIC）改用 modal-16 三角波 MonoSynth 配方；钢琴改为 jam 专用、更亮且自然衰减的合成钢琴；Rhodes/Vibes/Bells/Melltron/Wurly/Kalimba/暖垫继续复用 v2.18 kit 配方并做电平配平。
 - 契约：状态在 `shared/src/sequencer.ts`（`SequencerState`、patch/生成/漂移/随机/校验/权限），协议消息 `jam:join/leave/track/global/randomize/state`，`session:joined` 带 `roomKind` 与 `sequencer`；`POST /rooms` 接受 `kind`（缺省 `daw`）。
 
 ## DAW 工作台

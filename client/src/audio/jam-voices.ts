@@ -5,9 +5,19 @@
  * remaining ones (supersaw / Juno / Acid / string and pad polys / the Moog-ish
  * bass family) with plain Web Audio oscillators, biquad filters and gain
  * envelopes, and ports the five drum voices from Tone's MembraneSynth and
- * NoiseSynth. Instruments that were already tuned in v2.18 (FM Rhodes, AM
- * vibes/bells/tape flute, warm pad, electric bass, ...) reuse the kit recipes
- * through `createInstrument`.
+ * NoiseSynth. Instruments already tuned in v2.18 (FM Rhodes, AM vibes / bells /
+ * tape flute, Wurly, Kalimba, warm pad) reuse the kit recipes through
+ * `createInstrument`; the piano gets a brighter jam-specific recipe below.
+ *
+ * Sequencer-specific tuning (short 16-step loops, 4n. bass notes, mono leads):
+ *  - modal-16's Tone.MonoSynth presets — melody `SUPERSW`, `JUNO`, `ACID303`
+ *    and every bass preset — play through a monophonic adapter: a new note
+ *    fades the previous note out at the new note's scheduled time (~15 ms), so
+ *    long bass releases and scheduler look-ahead never stack notes. The
+ *    fretless and acid voices glide from the previous pitch like modal-16.
+ *  - The electric bass uses modal-16's triangle MonoSynth recipe instead of the
+ *    kit's electric bass, so every bass lane is tight and mono.
+ *  - The jam piano is a new percussive, multi-partial recipe (see `PIANO_SPEC`).
  *
  * Everything works on `BaseAudioContext` and uses no samples or network.
  */
@@ -32,6 +42,15 @@ type OscillatorWave = "sine" | "square" | "sawtooth" | "triangle";
 interface OscillatorPart {
   readonly type: OscillatorWave;
   readonly detuneCents: number;
+  /** Harmonic multiplier of the note frequency (default 1). */
+  readonly harmonic?: number;
+  /** Relative gain of this partial inside the oscillator mix (default 1). */
+  readonly gain?: number;
+  /**
+   * When set, this partial gets its own gain stage that decays exponentially
+   * to 4% of `gain` over this many seconds (used for piano upper partials).
+   */
+  readonly decay?: number;
 }
 
 interface EnvelopeSpec {
@@ -48,6 +67,8 @@ interface FilterEnvelopeSpec extends EnvelopeSpec {
 
 interface FilterSpec {
   readonly Q: number;
+  /** Static low-pass cutoff when there is no filter envelope (default 20 kHz). */
+  readonly frequency?: number;
   readonly envelope?: FilterEnvelopeSpec;
 }
 
@@ -57,6 +78,15 @@ interface SynthPresetSpec {
   readonly filter?: FilterSpec;
   /** Tone.js `volume` (dB). */
   readonly volumeDb: number;
+  /**
+   * True for modal-16's Tone.MonoSynth voices. A mono adapter fades the
+   * previous note at the new note's scheduled time (even inside look-ahead).
+   */
+  readonly mono: boolean;
+  /** Portamento time in seconds for mono voices (undefined/0 = no glide). */
+  readonly glide?: number;
+  /** Extra output trim in dB on top of `volumeDb` (default 0). */
+  readonly trimDb?: number;
 }
 
 function single(type: OscillatorWave, detuneCents = 0): OscillatorPart[] {
@@ -81,14 +111,36 @@ function fat(type: OscillatorWave, count: number, spreadCents: number): Oscillat
 }
 
 /**
- * Presets re-implemented below. Every other catalog key is covered by the v2.18
- * kit recipes in `KIT_REUSE`.
+ * Jam-specific piano (replaces the kit `piano` reuse). Compared with the v2.18
+ * kit recipe it is brighter and more percussive: a triangle + sine body with
+ * octave, twelfth and double-octave partials whose own decays are progressively
+ * shorter, a fast amp attack that settles to a low sustain, a 5.2 kHz low-pass
+ * and a 1.6 s release. It stays polyphonic, like modal-16's sampler piano.
+ */
+const PIANO_SPEC: SynthPresetSpec = {
+  oscillators: [
+    { type: "triangle", detuneCents: 0, harmonic: 1, gain: 0.8, decay: 2.2 },
+    { type: "sine", detuneCents: 0, harmonic: 1, gain: 0.3, decay: 1.6 },
+    { type: "sine", detuneCents: 0, harmonic: 2, gain: 0.36, decay: 0.9 },
+    { type: "sine", detuneCents: 0, harmonic: 3, gain: 0.22, decay: 0.55 },
+    { type: "sine", detuneCents: 0, harmonic: 4, gain: 0.12, decay: 0.35 }
+  ],
+  amp: { attack: 0.003, decay: 1.4, sustain: 0.22, release: 1.6 },
+  filter: { Q: 0.7, frequency: 5200 },
+  volumeDb: -8,
+  mono: false
+};
+
+/**
+ * Presets re-implemented below. Every other catalog key is covered by the
+ * v2.18 kit recipes in `KIT_REUSE`.
  *
  * Tone types like `triangle8` / `sawtooth8` are additive oscillators with a
  * fixed partial count; a single band-limited Web Audio oscillator of the same
  * waveform is the accepted approximation here.
  */
 const MELODY_SPECS: Record<string, SynthPresetSpec> = {
+  PIANO: PIANO_SPEC,
   SUPERSW: {
     oscillators: fat("sawtooth", 3, 30),
     amp: { attack: 0.006, decay: 0.12, sustain: 0.65, release: 0.9 },
@@ -103,7 +155,8 @@ const MELODY_SPECS: Record<string, SynthPresetSpec> = {
         octaves: 2.5
       }
     },
-    volumeDb: -9
+    volumeDb: -9,
+    mono: true
   },
   JUNO: {
     oscillators: fat("square", 2, 15),
@@ -119,7 +172,8 @@ const MELODY_SPECS: Record<string, SynthPresetSpec> = {
         octaves: 3
       }
     },
-    volumeDb: -11
+    volumeDb: -11,
+    mono: true
   },
   ACID303: {
     oscillators: single("sawtooth"),
@@ -135,7 +189,9 @@ const MELODY_SPECS: Record<string, SynthPresetSpec> = {
         octaves: 2.6
       }
     },
-    volumeDb: -18
+    volumeDb: -18,
+    mono: true,
+    glide: 0.08
   }
 };
 
@@ -143,41 +199,66 @@ const CHORD_SPECS: Record<string, SynthPresetSpec> = {
   STRINGS: {
     oscillators: single("sawtooth"),
     amp: { attack: 2.0, decay: 0.5, sustain: 0.88, release: 6 },
-    volumeDb: -16
+    volumeDb: -16,
+    mono: false
   },
   ORGAN: {
     oscillators: single("square"),
     amp: { attack: 0.008, decay: 0.01, sustain: 1.0, release: 0.08 },
-    volumeDb: -19
+    volumeDb: -19,
+    mono: false
   },
   GLASS: {
     oscillators: single("sine"),
     amp: { attack: 2.8, decay: 1.0, sustain: 0.55, release: 9 },
-    volumeDb: -11
+    volumeDb: -11,
+    mono: false
   },
   CHOIR: {
     oscillators: single("triangle"),
     amp: { attack: 2.4, decay: 0.4, sustain: 0.88, release: 5.0 },
-    volumeDb: -13
+    volumeDb: -13,
+    mono: false
   },
   CELLO: {
     oscillators: single("sawtooth"),
     amp: { attack: 1.0, decay: 0.3, sustain: 0.9, release: 6.0 },
-    volumeDb: -16
+    volumeDb: -16,
+    mono: false
   },
   BRSST: {
     oscillators: fat("sawtooth", 2, 20),
     amp: { attack: 0.005, decay: 0.28, sustain: 0.05, release: 1.2 },
-    volumeDb: -9
+    volumeDb: -9,
+    mono: false
   },
   SWPAD: {
     oscillators: fat("sawtooth", 3, 25),
     amp: { attack: 1.4, decay: 0.3, sustain: 0.88, release: 5.0 },
-    volumeDb: -15
+    volumeDb: -15,
+    mono: false
   }
 };
 
 const BASS_SPECS: Record<string, SynthPresetSpec> = {
+  // modal-16 electricBass: triangle MonoSynth, tight 4n. notes, no glide.
+  ELECTRIC: {
+    oscillators: single("triangle"),
+    amp: { attack: 0.04, decay: 0.45, sustain: 0.55, release: 2.2 },
+    filter: {
+      Q: 3.5,
+      envelope: {
+        attack: 0.06,
+        decay: 0.45,
+        sustain: 0.28,
+        release: 2.2,
+        baseFrequency: 110,
+        octaves: 2.8
+      }
+    },
+    volumeDb: -7,
+    mono: true
+  },
   SUB: {
     oscillators: single("sine"),
     amp: { attack: 0.06, decay: 0.3, sustain: 0.85, release: 3.2 },
@@ -192,7 +273,8 @@ const BASS_SPECS: Record<string, SynthPresetSpec> = {
         octaves: 1.5
       }
     },
-    volumeDb: -9
+    volumeDb: -9,
+    mono: true
   },
   SYNTH: {
     oscillators: single("sawtooth"),
@@ -208,7 +290,8 @@ const BASS_SPECS: Record<string, SynthPresetSpec> = {
         octaves: 3.8
       }
     },
-    volumeDb: -9
+    volumeDb: -9,
+    mono: true
   },
   MOOG: {
     oscillators: single("sawtooth"),
@@ -224,7 +307,8 @@ const BASS_SPECS: Record<string, SynthPresetSpec> = {
         octaves: 4.8
       }
     },
-    volumeDb: -6
+    volumeDb: -6,
+    mono: true
   },
   FRETLESS: {
     oscillators: single("triangle"),
@@ -240,7 +324,9 @@ const BASS_SPECS: Record<string, SynthPresetSpec> = {
         octaves: 1.8
       }
     },
-    volumeDb: -5
+    volumeDb: -5,
+    mono: true,
+    glide: 0.07
   },
   ACID: {
     oscillators: single("sawtooth"),
@@ -256,7 +342,9 @@ const BASS_SPECS: Record<string, SynthPresetSpec> = {
         octaves: 2.6
       }
     },
-    volumeDb: -17
+    volumeDb: -17,
+    mono: true,
+    glide: 0.08
   },
   REESE: {
     oscillators: fat("sawtooth", 2, 10),
@@ -272,7 +360,8 @@ const BASS_SPECS: Record<string, SynthPresetSpec> = {
         octaves: 2.8
       }
     },
-    volumeDb: -7
+    volumeDb: -7,
+    mono: true
   }
 };
 
@@ -282,10 +371,9 @@ const SYNTH_SPECS: Record<JamInstrumentLayer, Record<string, SynthPresetSpec>> =
   bass: BASS_SPECS
 };
 
-/** Modal-16 presets already tuned in v2.18 as kit recipes. */
+/** Modal-16 presets kept as the v2.18 kit recipes (piano and ELECTRIC are jam voices). */
 const KIT_REUSE: Record<JamInstrumentLayer, Record<string, KitPresetId>> = {
   melody: {
-    PIANO: "piano",
     RHODES: "rhodes",
     VIBES: "vibes",
     BELLS: "bells",
@@ -296,9 +384,34 @@ const KIT_REUSE: Record<JamInstrumentLayer, Record<string, KitPresetId>> = {
   chords: {
     PAD: "warm-pad"
   },
-  bass: {
-    ELECTRIC: "electric-bass"
-  }
+  bass: {}
+};
+
+/**
+ * Output level calibration (dB) for the reused v2.18 kit voices.
+ *
+ * Jam layers pass MIDI velocity 0..127 to every adapter. The v2.18 kit recipes
+ * scale by velocity/100 (clamped 0.05..1.25), while the jam synth builder
+ * scales by velocity/127, so an untouched kit voice sits ~2 dB hot. The trims
+ * below offset that plus the small difference between each kit recipe's peak
+ * and `10^(modal-16 volume / 20) · 100/127`, using the modal-16 volumes
+ * (RHODES/VIBES -7, BELLS/KALIMBA -5, MLTRON/WURLY -9, PAD -13 dB). The result
+ * keeps the reused timbres level-matched to the modal synths and drums in the
+ * sequencer mix without touching `kit.ts`.
+ */
+const KIT_TRIM_DB: Record<JamInstrumentLayer, Record<string, number>> = {
+  melody: {
+    RHODES: -0.2,
+    VIBES: 0.3,
+    BELLS: 0.45,
+    MLTRON: -0.6,
+    WURLY: -0.6,
+    KALIMBA: 0.45
+  },
+  chords: {
+    PAD: -1.1
+  },
+  bass: {}
 };
 
 function hasOwnKey(object: object, key: string): boolean {
@@ -317,6 +430,118 @@ export function isJamPresetCovered(layer: JamInstrumentLayer, preset: string): b
     default:
       return false;
   }
+}
+
+/* ------------------------------------------------------------ voice profile */
+
+/** Which implementation family produces a jam preset. */
+export type JamPresetSource = "kit" | "jam-piano" | "modal-synth";
+
+/** Pure, serialisable metadata describing how a jam preset is voiced. */
+export interface JamVoiceProfile {
+  readonly source: JamPresetSource;
+  /** True for modal-16's Tone.MonoSynth voices (only one note sounds at a time). */
+  readonly mono: boolean;
+  /** Portamento time in seconds (0 = none); only meaningful when `mono`. */
+  readonly glideSeconds: number;
+  /** Extra output trim in dB on top of the voice recipe (0 = none). */
+  readonly trimDb: number;
+}
+
+function catalogKeys(layer: JamInstrumentLayer): string[] {
+  switch (layer) {
+    case "melody":
+      return Object.keys(MELODY_INSTRUMENTS);
+    case "chords":
+      return Object.keys(CHORD_INSTRUMENTS);
+    case "bass":
+      return Object.keys(BASS_INSTRUMENTS);
+    default:
+      return [];
+  }
+}
+
+function computeVoiceProfile(layer: JamInstrumentLayer, preset: string): JamVoiceProfile {
+  if (layer === "melody" && preset === "PIANO") {
+    return { source: "jam-piano", mono: false, glideSeconds: 0, trimDb: 0 };
+  }
+  const kitPreset = KIT_REUSE[layer][preset];
+  if (kitPreset !== undefined) {
+    return {
+      source: "kit",
+      mono: false,
+      glideSeconds: 0,
+      trimDb: KIT_TRIM_DB[layer][preset] ?? 0
+    };
+  }
+  const spec = SYNTH_SPECS[layer][preset];
+  if (spec !== undefined) {
+    return {
+      source: "modal-synth",
+      mono: spec.mono,
+      glideSeconds: spec.mono ? Math.max(0, spec.glide ?? 0) : 0,
+      trimDb: spec.trimDb ?? 0
+    };
+  }
+  // Unreachable for catalog keys; keep the metadata total for safety.
+  return { source: "modal-synth", mono: false, glideSeconds: 0, trimDb: 0 };
+}
+
+const JAM_LAYERS: readonly JamInstrumentLayer[] = ["melody", "chords", "bass"];
+
+function buildVoiceProfiles(): Record<JamInstrumentLayer, Record<string, JamVoiceProfile>> {
+  const profiles = {} as Record<JamInstrumentLayer, Record<string, JamVoiceProfile>>;
+  for (const layer of JAM_LAYERS) {
+    const byPreset: Record<string, JamVoiceProfile> = {};
+    for (const preset of catalogKeys(layer)) {
+      byPreset[preset] = computeVoiceProfile(layer, preset);
+    }
+    profiles[layer] = byPreset;
+  }
+  return profiles;
+}
+
+/**
+ * Per-layer/per-preset voice metadata (source family, mono, glide, trim).
+ * Pure data: safe to read from tests and UI documentation without Web Audio.
+ */
+export const JAM_VOICE_PROFILE: Readonly<
+  Record<JamInstrumentLayer, Readonly<Record<string, JamVoiceProfile>>>
+> = buildVoiceProfiles();
+
+/** Profile for a known catalog preset, else null. */
+export function jamVoiceProfile(
+  layer: JamInstrumentLayer,
+  preset: string
+): JamVoiceProfile | null {
+  const byPreset = JAM_VOICE_PROFILE[layer];
+  if (!byPreset || !hasOwnKey(byPreset, preset)) {
+    return null;
+  }
+  return byPreset[preset] ?? null;
+}
+
+/** True when the preset is one of modal-16's monophonic synth voices. */
+export function isJamMonoPreset(layer: JamInstrumentLayer, preset: string): boolean {
+  return jamVoiceProfile(layer, preset)?.mono ?? false;
+}
+
+/** Portamento time in seconds for a mono preset (0 for everything else). */
+export function jamGlideSeconds(layer: JamInstrumentLayer, preset: string): number {
+  return jamVoiceProfile(layer, preset)?.glideSeconds ?? 0;
+}
+
+/** Implementation family for a catalog preset, else null. */
+export function jamPresetSource(
+  layer: JamInstrumentLayer,
+  preset: string
+): JamPresetSource | null {
+  return jamVoiceProfile(layer, preset)?.source ?? null;
+}
+
+/** Output calibration trim in dB for a preset (0 when no trim applies). */
+export function jamVoiceTrimDb(layer: JamInstrumentLayer, preset: string): number {
+  return jamVoiceProfile(layer, preset)?.trimDb ?? 0;
 }
 
 /* -------------------------------------------------------------- envelopes */
@@ -408,13 +633,20 @@ interface BuiltVoice {
   nodes: AudioNode[];
 }
 
+/** Portamento info handed to the voice builder for a mono note. */
+interface VoiceGlide {
+  readonly fromFrequency: number;
+  readonly seconds: number;
+}
+
 type VoiceBuilder = (
   ctx: BaseAudioContext,
   out: GainNode,
   pitch: number,
   velocity: number,
   when: number,
-  duration: number
+  duration: number,
+  glide?: VoiceGlide
 ) => BuiltVoice;
 
 function buildSynthVoice(
@@ -424,12 +656,16 @@ function buildSynthVoice(
   pitch: number,
   velocity: number,
   when: number,
-  duration: number
+  duration: number,
+  glide?: VoiceGlide
 ): BuiltVoice {
   const sources: AudioScheduledSourceNode[] = [];
   const nodes: AudioNode[] = [];
   const level = clamp(velocity, 0, 127) / 127;
-  const peak = Math.max(0.0001, dbToLinear(spec.volumeDb) * level);
+  const peak = Math.max(
+    0.0001,
+    dbToLinear(spec.volumeDb + (spec.trimDb ?? 0)) * level
+  );
 
   let entry: AudioNode = out;
   let filter: BiquadFilterNode | null = null;
@@ -437,7 +673,10 @@ function buildSynthVoice(
     filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
     filter.Q.value = spec.filter.Q;
-    filter.frequency.value = Math.max(10, spec.filter.envelope?.baseFrequency ?? 20000);
+    filter.frequency.value = Math.max(
+      10,
+      spec.filter.frequency ?? spec.filter.envelope?.baseFrequency ?? 20000
+    );
     filter.connect(out);
     nodes.push(filter);
     entry = filter;
@@ -457,13 +696,52 @@ function buildSynthVoice(
   }
   const end = Math.max(ampEnd, filterEnd) + 0.05;
   const frequency = midiToFrequency(pitch);
+  const glideFrom =
+    glide !== undefined &&
+    glide.seconds > 0 &&
+    Number.isFinite(glide.fromFrequency) &&
+    glide.fromFrequency > 0
+      ? glide
+      : null;
+  const glideEnd = glideFrom ? when + glideFrom.seconds : when;
 
   for (const part of spec.oscillators) {
+    const harmonic = part.harmonic ?? 1;
+    const partGain = part.gain ?? 1;
+
+    let destination: AudioNode = mix;
+    if (part.decay !== undefined || partGain !== 1) {
+      const partialGain = ctx.createGain();
+      const partialPeak = Math.max(0.0001, partGain);
+      if (part.decay !== undefined && part.decay > 0) {
+        // Upper partials fade faster than the main amp envelope so attacks
+        // stay bright and the tail settles naturally.
+        partialGain.gain.setValueAtTime(partialPeak, when);
+        partialGain.gain.exponentialRampToValueAtTime(
+          Math.max(0.0001, partialPeak * 0.04),
+          when + Math.max(0.02, part.decay)
+        );
+      } else {
+        partialGain.gain.value = partialPeak;
+      }
+      partialGain.connect(mix);
+      destination = partialGain;
+      nodes.push(partialGain);
+    }
+
     const osc = ctx.createOscillator();
     osc.type = part.type;
-    osc.frequency.value = frequency;
+    const targetFrequency = frequency * harmonic;
+    if (glideFrom) {
+      // Same pitch ramp on every stacked oscillator; detune cents stay
+      // relative to the sliding fundamental.
+      osc.frequency.setValueAtTime(glideFrom.fromFrequency * harmonic, when);
+      osc.frequency.exponentialRampToValueAtTime(targetFrequency, glideEnd);
+    } else {
+      osc.frequency.value = targetFrequency;
+    }
     osc.detune.value = part.detuneCents;
-    osc.connect(mix);
+    osc.connect(destination);
     osc.start(when);
     osc.stop(end);
     sources.push(osc);
@@ -647,8 +925,12 @@ class JamVoice {
     return this.released;
   }
 
-  /** Fade the voice out and stop every source (noteOff / allNotesOff). */
-  stop(when: number): void {
+  /**
+   * Fade the voice out and stop every source (noteOff / allNotesOff / mono
+   * voice cut). `fadeSeconds` is the total fade-to-stop window; the default
+   * keeps the original 40 ms release, mono note cuts use ~15 ms.
+   */
+  stop(when: number, fadeSeconds = 0.04): void {
     if (this.released) {
       return;
     }
@@ -666,16 +948,17 @@ class JamVoice {
       this.cleanup();
       return;
     }
+    const fade = Math.max(0.01, Math.min(0.2, fadeSeconds));
     const at = Math.max(when, this.startAt);
     try {
       this.out.gain.cancelScheduledValues(at);
-      this.out.gain.setTargetAtTime(0.0001, at, 0.01);
+      this.out.gain.setTargetAtTime(0.0001, at, fade / 4);
     } catch {
       // Gain automation on a disconnected node is harmless.
     }
     for (const source of this.sources) {
       try {
-        source.stop(at + 0.04);
+        source.stop(at + fade);
       } catch {
         // Already stopped or ended.
       }
@@ -703,17 +986,37 @@ class JamVoice {
   }
 }
 
-/** Polyphonic adapter shared by the modal-style synths and the drum voices. */
+interface JamInstrumentOptions {
+  readonly mono: boolean;
+  readonly glideSeconds: number;
+}
+
+const POLY_MAX_VOICES = 64;
+const MONO_MAX_VOICES = 8;
+/** Short fade used when a mono note cuts the previous note (modal-16 steals). */
+const MONO_VOICE_FADE_SECONDS = 0.015;
+
+/**
+ * Adapter shared by the modal-style synths and the drum voices. With
+ * `options.mono` it behaves like modal-16's Tone.MonoSynth: a new note cuts
+ * the previous note at its scheduled time (never before the previous note's
+ * start) and, when `glideSeconds > 0`, slides from the last pitch. Portamento
+ * memory resets on `allNotesOff()` and `dispose()` so a fresh transport starts
+ * at the first note's own pitch.
+ */
 class JamPolyInstrument implements InstrumentAdapter {
   readonly ready: Promise<void> = Promise.resolve();
 
   private readonly voices = new Set<JamVoice>();
+  private activeMonoVoice: JamVoice | null = null;
+  private lastPitch: number | null = null;
 
   constructor(
     private readonly ctx: BaseAudioContext,
     private readonly destination: AudioNode,
     private readonly build: VoiceBuilder,
-    private readonly maxVoices = 64
+    private readonly maxVoices = POLY_MAX_VOICES,
+    private readonly options: JamInstrumentOptions = { mono: false, glideSeconds: 0 }
   ) {}
 
   noteOn(
@@ -727,6 +1030,12 @@ class JamPolyInstrument implements InstrumentAdapter {
     }
     const start = Math.max(when, this.ctx.currentTime);
     const duration = durationSeconds ?? 0.4;
+
+    if (this.options.mono) {
+      this.startMonoVoice(pitch, velocity, when, start, duration);
+      return;
+    }
+
     const voice = new JamVoice(this.ctx, this.destination, pitch, start, (out) =>
       this.build(this.ctx, out, pitch, velocity, start, duration)
     );
@@ -734,18 +1043,17 @@ class JamPolyInstrument implements InstrumentAdapter {
       this.voices.delete(ended);
     };
     this.voices.add(voice);
-
-    while (this.voices.size > this.maxVoices) {
-      const oldest = this.voices.values().next().value as JamVoice | undefined;
-      if (!oldest) {
-        break;
-      }
-      oldest.stop(start);
-      this.voices.delete(oldest);
-    }
+    this.enforceVoiceLimit(start);
   }
 
   noteOff(pitch: number, when: number): void {
+    if (this.options.mono) {
+      const active = this.activeMonoVoice;
+      if (active && active.pitch === pitch && !active.isReleased) {
+        active.stop(when);
+        return;
+      }
+    }
     for (const voice of this.voices) {
       if (voice.pitch === pitch && !voice.isReleased) {
         voice.stop(when);
@@ -759,6 +1067,9 @@ class JamPolyInstrument implements InstrumentAdapter {
       voice.stop(when);
     }
     this.voices.clear();
+    this.activeMonoVoice = null;
+    // Reset portamento: the next note after a stop starts on its own pitch.
+    this.lastPitch = null;
   }
 
   dispose(): void {
@@ -766,6 +1077,93 @@ class JamPolyInstrument implements InstrumentAdapter {
       voice.dispose();
     }
     this.voices.clear();
+    this.activeMonoVoice = null;
+    this.lastPitch = null;
+  }
+
+  private startMonoVoice(
+    pitch: number,
+    velocity: number,
+    when: number,
+    start: number,
+    duration: number
+  ): void {
+    const glideSeconds = Math.max(0, this.options.glideSeconds);
+    const glide: VoiceGlide | undefined =
+      glideSeconds > 0 && this.lastPitch !== null
+        ? { fromFrequency: midiToFrequency(this.lastPitch), seconds: glideSeconds }
+        : undefined;
+
+    const previous = this.activeMonoVoice;
+    if (previous) {
+      // Cut at the new note's scheduled time. JamVoice.stop() fades the old
+      // note over ~15 ms and cancels it outright if it has not started yet, so
+      // look-ahead scheduling never leaves two bass/lead notes stacked.
+      previous.stop(when, MONO_VOICE_FADE_SECONDS);
+    }
+
+    const voice = new JamVoice(this.ctx, this.destination, pitch, start, (out) =>
+      this.build(this.ctx, out, pitch, velocity, start, duration, glide)
+    );
+    voice.onEnded = (ended) => {
+      this.voices.delete(ended);
+      if (this.activeMonoVoice === ended) {
+        this.activeMonoVoice = null;
+      }
+    };
+    this.voices.add(voice);
+    this.activeMonoVoice = voice;
+    this.lastPitch = pitch;
+    this.enforceVoiceLimit(start);
+  }
+
+  private enforceVoiceLimit(now: number): void {
+    while (this.voices.size > this.maxVoices) {
+      const oldest = this.voices.values().next().value as JamVoice | undefined;
+      if (!oldest) {
+        return;
+      }
+      oldest.stop(now);
+      this.voices.delete(oldest);
+    }
+  }
+}
+
+/** Applies a small output trim to a reused kit adapter without touching `kit.ts`. */
+class TrimmedInstrument implements InstrumentAdapter {
+  readonly ready: Promise<void>;
+
+  constructor(
+    private readonly inner: InstrumentAdapter,
+    private readonly trim: GainNode
+  ) {
+    this.ready = inner.ready;
+  }
+
+  noteOn(
+    pitch: number,
+    velocity: number,
+    when: number,
+    durationSeconds?: number
+  ): void {
+    this.inner.noteOn(pitch, velocity, when, durationSeconds);
+  }
+
+  noteOff(pitch: number, when: number): void {
+    this.inner.noteOff(pitch, when);
+  }
+
+  allNotesOff(when: number): void {
+    this.inner.allNotesOff(when);
+  }
+
+  dispose(): void {
+    this.inner.dispose();
+    try {
+      this.trim.disconnect();
+    } catch {
+      // Already disconnected.
+    }
   }
 }
 
@@ -784,20 +1182,41 @@ export function createJamInstrument(
   if (!isJamPresetCovered(layer, preset)) {
     throw new Error(`Unknown ${layer} jam preset "${preset}"`);
   }
+
+  const profile = jamVoiceProfile(layer, preset);
   const kitPreset = KIT_REUSE[layer][preset];
   if (kitPreset !== undefined) {
-    return createInstrument(ctx, destination, { kind: "synth", preset: kitPreset }, 64);
+    const trimDb = profile?.trimDb ?? 0;
+    if (trimDb === 0) {
+      return createInstrument(
+        ctx,
+        destination,
+        { kind: "synth", preset: kitPreset },
+        POLY_MAX_VOICES
+      );
+    }
+    const trim = ctx.createGain();
+    trim.gain.value = dbToLinear(trimDb);
+    trim.connect(destination);
+    return new TrimmedInstrument(
+      createInstrument(ctx, trim, { kind: "synth", preset: kitPreset }, POLY_MAX_VOICES),
+      trim
+    );
   }
+
   const spec = SYNTH_SPECS[layer][preset];
   if (spec === undefined) {
     throw new Error(`Jam ${layer} preset "${preset}" has no voice implementation`);
   }
+  const mono = spec.mono;
+  const glideSeconds = mono ? Math.max(0, spec.glide ?? 0) : 0;
   return new JamPolyInstrument(
     ctx,
     destination,
-    (audioCtx, out, pitch, velocity, when, duration) =>
-      buildSynthVoice(audioCtx, out, spec, pitch, velocity, when, duration),
-    64
+    (audioCtx, out, pitch, velocity, when, duration, glide) =>
+      buildSynthVoice(audioCtx, out, spec, pitch, velocity, when, duration, glide),
+    mono ? MONO_MAX_VOICES : POLY_MAX_VOICES,
+    { mono, glideSeconds }
   );
 }
 
@@ -815,6 +1234,6 @@ export function createJamDrum(
     destination,
     (audioCtx, out, _pitch, velocity, when, duration) =>
       buildDrumVoice(audioCtx, out, lane, velocity, when, duration),
-    64
+    POLY_MAX_VOICES
   );
 }
