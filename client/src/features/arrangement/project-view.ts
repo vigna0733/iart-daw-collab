@@ -42,7 +42,19 @@ const instrumentFamilies: Record<string, 'drums' | 'bass' | 'keys' | 'pad'> = {
   'basic-square': 'bass',
   'basic-sine': 'keys',
   pluck: 'keys',
-  pad: 'pad'
+  pad: 'pad',
+  // "Draw a song" synthesis recipes (v2.12)
+  guitar: 'keys',
+  strings: 'keys',
+  flute: 'keys',
+  trumpet: 'keys',
+  marimba: 'keys',
+  bell: 'keys',
+  chime: 'keys',
+  synth: 'keys',
+  choir: 'pad',
+  bass: 'bass',
+  drums: 'drums'
 };
 
 const instrumentNames: Record<string, string> = {
@@ -54,7 +66,18 @@ const instrumentNames: Record<string, string> = {
   'basic-square': '合成器',
   'basic-sine': '合成器',
   pluck: '拨弦',
-  pad: '氛围合成器'
+  pad: '氛围合成器',
+  guitar: '吉他',
+  strings: '弦乐',
+  flute: '长笛',
+  trumpet: '小号',
+  marimba: '马林巴',
+  bell: '钟琴',
+  chime: '风铃',
+  synth: '合成主音',
+  choir: '合唱',
+  bass: '贝斯',
+  drums: '鼓组'
 };
 
 export interface InstrumentOption {
@@ -70,6 +93,23 @@ function option(preset: string, label: string, kind: InstrumentRef['kind']): Ins
 /** Built-in sound library exposed by the workbench channel strip. */
 export const instrumentGroups: { label: string; items: InstrumentOption[] }[] = [
   {
+    label: '合成音色',
+    items: [
+      option('piano', '钢琴 · 合成', 'synth'),
+      option('guitar', '吉他', 'synth'),
+      option('strings', '弦乐 · 合成', 'synth'),
+      option('flute', '长笛', 'synth'),
+      option('trumpet', '小号', 'synth'),
+      option('marimba', '马林巴', 'synth'),
+      option('bell', '钟琴', 'synth'),
+      option('chime', '风铃', 'synth'),
+      option('synth', '合成主音', 'synth'),
+      option('choir', '合唱', 'synth'),
+      option('bass', '贝斯', 'synth'),
+      option('drums', '鼓组 · 合成', 'synth')
+    ]
+  },
+  {
     label: '采样器',
     items: [
       option('piano', '钢琴 · Upright KW', 'sampler'),
@@ -78,7 +118,7 @@ export const instrumentGroups: { label: string; items: InstrumentOption[] }[] = 
     ]
   },
   {
-    label: '合成器',
+    label: '基础合成器',
     items: [
       option('basic-saw', '锯齿波', 'synth'),
       option('basic-square', '方波', 'synth'),

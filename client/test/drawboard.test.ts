@@ -501,6 +501,7 @@ describe("coarse density on a fine clip", () => {
 describe("drum zones", () => {
   it("detects drum tracks", () => {
     expect(isDrumTrack({ kind: "sampler", preset: "drums-cc0" })).toBe(true);
+    expect(isDrumTrack({ kind: "synth", preset: "drums" })).toBe(true);
     expect(isDrumTrack({ kind: "sampler", preset: "piano" })).toBe(false);
     expect(isDrumTrack({ kind: "synth", preset: "basic-saw" })).toBe(false);
     expect(isDrumTrack(undefined)).toBe(false);

@@ -6,6 +6,11 @@ import {
 } from "../src/audio/channel.js";
 import { getSynthPreset, SYNTH_PRESETS } from "../src/audio/presets.js";
 import { SAMPLER_DEFINITIONS } from "../src/audio/sampler.js";
+import {
+  drumPartForPitch,
+  isKitPreset,
+  KIT_PRESETS
+} from "../src/audio/kit.js";
 
 describe("mixer clamping", () => {
   it("clamps volume to [0, 1]", () => {
@@ -78,5 +83,47 @@ describe("sampler registry", () => {
     expect(SAMPLER_DEFINITIONS["drums-cc0"]!.mapPitch?.(36)).toBe(48);
     expect(SAMPLER_DEFINITIONS["drums-cc0"]!.mapPitch?.(38)).toBe(50);
     expect(SAMPLER_DEFINITIONS["drums-cc0"]!.mapPitch?.(42)).toBe(52);
+  });
+});
+
+describe("draw-a-song synthesis recipes", () => {
+  it("registers the twelve recipes and does not clash with legacy synth presets", () => {
+    expect(KIT_PRESETS.map((preset) => preset.id)).toEqual([
+      "piano",
+      "guitar",
+      "strings",
+      "flute",
+      "trumpet",
+      "marimba",
+      "bell",
+      "chime",
+      "synth",
+      "choir",
+      "bass",
+      "drums"
+    ]);
+    for (const preset of KIT_PRESETS) {
+      expect(isKitPreset(preset.id)).toBe(true);
+    }
+    expect(isKitPreset("basic-saw")).toBe(false);
+    expect(isKitPreset("soft-triangle")).toBe(false);
+    expect(isKitPreset("pad")).toBe(false);
+  });
+
+  it("maps GM drum keys onto the synthesised kit", () => {
+    expect(drumPartForPitch(36)).toBe("kick");
+    expect(drumPartForPitch(35)).toBe("kick");
+    expect(drumPartForPitch(38)).toBe("snare");
+    expect(drumPartForPitch(40)).toBe("snare");
+    expect(drumPartForPitch(42)).toBe("hat");
+    expect(drumPartForPitch(46)).toBe("ohat");
+    expect(drumPartForPitch(39)).toBe("clap");
+    expect(drumPartForPitch(37)).toBe("rim");
+    expect(drumPartForPitch(41)).toBe("tomLow");
+    expect(drumPartForPitch(45)).toBe("tomMid");
+    expect(drumPartForPitch(47)).toBe("tomHigh");
+    expect(drumPartForPitch(70)).toBe("shaker");
+    // Unknown keys fall back to the hi-hat.
+    expect(drumPartForPitch(200)).toBe("hat");
   });
 });

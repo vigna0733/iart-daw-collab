@@ -35,6 +35,7 @@ pnpm dev
 - 编辑器通道条 `features/arrangement/ChannelStrip.tsx` 提供音色切换、音量/声相和每轨效果；
 - 音量、静音、独奏作用于当前播放通道，引擎负责全局 solo/mute 可听性；
 - 本地演示支持实时换音色和效果。协作房间把音色和效果作为草稿随音轨提交，从下一轮快照生效。
+- **合成音色库（v2.12）**：`audio/kit.ts` 复刻参考站 Draw a song 的配方（振荡器 + 滤波 + 包络），12 种音色：piano / guitar / strings / flute / trumpet / marimba / bell / chime / synth / choir / bass / drums；鼓组为合成（kick/snare/hat/ohat/clap/rim/shaker/toms）。示例工程已改用这些合成音色；原采样器音色仍可在通道条选择（对应 tag `backup/sampler-v2.11`）。
 
 ## 音频引擎 API
 

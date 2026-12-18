@@ -19,7 +19,8 @@ export const DRUM_ZONES: readonly DrumZone[] = [
 
 /** A drum track gets zone editing instead of pitch editing. */
 export function isDrumTrack(instrument?: InstrumentRef | null): boolean {
-  return !!instrument && instrument.kind === "sampler" && /drum|perc/i.test(instrument.preset);
+  // Both the CC0 sampler kit and the synthesised "drums" recipe (v2.12).
+  return !!instrument && /drum|perc/i.test(instrument.preset);
 }
 
 /** Vertical position inside the canvas → the drum zone's GM key. */

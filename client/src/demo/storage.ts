@@ -48,6 +48,31 @@ function unlockKeys(state: DemoState): DemoState {
   };
 }
 
+/**
+ * v2.12: the "Draw a song" synthesis recipes replaced the sampler sounds in
+ * the demo. Existing v6 saves keep their notes but switch their instruments.
+ */
+const KIT_MIGRATION: Record<string, string> = {
+  'sampler:piano': 'piano',
+  'sampler:drums-cc0': 'drums',
+  'sampler:strings-cc0': 'strings',
+  'synth:soft-triangle': 'bass',
+  'synth:pluck': 'flute'
+};
+
+function adoptKitInstruments(state: DemoState): DemoState {
+  let changed = false;
+  const tracks = state.project.tracks.map((track) => {
+    const target = KIT_MIGRATION[`${track.instrument.kind}:${track.instrument.preset}`];
+    if (!target) {
+      return track;
+    }
+    changed = true;
+    return { ...track, instrument: { kind: 'synth' as const, preset: target } };
+  });
+  return changed ? { ...state, project: { ...state.project, tracks } } : state;
+}
+
 export function readDemoState(): DemoState {
   try {
     for (const key of obsoleteKeys) {
@@ -57,11 +82,12 @@ export function readDemoState(): DemoState {
     if (saved) {
       const state = JSON.parse(saved) as DemoState;
       if (isValidDemoState(state)) {
-        const unlocked = unlockKeys(state);
-        if (unlocked !== state) {
-          persistDemoState(unlocked);
+        let next = unlockKeys(state);
+        next = adoptKitInstruments(next);
+        if (next !== state) {
+          persistDemoState(next);
         }
-        return unlocked;
+        return next;
       }
     }
   } catch {

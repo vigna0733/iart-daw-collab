@@ -74,6 +74,10 @@ Dorian Keys 可编辑（已解锁） / Dorian Lead 草稿），工程调式为 *
   `session:joined` 只恢复自己的 `playback`；别人的播放不会锁住你的主传输或编辑面试听。
 - **只读成员也能播放（v2.10）**：听不是编辑，viewer 可发起/控制自己的播放；编辑、提交、`live:control` 仍限权限。
 - 播放与提交不再抢跑：提交期间禁用主传输，`playPause` 会提示。
+- **合成音色库（v2.12）**：复刻参考站 Draw a song 的纯合成路径（振荡器 + 滤波 + 包络，
+  鼓组用滤波噪声 + 扫频），新增 12 种配方：piano / guitar / strings / flute / trumpet / marimba /
+  bell / chime / synth / choir / bass / drums；示例工程改用新音色，旧存档里的采样器自动迁移；
+  采样器版本留在 tag `backup/sampler-v2.11`。
 
 ---
 
