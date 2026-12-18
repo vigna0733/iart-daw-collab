@@ -1,7 +1,6 @@
 # 项目进度与交接说明（v2）
 
-> 快照：`main` = `c47d893`（PR #37 合并后）
-> v2.16 本地工作树已实现片段分享链接（#17），待合入
+> 快照：`main` = `98a7642`（PR #39 合并后）
 > 测试：**192 passed**（shared 64 + client 116 + server 12）
 > 构建：`pnpm typecheck` 0 error，`pnpm build` 通过
 
@@ -86,6 +85,9 @@ Dorian Keys 可编辑（已解锁） / Dorian Lead 草稿），工程调式为 *
 - **节拍与循环（v2.15）**：`Project.rhythm?`（9 种节拍风格 + Busy + Fills + Swing 0–0.6）由合成鼓组自动演奏；
   `Project.loopBars?`（4/8 小节）循环播放；传输栏可调，含 Tap 测速；`project:update` 同步，新建房间默认 `pop + fills`。
   编辑面试听不循环；离线渲染一遍并包含节拍。
+- **片段分享（v2.16，#17）**：本地工作台「分享」把选中有音符片段（音符 + 笔迹 + 轨道名/音色 + 工程 bpm/拍号/网格/PPQ/调式/节拍/循环）
+  编码为 `?song=v1.<base64url>`（8 小节 200 音符约 5.4 千字符）；打开链接校验后替换本地工作区（已提交可播放）、持久化并清除 `song` 参数，
+  失败给可读提示且保留原工作区；仅本地工作台有分享入口（房间协作分享不做）。
 
 ---
 
@@ -148,7 +150,7 @@ server/test/          collaboration / m3-collab
 
 ```bash
 pnpm typecheck   # 0 error
-pnpm test        # 174 passed
+pnpm test        # 192 passed
 pnpm build       # 通过
 ```
 

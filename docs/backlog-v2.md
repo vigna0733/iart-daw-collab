@@ -1,6 +1,6 @@
 # v2 收尾待办与完善清单
 
-> 基线：`main` = `c47d893`，`pnpm test` 174 passed（shared 64 + client 98 + server 12），`pnpm typecheck` / `pnpm build` 通过
+> 基线：`main` = `98a7642`，`pnpm test` 192 passed（shared 64 + client 116 + server 12），`pnpm typecheck` / `pnpm build` 通过
 > 总览 issue：[#24 v2 roadmap](https://github.com/vigna0733/iart-daw-collab/issues/24)
 > 相关：[需求规格](requirements.md) · [进度与交接](status.md) · [任务线](v2-taskline.md) · [契约审阅单](drawboard-contract-review.md)
 
@@ -23,7 +23,7 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）；v
 | # | 事项 | 负责 | 现状与依据 | 验收 |
 | --- | --- | --- | --- | --- |
 | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16) | 导出 WAV | C + E | `offline.ts` 的 `renderSnapshotToBuffer` 已存在，缺 UI 入口；合成音色已兼容离线渲染 | 导出当前一轮，时长/内容正确，不阻塞主线程 |
-| [#17](https://github.com/vigna0733/iart-daw-collab/issues/17) | 分享链接 | C | 本地实现，待合入 | 当前片段及工程节拍设置编码进 URL，打开后校验、还原并可播放 |
+| [#17](https://github.com/vigna0733/iart-daw-collab/issues/17) | 分享链接 | C | ✅ v2.16 已实现（PR #39）：本地片段分享，`?song=v1.<base64url>`，打开即校验还原 | 当前片段及工程节拍设置编码进 URL，打开后校验、还原并可播放 |
 | [#18](https://github.com/vigna0733/iart-daw-collab/issues/18) | 房间持久化 + `track:mix` 版本 | F | 房间在内存，重启即丢；混音最后写入胜出无记录 | 重启可恢复；并发拖音量行为可预测且有测试 |
 | [#19](https://github.com/vigna0733/iart-daw-collab/issues/19) | 传感器表演页合入 | G | PR #8 仍开放，未合入；缺真机验收 | 合入并接真实房间 `live:control`，有真机记录 |
 | [#20](https://github.com/vigna0733/iart-daw-collab/issues/20) | Playwright E2E | H | 画布交互目前只能手测 | 建房 → 画 → 提交 → 只读 → 播放 → 重连 自动化 |
@@ -53,7 +53,7 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）；v
 | 鼓按三段（底鼓/军鼓/踩镲） | ✅ 画谱板鼓区 + 合成鼓组（另有 clap/rim/shaker/toms 由 GM 键映射） |
 | 纯合成、零采样、首按即响 | ✅ 示例已改用合成音色；采样器保留为可选 |
 | 保存音频（Save audio） | ⏳ #16 导出 WAV（我们用 `OfflineAudioContext`，已包含节拍） |
-| 分享链接 | #17 本地实现，待合入 |
+| 分享链接 | ✅ v2.16：#17 本地片段分享（`?song=v1.…`），打开即校验还原；8 小节 200 音符约 5.4 千字符 |
 | 节拍风格 / Busy / Fills / Swing / Tap 速度 / 4-8 小节 | ✅ v2.15：`Project.rhythm` + `Project.loopBars`，合成鼓组自动演奏，传输栏可选 |
 
 ## 已经确认不必再做（避免重复劳动）
@@ -64,6 +64,7 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）；v
 - 播放状态按会话独立、只读成员也可发起播放 —— 已实现并有服务端测试。
 - 合成音色库（v2.12）：12 配方 + 合成鼓组 + 示例迁移 + 旧采样器可选 —— 已实现并有测试。
 - 节拍风格 / Busy / Fills / Swing / Tap 测速 / 4-8 小节循环（v2.15）—— 已实现并有测试。
+- 片段分享链接（v2.16）：`?song=v1.<base64url>` 编码/校验/还原本地工作区 —— 已实现并有测试。
 - M3 协作红线：只读同形、草稿不进快照、`REVISION_CONFLICT`、重连恢复 —— 自动化 + 人工双端均通过。
 
 ## 剩余分工（按组，对应 `docs/agent-prompt.md` 的接力提示词）
@@ -72,7 +73,7 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）；v
 | --- | --- | --- |
 | A | [#23](https://github.com/vigna0733/iart-daw-collab/issues/23) | 旧 issue 对齐 v2、维护 backlog、演示脚本 |
 | B + E | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16)、[#21](https://github.com/vigna0733/iart-daw-collab/issues/21)、[#33](https://github.com/vigna0733/iart-daw-collab/issues/33)、[#34](https://github.com/vigna0733/iart-daw-collab/issues/34) | WAV 导出；音源收尾；合成音色冒烟；SF2 资产去留 |
-| C | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16)、[#17](https://github.com/vigna0733/iart-daw-collab/issues/17) | 工作台导出入口；分享链接（已交专门成员，提示词见 [docs/prompt-share-link.md](prompt-share-link.md)） |
+| C | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16) | 工作台导出入口 |
 | D | [#14](https://github.com/vigna0733/iart-daw-collab/issues/14)、[#15](https://github.com/vigna0733/iart-daw-collab/issues/15)、[#22](https://github.com/vigna0733/iart-daw-collab/issues/22) | 真机验收、帧率实测、工具条拆分 |
 | F | [#18](https://github.com/vigna0733/iart-daw-collab/issues/18) | 房间持久化、`track:mix` 版本 |
 | G | [#19](https://github.com/vigna0733/iart-daw-collab/issues/19)、[#33](https://github.com/vigna0733/iart-daw-collab/issues/33) | PR #8 合入、真实房间 `live:control`、真机传感器 + 音频冒烟 |
