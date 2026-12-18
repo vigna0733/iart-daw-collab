@@ -1,6 +1,6 @@
 # v2 收尾待办与完善清单
 
-> 基线：`main` = `98a7642`，`pnpm test` 192 passed（shared 64 + client 116 + server 12），`pnpm typecheck` / `pnpm build` 通过
+> 基线：`main` = `d1d70c7`，`pnpm test` 202 passed（shared 65 + client 125 + server 12），`pnpm typecheck` / `pnpm build` 通过
 > 总览 issue：[#24 v2 roadmap](https://github.com/vigna0733/iart-daw-collab/issues/24)
 > 相关：[需求规格](requirements.md) · [进度与交接](status.md) · [任务线](v2-taskline.md) · [契约审阅单](drawboard-contract-review.md)
 
@@ -65,6 +65,8 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）；v
 - 合成音色库（v2.12）：12 配方 + 合成鼓组 + 示例迁移 + 旧采样器可选 —— 已实现并有测试。
 - 节拍风格 / Busy / Fills / Swing / Tap 测速 / 4-8 小节循环（v2.15）—— 已实现并有测试。
 - 片段分享链接（v2.16）：`?song=v1.<base64url>` 编码/校验/还原本地工作区 —— 已实现并有测试。
+- 随机乐句生成（v2.17）：画谱板「风格/密度」下拉 + 乐器画像 + 调式色彩 + 原创种子 cell 乐句库 + 鼓轨 groove —— 已实现并有测试。
+- 爵士节拍（v2.17）：`Project.rhythm.style = "jazz"`（8 分反拍 swing，默认 0.55）—— 已实现并有测试。
 - M3 协作红线：只读同形、草稿不进快照、`REVISION_CONFLICT`、重连恢复 —— 自动化 + 人工双端均通过。
 
 ## 剩余分工（按组，对应 `docs/agent-prompt.md` 的接力提示词）

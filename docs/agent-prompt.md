@@ -1,7 +1,7 @@
 # 各组 Agent 接力提示词（v2）
 
 > 用法：把「通用开场白」+ 你所在组的段落整段复制给负责该组的 agent；把 `{{Issue 链接}}` 换成实际 issue。
-> 所有提示词都以 `main` = `98a7642`、`pnpm test` 192 passed（shared 64 + client 116 + server 12）为基线；
+> 所有提示词都以 `main` = `d1d70c7`、`pnpm test` 202 passed（shared 65 + client 125 + server 12）为基线；
 > 如果 main 已经前进，让 agent 先读 `docs/status.md` 的最新快照。
 
 ---
@@ -106,7 +106,7 @@ pnpm typecheck && pnpm test && pnpm build
 ## D 组 · 画谱编辑器
 
 **现状**：`features/drawboard/` 已拆分为 `DrawBoard.ts`（状态/手势）、`board-render.ts`（绘制）、`board-dom.ts`（样式/DOM）、
-`path.ts` 出口 + `types/cells/strokes/edit/density/drums/random`；client 116 条用例；`/drawboard.html`、`/drawboard-perf.html`；
+`path.ts` 出口 + `types/cells/strokes/edit/density/drums/random/phrases`；client 125 条用例；`/drawboard.html`、`/drawboard-perf.html`；
 鼓轨判定同时识别采样器鼓组与新的合成鼓组（`synth:drums`）。
 
 **你的下一步**：

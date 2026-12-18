@@ -1,7 +1,7 @@
 # 项目进度与交接说明（v2）
 
-> 快照：`main` = `98a7642`（PR #39 合并后）
-> 测试：**192 passed**（shared 64 + client 116 + server 12）
+> 快照：`main` = `d1d70c7`（PR #41 合并后）
+> 测试：**202 passed**（shared 65 + client 125 + server 12）
 > 构建：`pnpm typecheck` 0 error，`pnpm build` 通过
 
 这是 v2「画谱编辑器」的进度与交接说明，取代 v1 的同类文档。完整规格见
@@ -87,7 +87,10 @@ Dorian Keys 可编辑（已解锁） / Dorian Lead 草稿），工程调式为 *
   编辑面试听不循环；离线渲染一遍并包含节拍。
 - **片段分享（v2.16，#17）**：本地工作台「分享」把选中有音符片段（音符 + 笔迹 + 轨道名/音色 + 工程 bpm/拍号/网格/PPQ/调式/节拍/循环）
   编码为 `?song=v1.<base64url>`（8 小节 200 音符约 5.4 千字符）；打开链接校验后替换本地工作区（已提交可播放）、持久化并清除 `song` 参数，
-  失败给可读提示且保留原工作区；仅本地工作台有分享入口（房间协作分享不做）。
+  失败给可读提示并保留原工作区；仅本地工作台有分享入口（房间协作分享不做）。
+- **随机乐句（v2.17，#40）**：画谱板工具栏「随机」改为「风格」（旋律/贝斯线/分解和弦/长音铺底/爵士乐句/布鲁斯乐句；鼓轨=鼓点）+「密度」（稀疏/适中/密集）+ 随机按钮；
+  生成按乐器音域/中心、调式稳定/特征/终止度数、乐句语法（动机→应答→变奏→收束、休止、重音）进行，4/4 下旋律/爵士/布鲁斯优先拼接原创种子 cell（`features/drawboard/phrases.ts`），
+  鼓轨按 `Project.rhythm` 风格复用 `BEAT_STYLES` groove；同日节拍风格新增 `jazz`（ride 八分 + 轻 kick/rim，默认 swing 0.55，反拍八分摆动），节拍风格共 10 种。
 
 ---
 
@@ -150,7 +153,7 @@ server/test/          collaboration / m3-collab
 
 ```bash
 pnpm typecheck   # 0 error
-pnpm test        # 192 passed
+pnpm test        # 202 passed
 pnpm build       # 通过
 ```
 
