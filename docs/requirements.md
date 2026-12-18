@@ -312,3 +312,4 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
 | v2.11 | 2026-12-18 | 清空演示工作区（v1–v5 存储清除，storage 升到 v6）；示例工程改为 `Dorian Sketch`：8 小节 D 多利亚、104 BPM、四轨 + 草稿旋律 |
 | v2.12 | 2026-12-18 | 音色引擎复刻 Draw a song 的合成路径：12 种纯合成音色（piano/guitar/strings/flute/trumpet/marimba/bell/chime/synth/choir/bass/drums）+ 合成鼓组（滤波噪声/扫频）；示例音轨改用新合成音色，旧采样器自动迁移；采样器版本打 tag `backup/sampler-v2.11` |
 | v2.13 | 2026-12-18 | 空格在无片段/编辑面收起时控制主播放（打开片段时仍是编辑面试听）；UI 向参考站看齐：中性深色 + 黄色强调、胶囊按钮、大播放键、圆角卡片、统一音色面板；产品决定：节拍风格/加花/Swing/Tap 速度放进后续版本（v3） |
+| v2.14 | 2026-12-18 | LICENSE = MIT（根目录 `LICENSE`，`package.json` 标 `license: MIT`，`THIRD_PARTY_NOTICES.md` 登记第三方库/音源/参考项目）；产品决定：触屏行高无需放大 |
