@@ -62,7 +62,7 @@ pnpm typecheck && pnpm test && pnpm build
 
 - [#23](https://github.com/vigna0733/iart-daw-collab/issues/23)：GitHub #1–#5 仍是 v1 文案，按 v2 现状重写或关闭归档；
 - 维护 `docs/backlog-v2.md`：每周把新发现的问题补进去并标优先级；
-- 推动 4 个待决策项：LICENSE、是否做节拍风格/加花/Swing、空格无片段时的行为、触屏行高（等 #14 结论）；
+- 已决定：节拍风格/加花/Swing/Tap 速度进后续版本（v3）；空格在无片段时控制主播放（v2.13 已实现）；剩余待定：LICENSE、触屏行高（等 #14 结论）；
 - 写演示脚本与"谁在什么状态下看到什么"的用户流程（画 → 试听 → 提交 → 只读 → 播放）。
 
 **不要做**：替 D 设计画布交互细节时脱离 `docs/requirements.md` 的 FR 清单；在没定 LICENSE 前同意引入外部代码。

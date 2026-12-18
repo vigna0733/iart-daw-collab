@@ -70,22 +70,22 @@ const TRACK_PALETTES: Record<TrackColor, TrackPalette> = {
 export function drawTheme(color: TrackColor = "amber"): DrawTheme {
   const palette = TRACK_PALETTES[color];
   return {
-    canvasBg: "#151821",
-    rowWhite: "#1b1f29",
-    rowBlack: "#202532",
+    canvasBg: "#131417",
+    rowWhite: "#1a1b1e",
+    rowBlack: "#1f2024",
     rowAccent: palette.rowAccent,
-    lineLight: "#262c38",
-    lineMedium: "#38404f",
-    lineStrong: "#525d72",
+    lineLight: "#26282c",
+    lineMedium: "#33363c",
+    lineStrong: "#4a4e56",
     note: palette.note,
     noteHi: palette.noteHi,
-    noteEdge: "#0c0f16",
+    noteEdge: "#0f1012",
     stroke: palette.stroke,
     erase: "#ff6b81",
-    text: "#e7e9ef",
-    muted: "#8b93a7",
+    text: "#f1f1ef",
+    muted: "#8f959e",
     accent: palette.accent,
-    clipEnd: "rgba(9, 11, 16, 0.55)",
-    label: "#5c6578"
+    clipEnd: "rgba(9, 10, 12, 0.6)",
+    label: "#5c626b"
   };
 }

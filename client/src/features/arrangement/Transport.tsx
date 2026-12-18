@@ -46,8 +46,9 @@ export function Transport({ project, position, playbackTiming, pending, canPlay,
     <section className="transport" aria-label="传输控制">
       <div className="transport-buttons">
         <button type="button" className="icon-button transport-side" onClick={onRewind} aria-label="回到开头" title="回到开头" disabled={pending}><Rewind size={17} /></button>
-        <button type="button" className={`play-button ${playing ? 'is-playing' : ''}`} onClick={onPlayPause} aria-label={playing ? '暂停' : position.state === 'paused' ? '继续播放' : '播放'} title={playing ? '暂停' : '播放'} disabled={pending || !canPlay}>
-          {playing ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" />}
+        <button type="button" className={`play-button ${playing ? 'is-playing' : ''}`} onClick={onPlayPause} aria-label={playing ? '暂停' : position.state === 'paused' ? '继续播放' : '播放'} title={playing ? '暂停（空格）' : '播放（空格）'} disabled={pending || !canPlay}>
+          <span className="play-icon">{playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}</span>
+          <span className="play-text">{playing ? '暂停' : position.state === 'paused' ? '继续' : '播放'}</span>
         </button>
         <button type="button" className="icon-button transport-side" onClick={onStop} aria-label="停止" title="停止" disabled={pending}><Square size={15} /></button>
       </div>

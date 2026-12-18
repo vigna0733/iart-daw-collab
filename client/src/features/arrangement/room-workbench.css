@@ -1,8 +1,8 @@
 .room-entry, .room-bar {
-  padding: .45rem 1rem;
+  padding: .5rem 1.1rem;
   border-bottom: 1px solid var(--line);
-  background: #222924;
-  color: #ebeee9;
+  background: var(--surface);
+  color: var(--ink);
   font-size: .85rem;
 }
 .room-entry summary { cursor: pointer; width: fit-content; }
@@ -14,14 +14,24 @@
 }
 .room-forms { margin-top: .6rem; }
 .room-forms form { padding: .3rem .6rem .3rem 0; }
-.room-forms label, .room-bar label { display: grid; gap: .2rem; }
+.room-forms label, .room-bar label { display: grid; gap: .2rem; color: var(--muted); font-size: .78rem; }
 .room-entry input, .room-bar input {
   min-width: 0;
   width: 12rem;
-  padding: .25rem .4rem;
-  border: 1px solid #485b4a;
-  border-radius: .25rem;
-  background: #191e1a;
-  color: inherit;
+  padding: .4rem .7rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink);
 }
-.room-forms [role='alert'], .room-bar [role='alert'] { color: #ffadab; }
+.room-forms [role='alert'], .room-bar [role='alert'] { color: var(--danger); }
+.room-entry button, .room-bar button {
+  padding: .42rem .95rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: .82rem;
+  font-weight: 600;
+}
+.room-entry button:hover:not(:disabled), .room-bar button:hover:not(:disabled) { background: var(--surface-3); }
