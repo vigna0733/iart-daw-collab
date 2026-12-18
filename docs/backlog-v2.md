@@ -23,7 +23,7 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）；v
 | # | 事项 | 负责 | 现状与依据 | 验收 |
 | --- | --- | --- | --- | --- |
 | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16) | 导出 WAV | C + E | `offline.ts` 的 `renderSnapshotToBuffer` 已存在，缺 UI 入口；合成音色已兼容离线渲染 | 导出当前一轮，时长/内容正确，不阻塞主线程 |
-| [#17](https://github.com/vigna0733/iart-daw-collab/issues/17) | 分享链接 | C | 参考站有；当前只能靠房间邀请码 | clip + key 编码进 URL，打开即还原并通过校验 |
+| [#17](https://github.com/vigna0733/iart-daw-collab/issues/17) | 分享链接 | C | 本地实现，待合入 | 当前片段及工程节拍设置编码进 URL，打开后校验、还原并可播放 |
 | [#18](https://github.com/vigna0733/iart-daw-collab/issues/18) | 房间持久化 + `track:mix` 版本 | F | 房间在内存，重启即丢；混音最后写入胜出无记录 | 重启可恢复；并发拖音量行为可预测且有测试 |
 | [#19](https://github.com/vigna0733/iart-daw-collab/issues/19) | 传感器表演页合入 | G | PR #8 仍开放，未合入；缺真机验收 | 合入并接真实房间 `live:control`，有真机记录 |
 | [#20](https://github.com/vigna0733/iart-daw-collab/issues/20) | Playwright E2E | H | 画布交互目前只能手测 | 建房 → 画 → 提交 → 只读 → 播放 → 重连 自动化 |
@@ -53,7 +53,7 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）；v
 | 鼓按三段（底鼓/军鼓/踩镲） | ✅ 画谱板鼓区 + 合成鼓组（另有 clap/rim/shaker/toms 由 GM 键映射） |
 | 纯合成、零采样、首按即响 | ✅ 示例已改用合成音色；采样器保留为可选 |
 | 保存音频（Save audio） | ⏳ #16 导出 WAV（我们用 `OfflineAudioContext`，已包含节拍） |
-| 分享链接 | ⏳ #17 |
+| 分享链接 | #17 本地实现，待合入 |
 | 节拍风格 / Busy / Fills / Swing / Tap 速度 / 4-8 小节 | ✅ v2.15：`Project.rhythm` + `Project.loopBars`，合成鼓组自动演奏，传输栏可选 |
 
 ## 已经确认不必再做（避免重复劳动）
