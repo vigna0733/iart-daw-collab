@@ -17,7 +17,7 @@
 | effects | 每轨 chorus/delay/reverb，范围在 `shared/src/validation.ts` 校验 |
 | key（v2.1 / v2.8） | `Project.key?` = `{ root: 0–11, mode }`；`mode` 取 `major/minor/pentatonic/blues` 与五种中古调式 `dorian/phrygian/lydian/mixolydian/locrian`；缺省 = 自由半音。`project:update` 可改，`null` 清除。新建房间默认 `{ root: 0, mode: "pentatonic" }` |
 | strokes（v2.5） | `Clip.strokes?` 是绘制提示：每笔采样点 `{ tick, pitch }`（可小数），上限 64 笔 × 512 点；**不参与播放**，音符仍是唯一真相 |
-| rhythm（v2.15） | `Project.rhythm?` = `{ style, busy, fills, swing }`；`style` 取 `none/pop/hiphop/rock/house/lofi/reggaeton/trap/bhangra`，`swing` 0–0.6；缺省 = 无自动节拍。`project:update` 可改，`null` 清除。新建房间默认 `{ style: "pop", busy: false, fills: true, swing: 0 }` |
+| rhythm（v2.15 / v2.17） | `Project.rhythm?` = `{ style, busy, fills, swing }`；`style` 取 `none/pop/hiphop/rock/house/lofi/jazz/reggaeton/trap/bhangra`（`jazz` 为 v2.17 新增），`swing` 0–0.6（原风格摆反拍十六分，`jazz` 摆反拍八分，见 `beatSwingOffset`）；缺省 = 无自动节拍。`project:update` 可改，`null` 清除。新建房间默认 `{ style: "pop", busy: false, fills: true, swing: 0 }` |
 | loopBars（v2.15） | `Project.loopBars?` = 4 或 8（循环前 4/8 小节直到停止）；缺省 = 从头播放到末尾一次。`PlaybackSnapshot` 会拷贝 `rhythm` 与 `loopBars` |
 | 快照 | `PlaybackSnapshot` 只包含 revision > 0 的音轨，且深拷贝、不可变 |
 | 实时控制 | `live:control` 是临时消息，不进入工程历史 |

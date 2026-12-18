@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createClip, createNote, MAX_CLIP_STROKES } from "@iart/shared";
+import { BEAT_PART_PITCH, createClip, createNote, MAX_CLIP_STROKES } from "@iart/shared";
 import type { Clip, ClipStroke, Note } from "@iart/shared";
 import { createViewport, gridUnit } from "../src/features/pianoroll/grid";
 import {
@@ -559,9 +559,9 @@ describe("surprise generator", () => {
     }
   });
 
-  it("uses the drum zones on drum tracks", () => {
+  it("uses the synthesised drum kit on drum tracks", () => {
     const clip = emptyClip(UNIT * 8);
-    const allowed = new Set(DRUM_ZONES.map((zone) => zone.pitch));
+    const allowed = new Set(Object.values(BEAT_PART_PITCH));
     const notes = randomPattern({
       clip,
       viewport: VIEWPORT,

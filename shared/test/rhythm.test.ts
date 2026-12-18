@@ -4,6 +4,8 @@ import {
   BEAT_STYLES,
   DEFAULT_RHYTHM,
   beatHits,
+  beatSwingKind,
+  beatSwingOffset,
   cloneRhythm,
   createPlaybackSnapshot,
   createProject,
@@ -24,6 +26,7 @@ describe("project rhythm (v2.15)", () => {
       "rock",
       "house",
       "lofi",
+      "jazz",
       "reggaeton",
       "trap",
       "bhangra"
@@ -52,6 +55,11 @@ describe("project rhythm (v2.15)", () => {
     expect(beatHits("pop", true, false, 0, 1)).toContain("hat");
     expect(beatHits("house", false, false, 0, 2)).toContain("ohat");
     expect(beatHits("bhangra", false, false, 0, 4)).toContain("tomHigh");
+    // v2.17 jazz: ride-like 8ths, feathered kick, rim on 2/4, busy adds open-hat/snare.
+    expect(beatHits("jazz", false, false, 0, 0).sort()).toEqual(["hat", "kick"]);
+    expect(beatHits("jazz", false, false, 0, 2)).toEqual(["hat"]);
+    expect(beatHits("jazz", false, false, 0, 4).sort()).toEqual(["hat", "rim"]);
+    expect(beatHits("jazz", true, false, 0, 10).sort()).toEqual(["hat", "ohat"]);
   });
 
   it("plays a fill in the last four 16ths of every fourth bar", () => {
@@ -68,6 +76,7 @@ describe("project rhythm (v2.15)", () => {
   it("keeps the reference swing defaults and GM drum keys", () => {
     expect(styleSwing("hiphop")).toBe(0.25);
     expect(styleSwing("lofi")).toBe(0.35);
+    expect(styleSwing("jazz")).toBe(0.55);
     expect(styleSwing("pop")).toBe(0);
     expect(BEAT_PART_PITCH.kick).toBe(36);
     expect(BEAT_PART_PITCH.snare).toBe(38);
@@ -76,6 +85,22 @@ describe("project rhythm (v2.15)", () => {
     expect(BEAT_PART_PITCH.tomLow).toBe(41);
     expect(BEAT_PART_PITCH.tomMid).toBe(45);
     expect(BEAT_PART_PITCH.tomHigh).toBe(47);
+  });
+
+  it("swings odd 16ths by default and off-beat 8ths in jazz", () => {
+    expect(beatSwingKind("pop")).toBe("16");
+    expect(beatSwingKind("jazz")).toBe("8");
+    expect(beatSwingOffset("pop", 1, 240, 0.5)).toBe(120);
+    expect(beatSwingOffset("pop", 2, 240, 0.5)).toBe(0);
+    expect(beatSwingOffset("pop", 1, 240, 0)).toBe(0);
+    // jazz delays the off-beat 8ths (steps 2, 6, 10, 14) but not odd 16ths.
+    expect(beatSwingOffset("jazz", 0, 240, 0.55)).toBe(0);
+    expect(beatSwingOffset("jazz", 2, 240, 0.55)).toBeCloseTo(132);
+    expect(beatSwingOffset("jazz", 1, 240, 0.55)).toBe(0);
+    expect(beatSwingOffset("jazz", 4, 240, 0.55)).toBe(0);
+    expect(beatSwingOffset("jazz", 6, 240, 0.55)).toBeCloseTo(132);
+    expect(beatSwingOffset("jazz", 2, 240, 0)).toBe(0);
+    expect(isProjectRhythm({ style: "jazz", busy: false, fills: false, swing: 0.55 })).toBe(true);
   });
 
   it("stores rhythm and loopBars on the project and copies them into snapshots", () => {
