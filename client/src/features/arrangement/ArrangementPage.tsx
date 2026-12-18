@@ -45,8 +45,12 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
   const clipSaves = useRef(new Map<string, Promise<void>>());
   const playRequest = useRef<symbol | undefined>(undefined);
   const commitPending = useRef(false);
+  /** Refs for the document-level Space handler (v2.13). */
+  const editorMountedRef = useRef(false);
+  const playPauseRef = useRef<() => void>(() => {});
   const track = project.tracks.find((candidate) => candidate.id === selection?.trackId);
   const clip = track && visibleClips(track).find((candidate) => candidate.id === selection?.clipId);
+  editorMountedRef.current = editorOpen && Boolean(track && clip);
   const bars = projectBars(project);
   const timing: Timing = { bpm: project.bpm, timeSignature: project.timeSignature, grid: project.grid, ppq: project.ppq, key: project.key };
   const barTicks = ticksPerBar(timing.timeSignature, timing.ppq);
@@ -108,6 +112,25 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
       audio.stop();
     };
   }, [audio, room]);
+
+  // v2.13: with no clip editor mounted, Space toggles the main playback. When
+  // the editor is open it owns Space for its own audition (DrawBoard handler).
+  useEffect(() => {
+    function onSpaceKey(event: KeyboardEvent) {
+      if (event.code !== 'Space' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        const tag = target.tagName;
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || target.isContentEditable) return;
+      }
+      if (editorMountedRef.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      playPauseRef.current();
+    }
+    document.addEventListener('keydown', onSpaceKey, true);
+    return () => { document.removeEventListener('keydown', onSpaceKey, true); };
+  }, []);
 
   function report(error: unknown) {
     setNotice({ text: error instanceof Error ? error.message : '操作失败，请重试。', error: true });
@@ -184,6 +207,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
       }
     }
   }
+  playPauseRef.current = playPause;
 
   /**
    * Snapshot for the editor's audition: the whole project as it would play now,
@@ -458,7 +482,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
           ? `播放快照 · ${activeSnapshot.current.tracks.length} 轨（本机）`
           : '播放来源 · 已提交版本'}</div>
       </footer>
-      {helpOpen && <aside className="help-panel"><strong>编排快捷操作</strong><p>双击轨道空白处创建片段。拖动片段移动，拖动右缘调整长度。</p><p>片段获得焦点时，按方向键移动一格，按住 Shift 调整长度。</p><p>点击时间轴定位。在编辑面板里按住拖动即可画出音符（1–5 切换工具，Ctrl+Z 撤销整笔），右击音符删除。</p></aside>}
+      {helpOpen && <aside className="help-panel"><strong>快捷操作</strong><p>空格：没有打开片段时播放/暂停整曲；打开片段时试听该片段。</p><p>双击轨道空白处创建片段。拖动片段移动，拖动右缘调整长度。</p><p>片段获得焦点时，按方向键移动一格，按住 Shift 调整长度。</p><p>点击时间轴定位；在编辑面板里按住拖动即可画出音符（1–5 切换工具，Ctrl+Z 撤销整笔），右击音符删除。</p></aside>}
     </main>
   );
 }

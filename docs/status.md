@@ -78,6 +78,9 @@ Dorian Keys 可编辑（已解锁） / Dorian Lead 草稿），工程调式为 *
   鼓组用滤波噪声 + 扫频），新增 12 种配方：piano / guitar / strings / flute / trumpet / marimba /
   bell / chime / synth / choir / bass / drums；示例工程改用新音色，旧存档里的采样器自动迁移；
   采样器版本留在 tag `backup/sampler-v2.11`。
+- **空格（v2.13）**：没有打开片段或编辑面收起时，空格播放/暂停主传输；打开片段时仍是编辑面试听。
+- **UI（v2.13）**：中性深色 + 黄色强调（参考站配色），胶囊按钮、大播放键、圆角卡片、统一音色面板。
+- **产品决定（v2.13）**：节拍风格 / 加花 / Swing / Tap 速度放进后续版本（v3）；LICENSE 与触屏行高待定。
 
 ---
 
