@@ -1,7 +1,7 @@
 # 项目进度与交接说明（v2）
 
-> 快照：`main` = `cd949ca`（PR #36 合并后）
-> 测试：**158 passed**（shared 58 + client 89 + server 11）
+> 快照：`main` = `c47d893`（PR #37 合并后）
+> 测试：**174 passed**（shared 64 + client 98 + server 12）
 > 构建：`pnpm typecheck` 0 error，`pnpm build` 通过
 
 这是 v2「画谱编辑器」的进度与交接说明，取代 v1 的同类文档。完整规格见
@@ -146,7 +146,7 @@ server/test/          collaboration / m3-collab
 
 ```bash
 pnpm typecheck   # 0 error
-pnpm test        # 158 passed
+pnpm test        # 174 passed
 pnpm build       # 通过
 ```
 

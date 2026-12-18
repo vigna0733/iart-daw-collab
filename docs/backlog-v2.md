@@ -1,6 +1,6 @@
 # v2 收尾待办与完善清单
 
-> 基线：`main` = `cd949ca`，`pnpm test` 158 passed（shared 58 + client 89 + server 11），`pnpm typecheck` / `pnpm build` 通过
+> 基线：`main` = `c47d893`，`pnpm test` 174 passed（shared 64 + client 98 + server 12），`pnpm typecheck` / `pnpm build` 通过
 > 总览 issue：[#24 v2 roadmap](https://github.com/vigna0733/iart-daw-collab/issues/24)
 > 相关：[需求规格](requirements.md) · [进度与交接](status.md) · [任务线](v2-taskline.md) · [契约审阅单](drawboard-contract-review.md)
 
