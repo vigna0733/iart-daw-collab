@@ -95,9 +95,9 @@ pnpm typecheck && pnpm test && pnpm build
 
 **你的下一步**：
 
-- [#17](https://github.com/vigna0733/iart-daw-collab/issues/17)：分享链接（clip + key 编码进 URL，打开即还原）；
+- [#17](https://github.com/vigna0733/iart-daw-collab/issues/17)：分享链接 —— **已交给专门成员实现，专用提示词见 [docs/prompt-share-link.md](prompt-share-link.md)**（本组提示词不再重复展开）；
 - [#16](https://github.com/vigna0733/iart-daw-collab/issues/16)：工作台上的「导出当前一轮」按钮；
-- 解决"无片段打开时空格归谁"（待产品定）：现在空格只在编辑器挂载时控制试听。
+- 空格归属已定并实现（v2.13）：没有打开片段或编辑面收起时空格控制主播放；打开片段时是编辑面试听。
 
 **不要做**：直接读草稿去播放（必须走 `PlaybackSnapshot`）；把试听位置写进主传输的 `position`（v2.7 的教训）。
 
@@ -106,7 +106,7 @@ pnpm typecheck && pnpm test && pnpm build
 ## D 组 · 画谱编辑器
 
 **现状**：`features/drawboard/` 已拆分为 `DrawBoard.ts`（状态/手势）、`board-render.ts`（绘制）、`board-dom.ts`（样式/DOM）、
-`path.ts` 出口 + `types/cells/strokes/edit/density/drums/random`；client 89 条用例；`/drawboard.html`、`/drawboard-perf.html`；
+`path.ts` 出口 + `types/cells/strokes/edit/density/drums/random`；client 98 条用例；`/drawboard.html`、`/drawboard-perf.html`；
 鼓轨判定同时识别采样器鼓组与新的合成鼓组（`synth:drums`）。
 
 **你的下一步**：

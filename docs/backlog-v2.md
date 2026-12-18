@@ -70,9 +70,9 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）；v
 
 | 组 | 剩余 issue | 一句话目标 |
 | --- | --- | --- |
-| A | [#23](https://github.com/vigna0733/iart-daw-collab/issues/23) | 旧 issue 对齐 v2、维护 backlog、推动 4 个决策项、演示脚本 |
+| A | [#23](https://github.com/vigna0733/iart-daw-collab/issues/23) | 旧 issue 对齐 v2、维护 backlog、演示脚本 |
 | B + E | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16)、[#21](https://github.com/vigna0733/iart-daw-collab/issues/21)、[#33](https://github.com/vigna0733/iart-daw-collab/issues/33)、[#34](https://github.com/vigna0733/iart-daw-collab/issues/34) | WAV 导出；音源收尾；合成音色冒烟；SF2 资产去留 |
-| C | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16)、[#17](https://github.com/vigna0733/iart-daw-collab/issues/17) | 工作台导出入口；分享链接 |
+| C | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16)、[#17](https://github.com/vigna0733/iart-daw-collab/issues/17) | 工作台导出入口；分享链接（已交专门成员，提示词见 [docs/prompt-share-link.md](prompt-share-link.md)） |
 | D | [#14](https://github.com/vigna0733/iart-daw-collab/issues/14)、[#15](https://github.com/vigna0733/iart-daw-collab/issues/15)、[#22](https://github.com/vigna0733/iart-daw-collab/issues/22) | 真机验收、帧率实测、工具条拆分 |
 | F | [#18](https://github.com/vigna0733/iart-daw-collab/issues/18) | 房间持久化、`track:mix` 版本 |
 | G | [#19](https://github.com/vigna0733/iart-daw-collab/issues/19)、[#33](https://github.com/vigna0733/iart-daw-collab/issues/33) | PR #8 合入、真实房间 `live:control`、真机传感器 + 音频冒烟 |
