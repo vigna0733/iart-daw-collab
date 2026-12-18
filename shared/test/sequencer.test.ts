@@ -5,6 +5,7 @@ import {
   SEQUENCER_STEPS,
   SEQUENCER_TRACKS,
   advanceSequencerBar,
+  applySequencerDraw,
   canControlJamGlobal,
   canControlJamTrack,
   canJoinJamTrack,
@@ -22,6 +23,8 @@ import {
   regenerateSequencerPatterns,
   sequencerChordFromRoot,
   sequencerDegreeLabel,
+  sequencerDrawStride,
+  sequencerNearestNote,
   sequencerScaleNotes,
   validateSequencerState,
   type SequencerState
@@ -194,6 +197,140 @@ describe("v3 live jam sequencer model", () => {
       }
     }
     expect(validateSequencerState(harmonic)).toEqual({ ok: true, errors: [] });
+  });
+
+  it("derives hand-drawing density from the lane and snaps to the mode", () => {
+    expect(sequencerDrawStride("melody", 0.32)).toBe(2);
+    expect(sequencerDrawStride("melody", 0.1)).toBe(4);
+    expect(sequencerDrawStride("melody", 0.6)).toBe(1);
+    expect(sequencerDrawStride("chords", 0.16)).toBe(4);
+    expect(sequencerDrawStride("chords", 0.3)).toBe(2);
+    expect(sequencerDrawStride("chords", 0.6)).toBe(1);
+    expect(sequencerDrawStride("bass", 0.26)).toBe(2);
+    expect(sequencerDrawStride("melody", Number.NaN)).toBe(4);
+
+    // C Dorian in the melody octave pool [4, 5]: C D Eb F G A Bb.
+    const notes = sequencerScaleNotes(0, "dorian", [4, 5]);
+    expect(sequencerNearestNote(notes, 63)).toBe(63); // Eb4 is in the mode
+    expect(sequencerNearestNote(notes, 61)).toBe(60); // C#4 → C4 (lower on tie)
+    expect(sequencerNearestNote(notes, 64)).toBe(63); // E4 → Eb4
+    expect(sequencerNearestNote([], 60)).toBeNull();
+  });
+
+  it("turns a hand-drawn stroke into density-thinned, interpolated steps", () => {
+    const state = fresh(5);
+    const empty = state.patterns.melody.map(() => ({ active: false, notes: [], vel: 0.7 }));
+    // Seed an odd-step note inside the future stroke: the stroke owns the
+    // columns it crosses and the stride-skipped column must be cleared.
+    const seeded = empty.map((step, index) =>
+      index === 1 ? { active: true, notes: [60], vel: 0.7 } : step
+    );
+    // melody density default 0.32 => stride 2; draw D4 (62) → D5 (74) over steps 0–15.
+    const next = applySequencerDraw("melody", state, seeded, [
+      { step: 0, midi: 62 },
+      { step: 15, midi: 74 }
+    ]);
+    const active = next.map((step, index) => ({ index, step })).filter(({ step }) => step.active);
+    expect(active.map(({ index }) => index)).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 15]);
+    const pool = new Set(sequencerScaleNotes(0, "dorian", [4, 5]));
+    for (const { step } of active) {
+      expect(step.notes).toHaveLength(1);
+      expect(pool.has(step.notes[0]!)).toBe(true);
+    }
+    expect(next[0]?.notes[0]).toBe(62);
+    expect(next[15]?.notes[0]).toBe(74);
+    expect(next[8]?.notes[0]).toBeGreaterThan(65);
+    expect(next[8]?.notes[0]).toBeLessThan(72);
+    expect(next[1]?.active).toBe(false);
+    expect(next[1]?.notes).toEqual([]);
+    expect(validateSequencerState({ ...state, patterns: { ...state.patterns, melody: next } }))
+      .toEqual({ ok: true, errors: [] });
+    // The stroke replaces the columns it crosses; skipped columns are cleared,
+    // while columns outside the stroke are left as they were.
+    expect(next[1]?.active).toBe(false);
+    expect(next[1]?.notes).toEqual([]);
+    const outside = seeded.map((step, index) =>
+      index === 15 ? { ...step, active: true, notes: [74], vel: 0.7 } : step
+    );
+    const partial = applySequencerDraw("melody", state, outside, [
+      { step: 4, midi: 64 },
+      { step: 6, midi: 65 }
+    ]);
+    expect(partial[1]?.active).toBe(true); // outside 4–6 → untouched
+    expect(partial[5]?.active).toBe(false); // inside 4–6 but skipped by stride 2 → cleared
+    expect(partial[4]?.active).toBe(true);
+    expect(partial[6]?.active).toBe(true);
+    expect(partial[15]?.active).toBe(true);
+    expect(partial[15]?.notes).toEqual([74]);
+    // The source array is not mutated.
+    expect(empty.every((step) => !step.active)).toBe(true);
+
+    // Dense lane: stride 1 writes every covered step.
+    const denseState = {
+      ...state,
+      tracks: { ...state.tracks, melody: { ...state.tracks.melody, density: 0.8 } }
+    };
+    const dense = applySequencerDraw("melody", denseState, empty, [
+      { step: 3, midi: 62 },
+      { step: 6, midi: 67 }
+    ]);
+    expect(dense.map((step, index) => (step.active ? index : -1)).filter((index) => index >= 0)).toEqual([3, 4, 5, 6]);
+
+    // Sparse chords: stride 4, roots build diatonic triads inside the chord pool.
+    const chordEmpty = state.patterns.chords.map(() => ({ active: false, notes: [], vel: 0.5 }));
+    const chords = applySequencerDraw("chords", state, chordEmpty, [
+      { step: 1, midi: 50 },
+      { step: 14, midi: 62 }
+    ]);
+    const chordActive = chords
+      .map((step, index) => ({ index, step }))
+      .filter(({ step }) => step.active);
+    expect(chordActive.map(({ index }) => index)).toEqual([1, 4, 8, 12, 14]);
+    const chordPool = new Set(sequencerScaleNotes(0, "dorian", [3, 4]));
+    for (const { step } of chordActive) {
+      expect(step.notes.length).toBeGreaterThanOrEqual(2);
+      expect(step.notes.length).toBeLessThanOrEqual(3);
+      expect(step.notes[0]).toBeDefined();
+      for (const note of step.notes) {
+        expect(chordPool.has(note)).toBe(true);
+      }
+    }
+    expect(chords[1]?.notes).toEqual([50, 53, 57]);
+    expect(validateSequencerState({ ...state, patterns: { ...state.patterns, chords } }))
+      .toEqual({ ok: true, errors: [] });
+  });
+
+  it("toggles a single clicked step and snaps out-of-scale pitches", () => {
+    const state = fresh(6);
+    const single = state.patterns.melody.map(() => ({ active: false, notes: [], vel: 0.7 }));
+    const on = applySequencerDraw(
+      "melody",
+      state,
+      single,
+      [{ step: 4, midi: 61 }],
+      { toggle: true }
+    );
+    expect(on[4]).toMatchObject({ active: true, notes: [60], vel: 0.7 });
+    const off = applySequencerDraw("melody", state, on, [{ step: 4, midi: 60 }], { toggle: true });
+    expect(off[4]).toMatchObject({ active: false, notes: [], vel: 0.7 });
+    // Clicking a different pitch replaces the note instead of clearing it.
+    const replaced = applySequencerDraw("melody", state, on, [{ step: 4, midi: 67 }], { toggle: true });
+    expect(replaced[4]).toMatchObject({ active: true, notes: [67] });
+
+    // Chords: clicking the root clears; clicking another tone re-roots the chord.
+    const chord = applySequencerDraw(
+      "chords",
+      state,
+      single,
+      [{ step: 2, midi: 50 }],
+      { toggle: true }
+    );
+    expect(chord[2]?.notes).toEqual([50, 53, 57]);
+    const chordOff = applySequencerDraw("chords", state, chord, [{ step: 2, midi: 50 }], { toggle: true });
+    expect(chordOff[2]).toMatchObject({ active: false, notes: [] });
+    const reRooted = applySequencerDraw("chords", state, chord, [{ step: 2, midi: 53 }], { toggle: true });
+    expect(reRooted[2]?.notes[0]).toBe(53);
+    expect(reRooted[2]?.notes.length).toBeGreaterThanOrEqual(2);
   });
 
   it("patches track controls, steps and instruments with validation", () => {

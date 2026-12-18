@@ -1079,6 +1079,172 @@ export function randomizeSequencer(
   return regenerateSequencerPatterns(state, random, [scope], { resetHarmonic: false });
 }
 
+/* ---------------------------------------------------- step drawing (v3.1) */
+
+export interface SequencerDrawPoint {
+  /** Step column 0–15 (clamped/rounded). */
+  step: number;
+  /** Drawn pitch (MIDI, snapped to the lane's mode-constrained octave pool). */
+  midi: number;
+}
+
+/**
+ * How many step columns a hand-drawn stroke keeps, derived from the lane's
+ * density slider: 4 = quarter notes (every 4th step), 2 = eighth notes,
+ * 1 = sixteenth notes. A stroke's endpoints are always kept, so even sparse
+ * drawings land their first and last pitch. This keeps gestures from turning
+ * into a solid 16th-note wall and makes Density double as "笔触落点密度".
+ */
+export function sequencerDrawStride(
+  track: SequencerMelodicTrackId,
+  density: number
+): 1 | 2 | 4 {
+  const value = Number.isFinite(density) ? Math.max(0, Math.min(1, density)) : 0;
+  const sparseBelow = track === "chords" ? 0.25 : 0.2;
+  const mediumBelow = track === "chords" ? 0.5 : 0.45;
+  if (value < sparseBelow) return 4;
+  if (value < mediumBelow) return 2;
+  return 1;
+}
+
+/** Nearest allowed scale note (ties resolve to the lower pitch). */
+export function sequencerNearestNote(
+  notes: readonly number[],
+  midi: number
+): number | null {
+  if (notes.length === 0) {
+    return null;
+  }
+  let best = notes[0]!;
+  let bestDistance = Math.abs(best - midi);
+  for (const note of notes) {
+    const distance = Math.abs(note - midi);
+    if (distance < bestDistance || (distance === bestDistance && note < best)) {
+      best = note;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+/**
+ * v3.1 step piano-roll input: turns a click or a hand-drawn stroke into
+ * sequencer steps for a melodic lane.
+ *
+ * - Pitches snap to `sequencerScaleNotes(currentJamRoot(state), state.scale,
+ *   SEQUENCER_OCTAVES[track])`, i.e. the current mode and the lane's octave pool.
+ * - Between visited columns the pitch is interpolated linearly.
+ * - Interior columns keep the lane's draw stride (`sequencerDrawStride`), the
+ *   first/last visited columns are always written.
+ * - `toggle: true` handles a single click on one cell: clicking the active
+ *   note/root again clears the step, clicking another pitch writes it.
+ * - Chords store `sequencerChordFromRoot` (root + third + fifth) at the snapped
+ *   root; melody/bass store one note.
+ * Existing velocity is kept; newly activated steps use `DEFAULT_STEP_VELOCITY`.
+ */
+export function applySequencerDraw(
+  track: SequencerMelodicTrackId,
+  state: Pick<SequencerState, "key" | "scale" | "drift" | "tracks">,
+  currentSteps: readonly SequencerStep[],
+  points: readonly SequencerDrawPoint[],
+  options: { toggle?: boolean } = {}
+): SequencerStep[] {
+  const result: SequencerStep[] = currentSteps.map((step) => ({
+    ...step,
+    notes: [...step.notes]
+  }));
+  const scaleNotes = sequencerScaleNotes(
+    currentJamRoot(state),
+    state.scale,
+    SEQUENCER_OCTAVES[track]
+  );
+  if (scaleNotes.length === 0) {
+    return result;
+  }
+  const normalized = points
+    .filter((point) => Number.isFinite(point.step) && Number.isFinite(point.midi))
+    .map((point) => ({
+      step: Math.max(0, Math.min(SEQUENCER_STEPS - 1, Math.round(point.step))),
+      midi: Math.max(24, Math.min(108, Math.round(point.midi)))
+    }));
+  if (normalized.length === 0) {
+    return result;
+  }
+
+  const writeStep = (index: number, midi: number): void => {
+    const note = sequencerNearestNote(scaleNotes, midi);
+    if (note === null) {
+      return;
+    }
+    const current = result[index]!;
+    result[index] = {
+      active: true,
+      notes:
+        track === "chords" ? sequencerChordFromRoot(scaleNotes, note) : [note],
+      vel: current.vel > 0 ? current.vel : DEFAULT_STEP_VELOCITY[track]
+    };
+  };
+
+  if (options.toggle) {
+    const point = normalized[0]!;
+    const current = result[point.step]!;
+    const root = current.notes[0];
+    const note = sequencerNearestNote(scaleNotes, point.midi);
+    if (current.active && root !== undefined && note !== null && root === note) {
+      result[point.step] = { active: false, notes: [], vel: current.vel };
+    } else {
+      writeStep(point.step, point.midi);
+    }
+    return result;
+  }
+
+  // Last pitch drawn in each column, interpolated across skipped columns.
+  const known = new Map<number, number>();
+  for (const point of normalized) {
+    known.set(point.step, point.midi);
+  }
+  const visited = [...known.keys()].sort((a, b) => a - b);
+  const start = visited[0]!;
+  const end = visited[visited.length - 1]!;
+  const pitchAt = (step: number): number => {
+    const exact = known.get(step);
+    if (exact !== undefined) {
+      return exact;
+    }
+    let lower = visited[0]!;
+    let upper = visited[visited.length - 1]!;
+    for (const column of visited) {
+      if (column <= step) lower = column;
+      if (column >= step) {
+        upper = column;
+        break;
+      }
+    }
+    if (lower === upper) {
+      return known.get(lower)!;
+    }
+    const fraction = (step - lower) / (upper - lower);
+    return known.get(lower)! + (known.get(upper)! - known.get(lower)!) * fraction;
+  };
+  const stride = sequencerDrawStride(
+    track,
+    state.tracks[track]?.density ?? 0.3
+  );
+  for (let step = start; step <= end; step += 1) {
+    if (step !== start && step !== end && step % stride !== 0) {
+      // A stroke owns the columns it crosses: interior columns skipped by the
+      // density stride are cleared so a sparse gesture replaces a dense
+      // pattern instead of leaving the old notes mixed in (better listening).
+      if (result[step]!.active) {
+        result[step] = { active: false, notes: [], vel: result[step]!.vel };
+      }
+      continue;
+    }
+    writeStep(step, pitchAt(step));
+  }
+  return result;
+}
+
 /* ------------------------------------------------------------ permissions */
 
 export function jamSeatHolder(

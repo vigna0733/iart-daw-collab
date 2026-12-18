@@ -3,13 +3,8 @@ import {
   CHORD_INSTRUMENTS,
   DEFAULT_STEP_VELOCITY,
   MELODY_INSTRUMENTS,
-  SEQUENCER_OCTAVES,
   canControlJamTrack,
-  currentJamRoot,
-  midiToNoteName,
-  sequencerChordFromRoot,
-  sequencerDegreeLabel,
-  sequencerScaleNotes
+  sequencerDrawStride
 } from "@iart/shared";
 import type {
   SequencerDrumTrackId,
@@ -22,6 +17,7 @@ import type {
 import { Fragment } from "react";
 import type { CSSProperties } from "react";
 import { JamSlider } from "./JamSlider";
+import { StepPianoRoll } from "./StepPianoRoll";
 import { DRUM_INDEX, LANE_COLORS, MELODIC_INDEX, laneLabel } from "./jam-meta";
 import type { TrackNumericField } from "./jam-meta";
 
@@ -173,22 +169,14 @@ function LaneHeader({
   );
 }
 
-function noteTooltip(
-  rootPc: number,
-  scale: SequencerState["scale"],
-  step: SequencerStep,
-  isChord: boolean
-): string {
-  const first = step.notes[0];
-  if (!step.active || first === undefined) return "空";
-  if (isChord) {
-    return `和弦 ${step.notes.map((note) => midiToNoteName(note)).join(" + ")}`;
-  }
-  return `音符 ${midiToNoteName(first)} · ${sequencerDegreeLabel(rootPc, scale, first)}`;
-}
-
 function sliderPercent(value: number): number {
   return Math.round(value * 100);
+}
+
+/** Current hand-draw landing interval (Density slider → stride 1/2/4 steps). */
+function drawStrideLabel(track: SequencerMelodicTrackId, density: number): string {
+  const stride = sequencerDrawStride(track, density);
+  return stride === 4 ? "1/4" : stride === 2 ? "1/8" : "1/16";
 }
 
 export function MelodicTrackRow({
@@ -209,31 +197,8 @@ export function MelodicTrackRow({
   const trackState = state.tracks[track];
   const steps = state.patterns[track];
   const controlling = canControlJamTrack(state, track, selfId);
-  const rootPc = currentJamRoot(state);
-  const scaleNotes = sequencerScaleNotes(rootPc, state.scale, SEQUENCER_OCTAVES[track]);
   const seatState = seatStateOf(state.seats[track], selfId);
-  const isChord = track === "chords";
-
-  function handleStepNote(stepIndex: number, raw: string): void {
-    if (!controlling) return;
-    const current = steps[stepIndex];
-    if (!current) return;
-    let nextStep: SequencerStep;
-    if (raw === "") {
-      nextStep = { active: false, notes: [], vel: current.vel };
-    } else {
-      const midi = Number(raw);
-      if (!Number.isFinite(midi)) return;
-      nextStep = {
-        active: true,
-        notes: isChord ? sequencerChordFromRoot(scaleNotes, midi) : [midi],
-        vel: current.vel > 0 ? current.vel : DEFAULT_STEP_VELOCITY[track]
-      };
-    }
-    const nextSteps = steps.map((step, index) => (index === stepIndex ? nextStep : step));
-    onPatch(track, { steps: nextSteps }, `调整 ${label} 步进`);
-  }
-
+  const strideLabel = drawStrideLabel(track, trackState.density);
   const readonlyHint = "加入操控后可编辑";
 
   return (
@@ -272,7 +237,7 @@ export function MelodicTrackRow({
           label="Density"
           value={sliderPercent(trackState.density)}
           ariaLabel={`${label} Density 密度`}
-          title={controlling ? "自动生成的音符密度（0–100）" : readonlyHint}
+          title={controlling ? "自动生成密度 & 手绘落笔间隔（0–100）" : readonlyHint}
           display={String(sliderPercent(trackState.density))}
           disabled={!controlling}
           onChange={(value) => onSlider(track, "density", value / 100)}
@@ -339,65 +304,23 @@ export function MelodicTrackRow({
       </div>
 
       <div className="jam-steps-wrap">
-        <div className="jam-steps jam-steps--melodic" role="group" aria-label={`${label} 16 步音序`}>
-          {steps.map((step, stepIndex) => {
-            const isCurrent = currentStep === stepIndex;
-            const first = step.notes[0];
-            const hasNote = step.active && first !== undefined;
-            const value = hasNote ? String(first) : "";
-            const extra =
-              hasNote && first !== undefined && !scaleNotes.includes(first) ? first : undefined;
-            const noteText = noteTooltip(rootPc, state.scale, step, isChord);
-            const tip = `第 ${stepIndex + 1} 步 · ${noteText}${isCurrent ? " · 播放中" : ""}`;
-            const cellClass = `jam-step jam-step--melodic${step.active ? " is-active" : ""}${isCurrent ? " is-current" : ""}${controlling ? "" : " is-readonly"}`;
-            return (
-              <Fragment key={stepIndex}>
-                {stepIndex > 0 && stepIndex % 4 === 0 ? (
-                  <span className="jam-beat-gap" aria-hidden="true" />
-                ) : null}
-                <div
-                  className={cellClass}
-                  title={tip}
-                  role={controlling ? undefined : "img"}
-                  aria-label={
-                    controlling
-                      ? undefined
-                      : `${label} 第 ${stepIndex + 1} 步：${noteText}${isCurrent ? "（播放中）" : ""}`
-                  }
-                >
-                  {controlling ? (
-                    <select
-                      className="jam-step-select"
-                      value={value}
-                      aria-label={`${label} 第 ${stepIndex + 1} 步：${noteText}`}
-                      title={tip}
-                      onChange={(event) => handleStepNote(stepIndex, event.target.value)}
-                    >
-                      <option value="">—</option>
-                      {extra !== undefined && (
-                        <option value={String(extra)}>
-                          {sequencerDegreeLabel(rootPc, state.scale, extra)}
-                        </option>
-                      )}
-                      {scaleNotes.map((midi) => (
-                        <option key={midi} value={String(midi)} title={midiToNoteName(midi)}>
-                          {sequencerDegreeLabel(rootPc, state.scale, midi)}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <span className="jam-step-static" aria-hidden="true">
-                      {hasNote && first !== undefined
-                        ? sequencerDegreeLabel(rootPc, state.scale, first)
-                        : ""}
-                    </span>
-                  )}
-                </div>
-              </Fragment>
-            );
-          })}
-        </div>
+        <StepPianoRoll
+          track={track}
+          state={state}
+          steps={steps}
+          currentStep={currentStep}
+          controlling={controlling}
+          onChange={(next) => onPatch(track, { steps: next }, `手绘/点选 ${label} 步进`)}
+          label={label}
+        />
       </div>
+      <p className="jam-roll-hint">
+        {controlling
+          ? track === "chords"
+            ? `点按选和弦根音 · 拖动写和弦进行 · 再点根音取消 · 当前落笔 ${strideLabel} 音符`
+            : `点按落音 · 按住拖动绘制 · 再点当前音取消 · 落笔间隔跟随 Density（1/4 · 1/8 · 1/16 音符）· 当前 ${strideLabel} 音符`
+          : "加入操控后可手绘/点选"}
+      </p>
     </article>
   );
 }

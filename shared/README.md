@@ -30,7 +30,7 @@ src/model.ts       类型、工厂、commitTrack、createPlaybackSnapshot、clon
 src/scale.ts       MusicalKey、音阶集合、吸附、标签与选择值解析
 src/time.ts        tick ↔ 秒 / 拍 / 小节，网格换算，吸附
 src/validation.ts  运行时校验（稳定错误码 + JSON path；含 INVALID_KEY / INVALID_STROKE）
-src/sequencer.ts   v3 实时音序器模型：SequencerState、scale/音符/和弦工具、modal-16 生成/漂移/随机、patch、validateSequencerState、权限
+src/sequencer.ts   v3 实时音序器模型：SequencerState、scale/音符/和弦工具、modal-16 生成/漂移/随机、步进钢琴窗手绘 `applySequencerDraw` / `sequencerDrawStride`、patch、validateSequencerState、权限
 src/protocol.ts    WS 客户端/服务端消息联合类型与守卫（project:update 带可选 key；jam:join/leave/track/global/randomize/state）
 ```
 
@@ -75,6 +75,7 @@ validateProject({ ...project, tracks: [committed] }); // { ok: true, errors: [] 
 - `Clip.strokes` 存在时：id 唯一、tool ∈ free|line|steps|dots、点数 1–512、`tick ∈ [0, clip.duration]`、`pitch ∈ [0, 127]`（否则 `INVALID_STROKE` / `OUT_OF_RANGE`）；
 - `cloneContent` / `cloneStrokes` 深拷贝笔迹，快照与编辑器不共享数组。
 - `validateSequencerState`：8 条轨 × 16 步完整存在；`level/density/vel/fx ∈ 0…1`，`lpVal/revVal/dlyVal/spreadVal ∈ 0…100`；`bpm ∈ 50…160`、`key ∈ 0…11`、调式/乐器/进行/随机范围枚举；音高 MIDI 24–108、旋律/贝斯每步至多 1 个音、和弦至多 4 个音且不重复、鼓轨不带音；激活的旋律/和弦/贝斯步必须有音；座位为 `null` 或用户 id；`advanceSequencerBar` 只改未占用轨、占用轨与冻结状态下不改 pattern。
+- 步进手绘（v3.1）：`applySequencerDraw(track, state, steps, points, { toggle? })` 不修改传入数组；音高吸附到 `sequencerScaleNotes(currentJamRoot(state), state.scale, SEQUENCER_OCTAVES[track])`；跨列线性插值；按 `sequencerDrawStride(track, density)`（4 / 2 / 1 步）抽稀内部落点并始终保留笔触首尾；`toggle:true` 时再次点击已激活音/根音会清空该步；和弦写入 `sequencerChordFromRoot`（根音+三度+五度）。
 
 ## 脚本
 
