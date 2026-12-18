@@ -1,7 +1,7 @@
 # 项目进度与交接说明（v2）
 
-> 快照：`main` = `1141243`（PR #47 合并后）
-> 测试：**254 passed**（shared 80 + client 156 + server 18）
+> 快照：`main` = `be746cd`（PR #49 合并后）
+> 测试：**270 passed**（shared 80 + client 172 + server 18）
 > 构建：`pnpm typecheck` 0 error，`pnpm build` 通过
 
 这是 v2「画谱编辑器」的进度与交接说明，取代 v1 的同类文档。完整规格见
@@ -97,6 +97,7 @@ v3 默认页面没有房间时是本地自动演奏（点击任意处即开声�
   客户端 `/` 首次手势即自动演奏（本地模式由浏览器内同一 bar 时钟演化），协议新增 `jam:*`（`PROTOCOL_VERSION` 仍为 1），`POST /rooms` 接受 `kind: "daw" | "jam"`（缺省 daw）；
   原 v2 工作台完整保留在 `/daw.html`，旧 `/?song=v1…` 自动转发。实现见 `shared/src/sequencer.ts`、`server/src/jam.ts`、`client/src/features/jam/`、`client/src/audio/jam*.ts`。
 - **步进钢琴窗与音色微调（v3.1，#46）**：旋律/和弦/贝斯的 16 步下拉改为受当前调式约束的步进钢琴窗（`StepPianoRoll`）：点选落音/和弦根音（再点取消）、按住拖动自由绘制（跨列插值、按 Density 步距 4/2/1 抽稀、首尾保留、覆盖列重写且跳过列清空、实时预览松手提交一次）；行集合并入已存调外音符并标记；只读成员可看不可改，鼓轨保持点击开关。音色：MonoSynth 类（Supersaw/Juno/Acid303 + 全部 7 贝斯）单音快速换音，Fretless 0.07s / Acid 0.08s 滑音；ELECTRIC 改用 modal-16 三角波 MonoSynth；PIANO 改为更亮多分音 jam 钢琴；复用 kit 的 Rhodes/Vibes/Bells/Melltron/Wurly/Kalimba/暖垫做电平配平。实现见 `shared/src/sequencer.ts`（`applySequencerDraw` / `sequencerDrawStride`）、`client/src/features/jam/StepPianoRoll.tsx`、`client/src/audio/jam-voices.ts`。
+- **演化时序对齐与音色/鼓组重做（v3.2，#48）**：生成/漂移公式与 modal-16 一致，问题在生效时序 —— `client/src/audio/jam-patterns.ts` 的 `planSequencerPatternSync` 区分已占轨（即时）与自动轨（排队到下一小节），`JamEngine` 在调度小节第 0 步前应用排队 pattern，本地 `LocalJamRoom` 只在播放时走 bar 时钟（tick 提前 250 ms，`JamRoom.setPlaying`），`advanceSequencerBar` 和声位置在漂移点始终推进。`audio/jam-voices.ts` 不再借用 kit，按 Tone.js 14.7.77 细节自写全部 25 音色（部分波 PeriodicWave、fat 堆叠、−24 dB 双二阶级联、真 FM/AM、11 分音钢琴）；鼓组 808/909 化（kick 52 Hz 鼓体 + 215→52 Hz/60 ms 下潜 + 580 ms 衰减 + 3 ms 敲击 + tanh，旧 4.2 kHz 扫频“激光”根因是误用 Tone `MembraneSynth.octaves` 的 2^octaves 而非倍数；snare 双模态 + 噪声；hat 6 个非谐方波；clap 4 连击 + 空气层；`JAM_DRUM_PROFILES`）。
 - **Modal 16 参考版（v2.18，#42）**：音色与听感设计参考 [modal-16](https://github.com/madmonk13/modal-16)（MIT，已在 `THIRD_PARTY_NOTICES.md` 登记）；
   新增 8 种合成音色（vibes / rhodes / wurly / kalimba / bells / mellotron / warm-pad / electric-bass，FM/AM/三角波 + modal-16 包络/滤波/音量）；
   主控链改为低通 8.2k → 轻 tanh 饱和 → 房间混响（3.2s / 14%）→ 磁带抖动（0.55Hz）→ 压缩（-16dB 4:1）→ 0.82 增益 → 安全限幅（引擎与离线共用 `audio/master.ts`）；
@@ -138,12 +139,13 @@ client/src/features/jam/
   SequencerPage.tsx   16 步 × 8 轨页面、全局/轨道控制、键盘演奏、自动开声
   StepPianoRoll.tsx   调式约束的步进钢琴窗（点选/手绘、实时预览、只读展示）
   SequencerTrackRow.tsx / JamSlider.tsx / jam-meta.ts / jam.css
-  local-jam-room.ts   本地 solo 房间（浏览器内 bar 时钟自动演化）
+  local-jam-room.ts   本地 solo 房间（只在播放时走浏览器内 bar 时钟自动演化）
   websocket-jam-room.ts  WebSocket 房间客户端（乐观更新 + 失败回滚）
 
 client/src/audio/
-  jam-voices.ts   modal-16 全部音色 + 5 种合成鼓（复用 kit/master）
-  jam.ts          JamEngine：16 步 lookahead、逐轨效果、顿音
+  jam-voices.ts   v3.2 自写全部 25 种音色 + 5 种经典鼓（Tone/modal-16 细节；`JAM_DRUM_PROFILES`）
+  jam-patterns.ts pattern 同步规划（已占轨即时、自动轨延后到下一小节）
+  jam.ts          JamEngine：16 步 lookahead、live/pending pattern、逐轨效果、顿音
   master.ts       主控链 + setFx（lo-fi / wobble / vinyl）
 
 client/src/features/drawboard/
