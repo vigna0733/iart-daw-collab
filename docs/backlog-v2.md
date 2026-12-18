@@ -1,6 +1,6 @@
 # v2 收尾待办与完善清单
 
-> 基线：`main` = `be746cd`，`pnpm test` 270 passed（shared 80 + client 172 + server 18），`pnpm typecheck` / `pnpm build` 通过
+> 基线：`main` = `805e58a`，`pnpm test` 271 passed（shared 81 + client 172 + server 18），`pnpm typecheck` / `pnpm build` 通过
 > 总览 issue：[#24 v2 roadmap](https://github.com/vigna0733/iart-daw-collab/issues/24)
 > 相关：[需求规格](requirements.md) · [进度与交接](status.md) · [任务线](v2-taskline.md) · [契约审阅单](drawboard-contract-review.md)
 
@@ -71,6 +71,7 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）；v
 - Modal 16 实时即兴音序器（v3.0，默认入口）：16 步 × 8 轨、全部 modal-16 音色与鼓、本地/房间座位、未占用轨服务器 bar 时钟自动生成/漂移、全局控制与顿音；原 v2 工作台保留在 `/daw.html` —— 已实现并有测试（#44 / PR #45）。
 - 步进钢琴窗与音色微调（v3.1）：旋律/和弦/贝斯步进改为受调式约束的步进钢琴窗（点选 + 手绘，Density 抽稀落点、覆盖列重写、和弦根音叠三度五度、调外音符仍显示）；MonoSynth 音色单音化 + 滑音、电贝斯/钢琴新配方与复用音色配平 —— 已实现并有测试（#46 / PR #47）。
 - 演化时序对齐与音色/鼓组重做（v3.2）：自动演化只在播放中按小节线生效（engine 延迟未占轨 pattern、本地房间仅播放时走 bar 时钟、RANDOM 自动轨同拍、和声位置始终推进）；25 种音色按 Tone.js/modal-16 细节重做（部分波、fat 堆叠、−24 dB 级联、真 FM/AM、11 分音钢琴）；鼓组 808/909 化并修掉 kick 的 4.2 kHz 扫频激光 —— 已实现并有测试（#48 / PR #49）。
+- 操控轨调外音修复（v3.3）：和声/调式变化后，已占音高轨保留节奏/力度/调内音，调外音符按正常生成算法替换（melody 随机池、bass 前五池、chords pickChord；空步保持为空）；覆盖 harmonic drift、Key/Scale/和声进行/位置与 RANDOM auto 回卷 —— 已实现并有测试（#50 / PR #51）。
 - M3 协作红线：只读同形、草稿不进快照、`REVISION_CONFLICT`、重连恢复 —— 自动化 + 人工双端均通过。
 
 ## 剩余分工（按组，对应 `docs/agent-prompt.md` 的接力提示词）
