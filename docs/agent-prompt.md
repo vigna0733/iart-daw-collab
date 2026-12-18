@@ -1,7 +1,7 @@
 # 各组 Agent 接力提示词（v2）
 
 > 用法：把「通用开场白」+ 你所在组的段落整段复制给负责该组的 agent；把 `{{Issue 链接}}` 换成实际 issue。
-> 所有提示词都以 `main` = `41dd3b0`、`pnpm test` 154 passed（shared 58 + client 85 + server 11）为基线；
+> 所有提示词都以 `main` = `efacd02`、`pnpm test` 154 passed（shared 58 + client 85 + server 11）为基线；
 > 如果 main 已经前进，让 agent 先读 `docs/status.md` 的最新快照。
 
 ---
