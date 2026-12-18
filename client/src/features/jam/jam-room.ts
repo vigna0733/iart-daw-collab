@@ -36,6 +36,13 @@ export interface JamRoom {
   open(): void;
   /** Stop timers / close the WebSocket (idempotent). */
   close(): void;
+  /**
+   * Optional transport gate for rooms that own an evolution clock (local
+   * solo room): auto-drift only advances while the transport is playing,
+   * like modal-16. Remote rooms keep their authoritative clock running and
+   * need no implementation.
+   */
+  setPlaying?(playing: boolean): void;
   joinTrack(track: SequencerTrackId): Promise<void>;
   leaveTrack(track: SequencerTrackId): Promise<void>;
   updateTrack(track: SequencerTrackId, patch: SequencerTrackPatch): Promise<void>;

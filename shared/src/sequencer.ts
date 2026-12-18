@@ -1029,14 +1029,13 @@ export function advanceSequencerBar(
     if (drift.patternBars > 0 && bar % drift.patternBars === 0 && unseated.length > 0) {
       working = applyPatternDrift(working, random, unseated);
     }
-    if (
-      drift.harmonicBars > 0 &&
-      bar % drift.harmonicBars === 0 &&
-      unseatedMelodic.length > 0
-    ) {
+    if (drift.harmonicBars > 0 && bar % drift.harmonicBars === 0) {
       const progression =
         HARMONIC_PROGRESSIONS[drift.progression] ?? HARMONIC_PROGRESSIONS.STATIC;
       if (progression.length > 1) {
+        // modal-16 advances harmonicPosition unconditionally: the current
+        // root moves on even if every melodic lane is held, and only unclaimed
+        // lanes get their notes re-rolled against it.
         const withPosition: SequencerState = {
           ...working,
           drift: {
@@ -1044,8 +1043,12 @@ export function advanceSequencerBar(
             harmonicPosition: (working.drift.harmonicPosition + 1) % progression.length
           }
         };
-        const root = currentJamRoot(withPosition);
-        working = rerollMelodicNotes(withPosition, random, unseatedMelodic, root);
+        if (unseatedMelodic.length > 0) {
+          const root = currentJamRoot(withPosition);
+          working = rerollMelodicNotes(withPosition, random, unseatedMelodic, root);
+        } else {
+          working = withPosition;
+        }
       }
     }
   }

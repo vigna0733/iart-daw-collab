@@ -173,6 +173,28 @@ describe("v3 live jam sequencer model", () => {
     expect(frozenBar.changed).toBe(false);
     expect(frozenBar.state.patterns).toEqual(frozen.patterns);
     expect(frozenBar.state.bar).toBe(1);
+
+    // modal-16 parity: the progression still moves on at a harmonic drift
+    // boundary when every melodic lane is held, while patterns stay untouched.
+    const allSeated = {
+      ...state,
+      seats: {
+        melody: "a",
+        chords: "b",
+        bass: "c",
+        kick: "a",
+        snare: "b",
+        hihat: "c",
+        clap: "a",
+        openhat: "b"
+      },
+      drift: { ...state.drift, patternBars: 1, harmonicBars: 1 }
+    };
+    const allSeatedBar = advanceSequencerBar(allSeated, seeded(7));
+    expect(allSeatedBar.changed).toBe(false);
+    expect(allSeatedBar.state.patterns).toEqual(allSeated.patterns);
+    expect(allSeatedBar.state.drift.harmonicPosition).toBe(1);
+    expect(currentJamRoot(allSeatedBar.state)).toBe(10);
   });
 
   it("drifts patterns/harmony explicitly and rewrites unclaimed melodic notes", () => {

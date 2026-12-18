@@ -3,10 +3,11 @@
 > **v3.0 更新（2026-12-18）**：默认入口改为「MODAL·16 JAM」实时即兴音序器（见 FR-18）；
 > 原 v2 画谱工作台完整保留在 `/daw.html`，历史 `?song=v1…` 分享链接会自动转发过去。
 > **v3.1 更新（2026-12-18）**：旋律/和弦/贝斯的步进选择改为受调式约束的步进钢琴窗（点选 + 手绘，见 FR-19），音色细节按音序器演奏微调。
+> **v3.2 更新（2026-12-18）**：自动演化改为播放中的小节线落点（与 modal-16 时序对齐，修复听感过随机，见 FR-20）；25 种音色按 Tone.js/modal-16 合成细节重做，鼓组改为经典 808/909 化配方（底鼓去掉激光扫频）。
 
 | 项 | 内容 |
 | --- | --- |
-| 版本 | v2.1（工程调式）+ v3.0（实时即兴音序器入口）+ v3.1（步进钢琴窗手绘与音色微调） |
+| 版本 | v2.1（工程调式）+ v3.0（实时即兴音序器入口）+ v3.1（步进钢琴窗手绘与音色微调）+ v3.2（小节线演化与音色/鼓组重做） |
 | 日期 | 2026-12-18 |
 | 状态 | 待评审 / 本期执行依据 |
 | 取代 | v1（钢琴窗 + 排列页 + 房间协作基线） |
@@ -227,6 +228,26 @@ v1 已完成 DAW 工作台、音频引擎、WebSocket 房间与钢琴窗编辑�
   - 电贝斯改用 modal-16 的三角波 MonoSynth 配方；钢琴改为面向音序器节奏的 jam 钢琴音色（更亮的敲击起音、自然衰减与较短释放）；各复用音色做电平配平以适配音序器混音。
 - **验收**：无任何人占轨时点击播放即可听到按规则自动生成/演化的音乐；占轨后可在步进钢琴窗点选/拖动写入受当前调式约束的音符（和弦轨得到三和弦）且写入会按 Density 抽稀并经 `room.updateTrack` 同步；只读成员可看到同样网格但不能编辑；`applySequencerDraw` 有单测；`pnpm typecheck` / `pnpm test` / `pnpm build` 全绿。
 
+### FR-20 自动演化时序对齐 + 音色与鼓组重做（v3.2）
+- **问题定位（对比 modal-16 重新生成算法）**：
+  - 生成公式与参考一致：`makePatterns`（每步按 density 随机激活 + 调内随机音/和弦，鼓按锚点概率）、`driftPatterns`（melody 5 次 / chords 4 次 / bass 2–3 次变异，hihat 4 次，其余鼓 2 次）、`driftHarmonic`（前进一个和弦并对未占音高轨重掷所有音高）、默认 drift 频率 8/16 小节均与 modal-16 相同。
+  - 真正的差异在**何时**生效：此前本地房间从打开页面起就按独立计时器演化（音频稍后才开始播放），远程房间按服务器时钟演化，而客户端引擎在收到新状态的下一个十六分音符就立即触发新 pattern，导致大多数漂移/重配落在小节中间；`RANDOM` 自动轨也立即生效；另外，所有音高轨被占用时共享 `advanceSequencerBar` 不推进和声位置（modal-16 仍会推进）。相同的随机变异因为落点不在小节线而被听感放大为「随机得多」，旋律轨最明显。
+- **修复**：
+  - `client/src/audio/jam-patterns.ts`：`planSequencerPatternSync(livePatterns, next)` 将已占轨标为 `immediate`，未占（自动）轨的 pattern 变化标为 `deferred`，内容相同标为 `unchanged`；`sequencerStepsEqual` 做 active/vel/notes 深比较。
+  - `client/src/audio/jam.ts`：引擎维护 `livePatterns` 与 `pendingPatterns`；`setState` 对已占轨立即更新、自动轨排队；每次调度小节第 0 步之前 `applyPendingPatterns()`，因此 drift / 和声重配 / RANDOM 自动轨都在小节线进入声音；停止/重新播放时同步到最新共享状态；顿音（stutter）基于 live patterns。
+  - `LocalJamRoom` + `JamRoom.setPlaying`：本地房间打开后不再自行演化，只在播放时运行 bar 时钟；首次 tick 提前 250 ms（配合引擎 120 ms lookahead），保证排队的 pattern 在下一个音频小节线生效；停止暂停并保留当前状态，恢复重新计拍；bpm 变化重排。
+  - `shared/src/sequencer.ts`：`advanceSequencerBar` 在和声漂移点即使所有音高轨均有座位也会推进 `harmonicPosition`（只对未占轨重掷音符）；新增共享单测覆盖。
+  - 结果：UI 对自动轨可能最多提前一个小节显示新 pattern，但声音只在各端小节线切换；已占轨的手绘、滑杆、RANDOM 指定轨保持即时响应。
+- **音色重做（`audio/jam-voices.ts`，不改 `kit.ts` / `/daw.html`）**：
+  - 全部 25 种音色（10 旋律 / 8 和弦 / 7 贝斯）直接在 jam 层按 Tone.js 14.7.77 的合成实现重写：
+    - 振荡器：`partialWaveCoefficients` 按 Tone 系数/相位生成 `sine/square/sawtooth/triangle` 及 `triangle8/sawtooth8/sawtooth4` 的缓存 `PeriodicWave`；fat 振荡器（`fatsawtooth count 2/3, spread 20/25/30`、`fatsquare 2/15`）按 `count/spread` 分布失谐，`i/count` 相位写入部分波，每个振荡器 `-6-1.1·count` dB 直接相加。
+    - 滤波：`-24 dB` 的 MonoSynth 预置用两只同 Q 双二阶低通串联并同时接收滤波包络；`-12 dB` 保持单只；包络为 Tone 的 `base·2^(octaves·env)`。
+    - FM（Rhodes/Wurly/Kalimba）：载波 + 带独立 ADSR 的调制器；频偏峰值 `f×modulationIndex×0.31623×modEnv`（Tone 的 −10 dB 调制余量）。AM（Vibes/Bells/MellTron）：载波经增益 `0.5 + 0.15811×modOsc×modEnv`（Tone AudioToGain 的对称 AM 边带）。
+    - 单音/滑音：SUPERSW/JUNO/ACID303 + 全部 7 种贝斯保持 v3.1 的单音 15 ms 切断与 Fretless 0.07s、Acid/Acid303 0.08s portamento。
+    - 钢琴：11 分音（两把 ±3 cent 主弦 + 轻微非谐泛音，逐分音衰减）+ 带通噪声锤击 + 力度驱动低通（约 3.9–6.8 kHz）+ 自然衰减/释放。
+  - 鼓组（`JAM_DRUM_PROFILES` 导出配方）：底鼓为 52 Hz 正弦鼓体 + 215→52 Hz / 60 ms 的音高下潜 + 580 ms 鼓体衰减 + 3 ms 敲击 + tanh 饱和（旧实现误把 Tone `MembraneSynth.octaves` 当作 2 的指数，得到 4.2 kHz 扫频“激光”；参考实现是 C1 频率乘以 7 ≈ 229 Hz 的倍数）；军鼓为 185/330 Hz 模态鼓腔 + 带通噪声（3.1 kHz）+ 4.5 kHz 高频金属丝；踩镲/开镲为六个非谐方波（40 Hz × 2/3/4.16/5.43/6.79/8.21）经 7 kHz 高通与 9.5 kHz 峰值均衡 + 噪声；拍手为 4 连击（11 ms 间隔）+ 尾音 + 6 kHz 空气层。电平按与 Tone 参考离线渲染的频谱/响度对比校准。
+- **验收**：`advanceSequencerBar` 全占轨仍推进和声位置；`planSequencerPatternSync` 单测覆盖未占轨延迟、已占轨即时、占座丢弃队列、随机范围；本地房间单测覆盖停止不演化/播放才走 bar 时钟/暂停恢复/关闭重开；浏览器实测初始停止 7 s 不推进 bar/pattern、点击播放后按小节推进、停止后冻结；离线渲染全部 25 音色 + 5 鼓非静音，FM/AM/Pad 频谱质心与 Tone 14.7.77 参考一致（RHODES 480 vs 465 Hz、VIBES 450 vs 442、PAD 202 vs 202 等），底鼓早期能量集中于低频（无激光扫频，实测质心 ~115 Hz、<120 Hz 约 42%、>500 Hz 约 0%，Tone 参考 ~107 Hz / 51%）；`pnpm typecheck` / `pnpm test` / `pnpm build` 全绿。
+
 ## 7. 非功能需求
 
 | 编号 | 要求 |
@@ -384,3 +405,4 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
 | v2.18 | 2026-12-18 | 新增 FR-17：参考 modal-16（MIT）的 8 种音色、主控听感链（低通/饱和/混响/磁带抖动/压缩）、示例工程换装与存档迁移；从其他轨推断每小节和弦并让随机生成按和弦重配（贝斯跟根音、arp 用当前和弦、pad 为 voicing）；全局 swing 作用于所有音符轨播放/离线渲染 |
 | v3.0 | 2026-12-18 | 新增 FR-18：默认入口改为「MODAL·16 JAM」实时即兴音序器（16 步 × 8 轨、全部 modal-16 音色与效果、初始即演奏、每轨座位加入操控、未占用轨由房间 bar 时钟自动生成/漂移、乐观同步与失败回滚）；原 DAW 工作台移到 `/daw.html`，旧分享链接自动转发；新增 `sequencer` 共享模型与 `jam:*` 协议消息（版本仍为 1） |
 | v3.1 | 2026-12-18 | 新增 FR-19：旋律/和弦/贝斯步进由下拉选择改为受调式约束的「步进钢琴窗」（点选 + 手绘，与音序器 16 步对齐，按 Density 抽稀落点，和弦根音自动叠三度五度，调外已存音符仍显示）；音色微调：MonoSynth 类音色单音化 + Fretless/Acid 滑音、电贝斯改用 modal-16 MonoSynth 配方、更适配音序器节奏的 jam 钢琴音色与电平配平 |
+| v3.2 | 2026-12-18 | 新增 FR-20：自动演化只在播放中按小节线生效（引擎把未占轨 pattern 变化排队到下一小节、本地房间仅播放时走 bar 时钟、RANDOM 自动轨同拍落点、和声位置始终推进），修复听感比 modal-16 过随机；25 种音色按 Tone.js/modal-16 合成细节重做（部分波 PeriodicWave、fat 堆叠、−24 dB 级联滤波、真 FM/AM、11 分音钢琴），鼓组改经典 808/909 化配方（底鼓低频鼓体 + 短促音高下潜 + 敲击/饱和，去掉 4 kHz 激光扫频） |

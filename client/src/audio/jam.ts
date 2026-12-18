@@ -22,6 +22,7 @@ import {
   SEQUENCER_MELODIC_TRACKS,
   SEQUENCER_REVERB_SECONDS,
   SEQUENCER_STEPS,
+  SEQUENCER_TRACKS,
   createSequencerState,
   jamDelaySeconds,
   jamNoteSeconds,
@@ -29,8 +30,12 @@ import {
   lpFrequency,
   type SequencerDrumTrackId,
   type SequencerMelodicTrackId,
-  type SequencerState
+  type SequencerPatterns,
+  type SequencerState,
+  type SequencerStep,
+  type SequencerTrackId
 } from "@iart/shared";
+import { planSequencerPatternSync } from "./jam-patterns.js";
 import type { JamEngine, JamStutterMode } from "./jam-types.js";
 import {
   createJamDrum,
@@ -601,6 +606,7 @@ function disposeGraph(graph: JamGraph): void {
 function triggerStep(
   graph: JamGraph,
   state: SequencerState,
+  patterns: SequencerPatterns,
   stepIndex: number,
   when: number
 ): void {
@@ -609,7 +615,7 @@ function triggerStep(
     if (track.muted) {
       continue;
     }
-    const step = state.patterns[layer][stepIndex];
+    const step = patterns[layer][stepIndex];
     if (!step || !step.active || step.notes.length === 0) {
       continue;
     }
@@ -629,7 +635,7 @@ function triggerStep(
     if (track.muted) {
       continue;
     }
-    const step = state.patterns[lane][stepIndex];
+    const step = patterns[lane][stepIndex];
     if (!step || !step.active) {
       continue;
     }
@@ -665,6 +671,11 @@ function resolveAudioContextConstructor(): AudioContextConstructor | null {
 export function createJamEngine(): JamEngine {
   let graph: JamGraph | null = null;
   let latestState: SequencerState | null = null;
+  // Patterns actually heard by the scheduler. Auto (unseated) lane changes are
+  // queued until the next bar line so drift / RANDOM mutate at phrase
+  // boundaries like modal-16; seated lanes apply edits immediately.
+  let livePatterns: SequencerPatterns | null = null;
+  let pendingPatterns: Partial<Record<SequencerTrackId, SequencerStep[]>> = {};
   let playing = false;
   let timer: ReturnType<typeof setInterval> | null = null;
   let nextStepTime = 0;
@@ -681,6 +692,31 @@ export function createJamEngine(): JamEngine {
       clearTimeout(uiTimer);
     }
     uiTimers.clear();
+  };
+
+  const resetLivePatterns = (state: SequencerState): void => {
+    livePatterns = { ...state.patterns };
+    pendingPatterns = {};
+  };
+
+  /** Applies queued auto-lane patterns; called right before step 0 is scheduled. */
+  const applyPendingPatterns = (): void => {
+    if (!livePatterns) {
+      return;
+    }
+    const queued = Object.keys(pendingPatterns) as SequencerTrackId[];
+    if (queued.length === 0) {
+      return;
+    }
+    const merged: SequencerPatterns = { ...livePatterns };
+    for (const track of queued) {
+      const steps = pendingPatterns[track];
+      if (steps) {
+        merged[track] = [...steps];
+      }
+    }
+    livePatterns = merged;
+    pendingPatterns = {};
   };
 
   const scheduleStepListener = (
@@ -729,10 +765,15 @@ export function createJamEngine(): JamEngine {
       const index = nextStepIndex;
       const when = nextStepTime;
       lastScheduledStep = index;
+      if (index === 0) {
+        // Auto-lane drift / RANDOM becomes audible exactly on the bar line.
+        applyPendingPatterns();
+      }
+      const patterns = livePatterns ?? state.patterns;
       // While stuttering, the frozen-step repeats below handle the triggering
       // and the main sequence only advances its playhead.
       if (stutterMode === null) {
-        triggerStep(activeGraph, state, index, when);
+        triggerStep(activeGraph, state, patterns, index, when);
       }
       scheduleStepListener(ctx, index, when);
       nextStepIndex = (index + 1) % SEQUENCER_STEPS;
@@ -751,9 +792,10 @@ export function createJamEngine(): JamEngine {
         nextStutterTime += skipped * repeatInterval;
       }
       let repeatGuard = 0;
+      const stutterPatterns = livePatterns ?? state.patterns;
       while (nextStutterTime < horizon && repeatGuard < 64) {
         repeatGuard += 1;
-        triggerStep(activeGraph, state, frozenStep, nextStutterTime);
+        triggerStep(activeGraph, state, stutterPatterns, frozenStep, nextStutterTime);
         nextStutterTime += repeatInterval;
       }
     }
@@ -772,6 +814,12 @@ export function createJamEngine(): JamEngine {
     nextStepTime = 0;
     nextStepIndex = 0;
     lastScheduledStep = 0;
+    if (latestState) {
+      resetLivePatterns(latestState);
+    } else {
+      livePatterns = null;
+      pendingPatterns = {};
+    }
 
     const activeGraph = graph;
     if (activeGraph) {
@@ -798,6 +846,9 @@ export function createJamEngine(): JamEngine {
       const context = new Ctor();
       const initialState = latestState ?? createSequencerState();
       latestState = initialState;
+      if (livePatterns === null) {
+        resetLivePatterns(initialState);
+      }
       let nextGraph: JamGraph;
       try {
         const master = createMasterChain(context, context.destination);
@@ -836,6 +887,10 @@ export function createJamEngine(): JamEngine {
     nextStutterTime = 0;
     nextStepIndex = 0;
     lastScheduledStep = 0;
+    // A new performance starts from the freshest shared patterns.
+    if (latestState) {
+      resetLivePatterns(latestState);
+    }
     nextStepTime = activeGraph.ctx.currentTime + START_DELAY_SECONDS;
     schedule();
     if (timer === null) {
@@ -848,6 +903,27 @@ export function createJamEngine(): JamEngine {
     if (graph) {
       applyStateToGraph(graph, state);
     }
+    if (!playing || livePatterns === null) {
+      resetLivePatterns(state);
+      return;
+    }
+    // Shared state is authoritative; only the moment auto patterns become
+    // audible is deferred to the next bar. Member-controlled lanes stay
+    // immediate so hand edits / sliders feel responsive.
+    const plan = planSequencerPatternSync(livePatterns, state);
+    const nextLive: SequencerPatterns = { ...livePatterns };
+    const nextPending: Partial<Record<SequencerTrackId, SequencerStep[]>> = {};
+    for (const track of SEQUENCER_TRACKS) {
+      const action = plan[track];
+      if (action === "immediate") {
+        nextLive[track] = [...state.patterns[track]];
+      } else if (action === "deferred") {
+        nextPending[track] = [...state.patterns[track]];
+      }
+      // "unchanged" keeps the live pattern and drops any stale queued one.
+    }
+    livePatterns = nextLive;
+    pendingPatterns = nextPending;
   };
 
   const setStutter = (mode: JamStutterMode | null): void => {
