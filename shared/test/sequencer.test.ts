@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   HARMONIC_PROGRESSIONS,
   MELODY_INSTRUMENTS,
+  SEQUENCER_OCTAVES,
   SEQUENCER_STEPS,
   SEQUENCER_TRACKS,
   advanceSequencerBar,
@@ -162,10 +163,21 @@ describe("v3 live jam sequencer model", () => {
     expect(bar2.changed).toBe(true);
     expect(bar2.state.bar).toBe(2);
     expect(bar2.state.revision).toBe(state.revision + 1);
-    expect(bar2.state.patterns.melody).toEqual(melodyBefore);
+    // v3.3: the seated melody keeps its rhythm/vel and in-mode notes, but any
+    // note outside the new mode/octave pool is repaired to the mode.
+    const bar2Root = currentJamRoot(bar2.state);
+    expect(bar2Root).toBe(10); // C + 10 = Bb (i-bVII)
+    const melodyPool = new Set(sequencerScaleNotes(bar2Root, bar2.state.scale, SEQUENCER_OCTAVES.melody));
+    for (const [index, step] of bar2.state.patterns.melody.entries()) {
+      const before = melodyBefore[index]!;
+      expect(step.active).toBe(before.active);
+      expect(step.vel).toBe(before.vel);
+      for (const note of step.notes) {
+        expect(melodyPool.has(note), `melody step ${index} note ${note}`).toBe(true);
+      }
+    }
     expect(bar2.state.patterns.chords).not.toEqual(state.patterns.chords);
     expect(bar2.state.drift.harmonicPosition).toBe(1);
-    expect(currentJamRoot(bar2.state)).toBe(10); // C + 10 = Bb (i-bVII)
     expect(validateSequencerState(bar2.state)).toEqual({ ok: true, errors: [] });
 
     const frozen = { ...state, drift: { ...state.drift, frozen: true } };
@@ -175,7 +187,8 @@ describe("v3 live jam sequencer model", () => {
     expect(frozenBar.state.bar).toBe(1);
 
     // modal-16 parity: the progression still moves on at a harmonic drift
-    // boundary when every melodic lane is held, while patterns stay untouched.
+    // boundary when every melodic lane is held; v3.3 repairs only their
+    // out-of-mode notes (active flags and velocities stay).
     const allSeated = {
       ...state,
       seats: {
@@ -191,10 +204,29 @@ describe("v3 live jam sequencer model", () => {
       drift: { ...state.drift, patternBars: 1, harmonicBars: 1 }
     };
     const allSeatedBar = advanceSequencerBar(allSeated, seeded(7));
-    expect(allSeatedBar.changed).toBe(false);
-    expect(allSeatedBar.state.patterns).toEqual(allSeated.patterns);
+    expect(allSeatedBar.state.bar).toBe(1);
     expect(allSeatedBar.state.drift.harmonicPosition).toBe(1);
-    expect(currentJamRoot(allSeatedBar.state)).toBe(10);
+    const seatedRoot = currentJamRoot(allSeatedBar.state);
+    expect(seatedRoot).toBe(10);
+    expect(allSeatedBar.state.patterns.kick).toEqual(allSeated.patterns.kick);
+    for (const track of ["melody", "chords", "bass"] as const) {
+      const pool = new Set(
+        sequencerScaleNotes(seatedRoot, allSeatedBar.state.scale, SEQUENCER_OCTAVES[track])
+      );
+      for (const [index, step] of allSeatedBar.state.patterns[track].entries()) {
+        const before = allSeated.patterns[track][index]!;
+        expect(step.active).toBe(before.active);
+        expect(step.vel).toBe(before.vel);
+        for (const note of step.notes) {
+          expect(pool.has(note), `${track} step ${index} note ${note}`).toBe(true);
+        }
+      }
+    }
+    expect(allSeatedBar.changed).toBe(allSeatedBar.state.patterns !== allSeated.patterns);
+    expect(allSeatedBar.state.revision).toBe(
+      allSeatedBar.changed ? allSeated.revision + 1 : allSeated.revision
+    );
+    expect(validateSequencerState(allSeatedBar.state)).toEqual({ ok: true, errors: [] });
   });
 
   it("drifts patterns/harmony explicitly and rewrites unclaimed melodic notes", () => {
@@ -208,17 +240,148 @@ describe("v3 live jam sequencer model", () => {
     const chordBefore = seated.patterns.chords;
     const harmonic = driftSequencerHarmonic(seated, seeded(5), ["melody", "chords", "bass"]);
     expect(harmonic.drift.harmonicPosition).toBe(1);
-    expect(harmonic.patterns.chords).toEqual(chordBefore);
     expect(currentJamRoot(harmonic)).toBe(10);
-    // Seated lanes keep their notes even though the harmony moved on.
-    for (const step of harmonic.patterns.chords) {
+    // v3.3: unseated lanes are fully re-rolled, the seated chord lane keeps
+    // its rhythm/velocity and any in-mode notes, while out-of-mode notes are
+    // replaced from the normal chord pool.
+    const chordPool = new Set(sequencerScaleNotes(10, harmonic.scale, SEQUENCER_OCTAVES.chords));
+    for (const [index, step] of harmonic.patterns.chords.entries()) {
+      const before = chordBefore[index]!;
+      expect(step.active).toBe(before.active);
+      expect(step.vel).toBe(before.vel);
       for (const note of step.notes) {
         expect(Number.isInteger(note)).toBe(true);
         expect(note).toBeGreaterThanOrEqual(24);
         expect(note).toBeLessThanOrEqual(108);
+        expect(chordPool.has(note), `chord step ${index} note ${note}`).toBe(true);
       }
     }
     expect(validateSequencerState(harmonic)).toEqual({ ok: true, errors: [] });
+  });
+
+  it("repairs only out-of-mode notes on seated lanes after harmony/key changes", () => {
+    const base = fresh(21);
+    const patterns = {
+      ...base.patterns,
+      melody: base.patterns.melody.map((step, index) => {
+        if (index === 0) return { active: true, notes: [72], vel: 0.61 }; // C5: in Bb Dorian [4,5]
+        if (index === 1) return { active: true, notes: [74], vel: 0.52 }; // D5: out after root → Bb
+        if (index === 2) return { active: false, notes: [], vel: 0.4 }; // cleared step stays empty
+        if (index === 3) return { active: false, notes: [74], vel: 0.45 }; // stored off-mode, inactive
+        return step;
+      }),
+      chords: base.patterns.chords.map((step, index) => {
+        if (index === 0) return { active: true, notes: [58, 61, 65], vel: 0.45 }; // Bb3 Db4 F4: in Bb Dorian
+        if (index === 1) return { active: true, notes: [50, 53, 57], vel: 0.5 }; // D3 F3 A3: out
+        return step;
+      }),
+      bass: base.patterns.bass.map((step, index) => {
+        if (index === 0) return { active: true, notes: [58], vel: 0.7 }; // Bb3: in full pool, outside first five
+        if (index === 1) return { active: true, notes: [50], vel: 0.66 }; // D3: out of Bb Dorian
+        if (index === 2) return { active: false, notes: [50], vel: 0.55 }; // stored off-mode, inactive
+        return step;
+      })
+    };
+    const custom: SequencerState = {
+      ...base,
+      patterns,
+      seats: {
+        ...base.seats,
+        melody: "m",
+        chords: "c",
+        bass: "b"
+      }
+    };
+    const harmonic = driftSequencerHarmonic(custom, seeded(11), ["melody", "chords", "bass"]);
+    expect(harmonic.drift.harmonicPosition).toBe(1);
+    expect(currentJamRoot(harmonic)).toBe(10);
+
+    const melodyPool = new Set(sequencerScaleNotes(10, "dorian", SEQUENCER_OCTAVES.melody));
+    const chordPool = new Set(sequencerScaleNotes(10, "dorian", SEQUENCER_OCTAVES.chords));
+    const bassPool = new Set(sequencerScaleNotes(10, "dorian", SEQUENCER_OCTAVES.bass));
+    const bassGenPool = new Set(
+      sequencerScaleNotes(10, "dorian", SEQUENCER_OCTAVES.bass).slice(0, 5)
+    );
+
+    // In-mode notes, cleared steps and velocities/active flags are preserved.
+    expect(harmonic.patterns.melody[0]).toEqual(patterns.melody[0]);
+    expect(harmonic.patterns.melody[2]).toEqual(patterns.melody[2]);
+    expect(harmonic.patterns.chords[0]).toEqual(patterns.chords[0]);
+    expect(harmonic.patterns.bass[0]).toEqual(patterns.bass[0]);
+
+    // Out-of-mode melody notes are replaced by normal melody-pool notes.
+    for (const index of [1, 3]) {
+      const before = patterns.melody[index]!;
+      const after = harmonic.patterns.melody[index]!;
+      expect(after.active).toBe(before.active);
+      expect(after.vel).toBe(before.vel);
+      expect(after.notes).toHaveLength(1);
+      expect(melodyPool.has(after.notes[0]!)).toBe(true);
+      expect(after.notes).not.toEqual(before.notes);
+    }
+
+    // Out-of-mode chords are rebuilt with the normal pickChord pool/rules.
+    const replacedChord = harmonic.patterns.chords[1]!;
+    expect(replacedChord.active).toBe(true);
+    expect(replacedChord.vel).toBe(0.5);
+    expect(replacedChord.notes.length).toBeGreaterThanOrEqual(2);
+    expect(replacedChord.notes.length).toBeLessThanOrEqual(3);
+    expect(replacedChord.notes[0]).toBeDefined();
+    for (const note of replacedChord.notes) {
+      expect(chordPool.has(note)).toBe(true);
+    }
+    expect(replacedChord.notes).not.toEqual([50, 53, 57]);
+
+    // Out-of-mode bass notes use the normal first-five bass generation pool;
+    // an in-mode high bass note is kept even though generation rarely uses it.
+    const replacedBass = harmonic.patterns.bass[1]!;
+    expect(replacedBass.active).toBe(true);
+    expect(replacedBass.vel).toBe(0.66);
+    expect(replacedBass.notes[0]).toBeDefined();
+    expect(bassGenPool.has(replacedBass.notes[0]!)).toBe(true);
+    expect(replacedBass.notes).not.toEqual([50]);
+    expect(harmonic.patterns.bass[2]!.active).toBe(false);
+    expect(bassPool.has(harmonic.patterns.bass[2]!.notes[0]!)).toBe(true);
+    expect(validateSequencerState(harmonic)).toEqual({ ok: true, errors: [] });
+
+    // Key/scale change repairs seated lanes too (D Phrygian here).
+    const rekeyed = patchSequencerGlobal(custom, { key: 2, scale: "phrygian" }, seeded(12));
+    const rekeyedRoot = currentJamRoot(rekeyed);
+    expect(rekeyedRoot).toBe(2);
+    for (const track of ["melody", "chords", "bass"] as const) {
+      const pool = new Set(sequencerScaleNotes(rekeyedRoot, rekeyed.scale, SEQUENCER_OCTAVES[track]));
+      for (const [index, step] of rekeyed.patterns[track].entries()) {
+        const before = patterns[track][index]!;
+        expect(step.active).toBe(before.active);
+        expect(step.vel).toBe(before.vel);
+        for (const note of step.notes) {
+          expect(pool.has(note), `${track} step ${index} note ${note}`).toBe(true);
+        }
+      }
+    }
+    expect(validateSequencerState(rekeyed)).toEqual({ ok: true, errors: [] });
+
+    // RANDOM auto rewinds the progression (Bb → C): seated lanes are repaired
+    // back to C Dorian while unseated lanes are regenerated.
+    const moved: SequencerState = {
+      ...custom,
+      drift: { ...custom.drift, harmonicPosition: 1 }
+    };
+    const auto = randomizeSequencer(moved, seeded(13), "auto");
+    expect(auto.drift.harmonicPosition).toBe(0);
+    expect(currentJamRoot(auto)).toBe(0);
+    for (const track of ["melody", "chords", "bass"] as const) {
+      const pool = new Set(sequencerScaleNotes(0, auto.scale, SEQUENCER_OCTAVES[track]));
+      for (const [index, step] of auto.patterns[track].entries()) {
+        const before = patterns[track][index]!;
+        expect(step.active).toBe(before.active);
+        expect(step.vel).toBe(before.vel);
+        for (const note of step.notes) {
+          expect(pool.has(note), `${track} step ${index} note ${note}`).toBe(true);
+        }
+      }
+    }
+    expect(validateSequencerState(auto)).toEqual({ ok: true, errors: [] });
   });
 
   it("derives hand-drawing density from the lane and snaps to the mode", () => {
@@ -428,7 +591,19 @@ describe("v3 live jam sequencer model", () => {
     expect(rekeyed.key).toBe(2);
     expect(rekeyed.scale).toBe("phrygian");
     expect(rekeyed.drift.harmonicPosition).toBe(0);
-    expect(rekeyed.patterns.bass).toEqual(bassBefore);
+    // v3.3: the seated bass keeps its active flags/velocity/in-mode notes;
+    // out-of-mode notes are repaired to D Phrygian.
+    const rekeyedBassPool = new Set(
+      sequencerScaleNotes(currentJamRoot(rekeyed), rekeyed.scale, SEQUENCER_OCTAVES.bass)
+    );
+    for (const [index, step] of rekeyed.patterns.bass.entries()) {
+      const before = bassBefore[index]!;
+      expect(step.active).toBe(before.active);
+      expect(step.vel).toBe(before.vel);
+      for (const note of step.notes) {
+        expect(rekeyedBassPool.has(note), `bass step ${index} note ${note}`).toBe(true);
+      }
+    }
     expect(rekeyed.patterns.melody).not.toEqual(state.patterns.melody);
     expect(validateSequencerState(rekeyed)).toEqual({ ok: true, errors: [] });
     // New notes stay in D Phrygian.
