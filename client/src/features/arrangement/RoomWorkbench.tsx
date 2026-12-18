@@ -57,11 +57,19 @@ function ConnectedWorkbench({ gateway, ticket, onLeave, audio, PianoRoll }: Work
   </>;
 }
 
-export function RoomWorkbench({ demoRoom, audio, PianoRoll }: WorkbenchProps & { demoRoom: ArrangementPageProps['room'] }) {
-  const [ticket, setTicket] = useState(readTicket);
+export function RoomWorkbench({ demoRoom, audio, PianoRoll, openLocal, importError }: WorkbenchProps & {
+  demoRoom: ArrangementPageProps['room'];
+  openLocal?: boolean;
+  importError?: string;
+}) {
+  const [ticket, setTicket] = useState(() => openLocal ? undefined : readTicket());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const gateway = useMemo(() => ticket ? new WebSocketRoomGateway(ticket) : undefined, [ticket]);
+
+  useEffect(() => {
+    if (openLocal) persist(undefined);
+  }, [openLocal]);
 
   async function enter(event: FormEvent<HTMLFormElement>, action: 'create' | 'join') {
     event.preventDefault();
@@ -83,10 +91,10 @@ export function RoomWorkbench({ demoRoom, audio, PianoRoll }: WorkbenchProps & {
   }
 
   if (ticket && gateway) {
-    return <ConnectedWorkbench gateway={gateway} ticket={ticket} audio={audio} PianoRoll={PianoRoll} onLeave={() => {
+    return <><ConnectedWorkbench gateway={gateway} ticket={ticket} audio={audio} PianoRoll={PianoRoll} onLeave={() => {
       persist(undefined);
       setTicket(undefined);
-    }} />;
+    }} />{importError && <p className="notice error" role="alert">{importError}</p>}</>;
   }
 
   return <>
@@ -107,6 +115,6 @@ export function RoomWorkbench({ demoRoom, audio, PianoRoll }: WorkbenchProps & {
         {error && <span role="alert">{error}</span>}
       </div>
     </details>
-    <ArrangementPage room={demoRoom} audio={audio} PianoRoll={PianoRoll} />
+    <ArrangementPage room={demoRoom} audio={audio} PianoRoll={PianoRoll} allowShare initialError={importError} />
   </>;
 }

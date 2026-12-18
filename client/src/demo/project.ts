@@ -20,6 +20,7 @@ export interface DemoState {
   drafts: TrackDraft[];
   bars: number;
   colors?: Record<string, TrackColor>;
+  fromShare?: true;
 }
 
 function pattern(name: string, id: string, position: number, bars: number, rows: DemoNote[]): Clip {

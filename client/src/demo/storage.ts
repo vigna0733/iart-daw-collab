@@ -25,8 +25,10 @@ export function isValidDemoState(state: DemoState) {
 export function persistDemoState(state: DemoState) {
   try {
     localStorage.setItem(storageKey, JSON.stringify(state));
+    return true;
   } catch {
     // The demo continues in memory if the browser blocks storage.
+    return false;
   }
 }
 
@@ -83,7 +85,7 @@ export function readDemoState(): DemoState {
       const state = JSON.parse(saved) as DemoState;
       if (isValidDemoState(state)) {
         let next = unlockKeys(state);
-        next = adoptKitInstruments(next);
+        if (next.fromShare !== true) next = adoptKitInstruments(next);
         if (next !== state) {
           persistDemoState(next);
         }

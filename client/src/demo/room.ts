@@ -5,8 +5,8 @@ import { demoInstrument, linId, selfId, trackPalette } from './project';
 import type { DemoState } from './project';
 import { persistDemoState, readDemoState } from './storage';
 
-export function createDemoRoom(): RoomGateway {
-  let state = readDemoState();
+export function createDemoRoom(initialState = readDemoState()): RoomGateway {
+  let state = initialState;
   let view = toView(state);
   const listeners = new Set<() => void>();
 

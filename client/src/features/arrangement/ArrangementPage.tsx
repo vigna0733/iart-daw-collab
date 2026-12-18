@@ -1,7 +1,8 @@
 import { createClip, isCommitted, snapTick, ticksPerBar, ticksPerGrid, validateClip } from '@iart/shared';
 import type { Clip, InstrumentRef, MixerState, PlaybackSnapshot, TrackEffects } from '@iart/shared';
-import { ArrowUpFromLine, AudioLines, ChevronDown, CircleHelp, FolderClosed, LockKeyhole, Minus, Music2, PanelBottom, Plus, Trash2, Waves } from 'lucide-react';
+import { ArrowUpFromLine, AudioLines, ChevronDown, CircleHelp, FolderClosed, LockKeyhole, Minus, Music2, PanelBottom, Plus, Share2, Trash2, Waves } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { encodeShare } from '../share/share';
 import { buildAuditionSnapshot } from './audition';
 import type { ArrangementPageProps, ArrangementTrack, EditorTransport, PlaybackPosition, Timing } from './contracts';
 import { ChannelStrip } from './ChannelStrip';
@@ -19,7 +20,10 @@ const EDITOR_LABEL =
     ? '钢琴窗'
     : '画谱板';
 
-export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps) {
+export function ArrangementPage({ room, audio, PianoRoll, allowShare, initialError }: ArrangementPageProps & {
+  allowShare?: boolean;
+  initialError?: string;
+}) {
   const subscribe = useCallback((listener: () => void) => room.subscribe(listener), [room]);
   const read = useCallback(() => room.getProject(), [room]);
   const project = useSyncExternalStore(subscribe, read, read);
@@ -38,7 +42,9 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
   const [committing, setCommitting] = useState(false);
   /** True while the editor is auditioning the current clip (not the room snapshot). */
   const [auditioning, setAuditioning] = useState(false);
-  const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
+  const [notice, setNotice] = useState<{ text: string; error?: boolean; link?: string } | undefined>(
+    initialError ? { text: initialError, error: true } : undefined
+  );
   const activeSnapshot = useRef<PlaybackSnapshot | null>(null);
   const liveMix = useRef(new Map<string, Partial<Pick<MixerState, 'pan' | 'volume'>>>());
   /** Per-track save chain so two fast strokes cannot land out of order (v2 D3). */
@@ -57,6 +63,23 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
   // Playback is a local listening action: read-only members may play too, and
   // another member's round never locks the main transport (v2.9 / v2.10).
   const canPlay = true;
+
+  async function shareClip() {
+    if (!track || !clip?.notes.length || committing) return;
+    const url = new URL(window.location.href);
+    try {
+      url.searchParams.set('song', encodeShare({ clip, trackName: track.name, instrument: track.instrument, timing: project }));
+    } catch (error) {
+      setNotice({ text: error instanceof Error ? error.message : '无法生成分享链接。', error: true });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setNotice({ text: '分享链接已复制。' });
+    } catch {
+      setNotice({ text: '无法访问剪贴板，请手动复制分享链接。', link: url.href });
+    }
+  }
 
   useEffect(() => {
     function applyMix(snapshot: PlaybackSnapshot, trackId: string) {
@@ -442,6 +465,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
               <button type="button" className="icon-button" aria-label="放大时间轴" title="放大" disabled={zoomIndex === zoomLevels.length - 1} onClick={() => setZoomIndex(zoomIndex + 1)}><Plus size={15} /></button>
             </div>
             <button type="button" className="secondary-button" onClick={() => { if (track) createNewClip(track); }} disabled={!editable}><Plus size={15} />新建片段</button>
+            {allowShare && <button type="button" className="secondary-button" disabled={!clip?.notes.length || committing} onClick={() => void shareClip()}><Share2 size={15} />分享</button>}
             <button type="button" className="commit-button" disabled={!track || !hasDraftChanges(track) || committing} onClick={() => void commit()}><ArrowUpFromLine size={15} />{committing ? '提交中' : '提交音轨'}</button>
           </div>
         </div>
@@ -478,6 +502,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
       <footer className="studio-footer">
         <button type="button" className="help-button" aria-expanded={helpOpen} onClick={() => setHelpOpen(!helpOpen)}><CircleHelp size={15} />操作帮助</button>
         <span className={notice?.error ? 'notice error' : 'notice'} role={notice?.error ? 'alert' : 'status'}>{notice?.text}</span>
+        {notice?.link && <input className="share-link" aria-label="分享链接" value={notice.link} readOnly onFocus={(event) => event.currentTarget.select()} />}
         <div className="snapshot-label" role="status"><span className="state-dot" />{activeSnapshot.current
           ? `播放快照 · ${activeSnapshot.current.tracks.length} 轨（本机）`
           : '播放来源 · 已提交版本'}</div>
