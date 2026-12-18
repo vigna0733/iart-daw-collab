@@ -9,7 +9,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-通过 Vite 打印的地址打开 `Dorian Sketch`：104 BPM、8 小节 D 多利亚，`Dorian Kit` / `Dorian Bass` / `Dorian Keys` 已提交，`Dorian Lead` 初始只有草稿。`Dorian Keys` 是同伴的只读音轨。示例草稿和提交版本保存在当前浏览器（`iart:night-signals:arrangement-v6`）；v1–v5 的旧演示工作区会在读入时被清除，直接回到新的 D 多利亚示例。`/audio-demo.html` 是 E 组音频自测页，`/drawboard.html` 是画谱板自测页，`/pianoroll.html` 是 v1 钢琴窗自测页。
+通过 Vite 打印的地址打开 `Dorian Sketch`：104 BPM、8 小节 D 多利亚，`Dorian Kit` / `Dorian Bass` / `Dorian Keys` 已提交，`Dorian Lead` 初始只有草稿。`Dorian Keys` 已解锁为可编辑（开发测试用）。示例草稿和提交版本保存在当前浏览器（`iart:night-signals:arrangement-v6`）；v1–v5 的旧演示工作区会在读入时被清除，直接回到新的 D 多利亚示例。`/audio-demo.html` 是 E 组音频自测页，`/drawboard.html` 是画谱板自测页，`/pianoroll.html` 是 v1 钢琴窗自测页。
 
 ```sh
 pnpm typecheck

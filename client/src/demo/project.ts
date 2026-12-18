@@ -170,9 +170,11 @@ export function createSeed(): DemoState {
     delay: { time: 0.28, feedback: 0.22, mix: 0.12 },
     reverb: { mix: 0.3 }
   });
+  // Unlocked for testing (dev stage): the piano track is editable by the local
+  // user even though it was originally seeded as Lin's read-only track.
   const keys = seedTrack('keys', 'Dorian Keys', 0.62, {
     reverb: { mix: 0.2 }
-  }, linId);
+  });
   const project = createProject({
     id: 'night-signals',
     name: 'Dorian Sketch',
@@ -184,7 +186,7 @@ export function createSeed(): DemoState {
         reverb: { mix: 0.1 }
       }), { clips: drums }, selfId),
       commitTrack(seedTrack('bass', 'Dorian Bass', 0.64), { clips: bassline }, selfId),
-      { ...commitTrack(keys, { clips: chords }, linId), revision: 2 },
+      { ...commitTrack(keys, { clips: chords }, selfId), revision: 2 },
       vibeTrack,
     ]
   });

@@ -44,7 +44,7 @@ describe('arrangement demo and shared model', () => {
     expect(room.getProject().key).toBeUndefined();
   });
 
-  it('updates the owned track sound and effects but keeps read-only tracks on local mix only', async () => {
+  it('updates owned track sound and effects, and keeps tracks owned by others read-only', async () => {
     const room = createDemoRoom();
     await room.updateTrackSettings('drums', {
       instrument: { kind: 'sampler', preset: 'piano' },
@@ -57,11 +57,51 @@ describe('arrangement demo and shared model', () => {
     expect(drums?.effects.chorus.mix).toBe(0.3);
     expect(drums?.mixer).toMatchObject({ volume: 0.55, pan: -0.2 });
 
-    await expect(room.updateTrackSettings('keys', {
+    // The seeded piano track is unlocked for testing: it is owned by the local user.
+    await room.updateTrackSettings('keys', {
+      instrument: { kind: 'synth', preset: 'pad' }
+    });
+    expect(room.getProject().tracks.find((track) => track.id === 'keys')?.instrument).toEqual({
+      kind: 'synth',
+      preset: 'pad'
+    });
+
+    // A track owned by Lin is still read-only: sound cannot be replaced, mix stays local.
+    const seed = createSeed();
+    const lockedState = {
+      ...seed,
+      project: {
+        ...seed.project,
+        tracks: seed.project.tracks.map((track) =>
+          track.id === 'bass' ? { ...track, ownerId: 'demo-lin' } : track)
+      }
+    };
+    storage.set('iart:night-signals:arrangement-v6', JSON.stringify(lockedState));
+    const locked = createDemoRoom();
+    await expect(locked.updateTrackSettings('bass', {
       instrument: { kind: 'synth', preset: 'pad' }
     })).rejects.toThrow('只读');
-    await room.updateTrackSettings('keys', { pan: 0.4 });
-    expect(room.getProject().tracks.find((track) => track.id === 'keys')?.mixer.pan).toBe(0.4);
+    await locked.updateTrackSettings('bass', { pan: 0.4 });
+    expect(locked.getProject().tracks.find((track) => track.id === 'bass')?.mixer.pan).toBe(0.4);
+  });
+
+  it('unlocks Lin piano track in an existing v6 save for dev testing', () => {
+    const seed = createSeed();
+    const saved = {
+      ...seed,
+      project: {
+        ...seed.project,
+        tracks: seed.project.tracks.map((track) =>
+          track.id === 'keys' ? { ...track, ownerId: 'demo-lin' } : track)
+      }
+    };
+    storage.set('iart:night-signals:arrangement-v6', JSON.stringify(saved));
+
+    const project = createDemoRoom().getProject();
+    const keys = project.tracks.find((track) => track.id === 'keys');
+    expect(keys?.ownerId).toBe('demo-self');
+    // The unlocked state is written back so the next read is already editable.
+    expect(storage.get('iart:night-signals:arrangement-v6')).toContain('"ownerId":"demo-self"');
   });
 
   it('keeps the previous grid and draft when changing the grid would invalidate notes', async () => {
