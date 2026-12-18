@@ -1,6 +1,6 @@
 # v2 收尾待办与完善清单
 
-> 基线：`main` = `dba5ebb`，`pnpm test` 215 passed（shared 66 + client 137 + server 12），`pnpm typecheck` / `pnpm build` 通过
+> 基线：`main` = `5a21efe`，`pnpm test` 246 passed（shared 77 + client 151 + server 18），`pnpm typecheck` / `pnpm build` 通过
 > 总览 issue：[#24 v2 roadmap](https://github.com/vigna0733/iart-daw-collab/issues/24)
 > 相关：[需求规格](requirements.md) · [进度与交接](status.md) · [任务线](v2-taskline.md) · [契约审阅单](drawboard-contract-review.md)
 
@@ -68,6 +68,7 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）；v
 - 随机乐句生成（v2.17）：画谱板「风格/密度」下拉 + 乐器画像 + 调式色彩 + 原创种子 cell 乐句库 + 鼓轨 groove —— 已实现并有测试。
 - 爵士节拍（v2.17）：`Project.rhythm.style = "jazz"`（8 分反拍 swing，默认 0.55）—— 已实现并有测试。
 - Modal 16 参考版（v2.18）：8 种新音色 + 主控听感链 + 示例换装迁移 + 和弦上下文（跨轨推断、生成重配、贝斯/arp/pad 按和弦）+ 全局 playback swing —— 已实现并有测试（#42 / PR #43）。
+- Modal 16 实时即兴音序器（v3.0，默认入口）：16 步 × 8 轨、全部 modal-16 音色与鼓、本地/房间座位、未占用轨服务器 bar 时钟自动生成/漂移、全局控制与顿音；原 v2 工作台保留在 `/daw.html` —— 已实现并有测试（#44 / PR #45）。
 - M3 协作红线：只读同形、草稿不进快照、`REVISION_CONFLICT`、重连恢复 —— 自动化 + 人工双端均通过。
 
 ## 剩余分工（按组，对应 `docs/agent-prompt.md` 的接力提示词）

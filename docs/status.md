@@ -1,7 +1,7 @@
 # 项目进度与交接说明（v2）
 
-> 快照：`main` = `dba5ebb`（PR #43 合并后）
-> 测试：**215 passed**（shared 66 + client 137 + server 12）
+> 快照：`main` = `5a21efe`（PR #45 合并后）
+> 测试：**246 passed**（shared 77 + client 151 + server 18）
 > 构建：`pnpm typecheck` 0 error，`pnpm build` 通过
 
 这是 v2「画谱编辑器」的进度与交接说明，取代 v1 的同类文档。完整规格见
