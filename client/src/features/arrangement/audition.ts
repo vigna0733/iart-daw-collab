@@ -35,5 +35,10 @@ export function buildAuditionSnapshot(
       : item
   );
   const next: Project = { ...project, tracks, updatedAt: Date.now() };
-  return createPlaybackSnapshot(next, "audition");
+  const snapshot = createPlaybackSnapshot(next, "audition");
+  // Audition previews one pass of the clip; a project loop would never end.
+  if (snapshot.loopBars !== undefined) {
+    delete snapshot.loopBars;
+  }
+  return snapshot;
 }

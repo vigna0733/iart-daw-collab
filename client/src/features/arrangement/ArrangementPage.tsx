@@ -52,7 +52,7 @@ export function ArrangementPage({ room, audio, PianoRoll }: ArrangementPageProps
   const clip = track && visibleClips(track).find((candidate) => candidate.id === selection?.clipId);
   editorMountedRef.current = editorOpen && Boolean(track && clip);
   const bars = projectBars(project);
-  const timing: Timing = { bpm: project.bpm, timeSignature: project.timeSignature, grid: project.grid, ppq: project.ppq, key: project.key };
+  const timing: Timing = { bpm: project.bpm, timeSignature: project.timeSignature, grid: project.grid, ppq: project.ppq, key: project.key, rhythm: project.rhythm, loopBars: project.loopBars };
   const barTicks = ticksPerBar(timing.timeSignature, timing.ppq);
   // Playback is a local listening action: read-only members may play too, and
   // another member's round never locks the main transport (v2.9 / v2.10).

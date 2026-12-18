@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import {
+  BEAT_PART_PITCH,
+  BEAT_STYLES,
+  DEFAULT_RHYTHM,
+  beatHits,
+  cloneRhythm,
+  createPlaybackSnapshot,
+  createProject,
+  isBeatStyle,
+  isLoopBars,
+  isProjectRhythm,
+  styleSwing,
+  validatePlaybackSnapshot,
+  validateProject
+} from "../src/index.js";
+
+describe("project rhythm (v2.15)", () => {
+  it("lists the reference beat styles and validates structures", () => {
+    expect(BEAT_STYLES.map((style) => style.id)).toEqual([
+      "none",
+      "pop",
+      "hiphop",
+      "rock",
+      "house",
+      "lofi",
+      "reggaeton",
+      "trap",
+      "bhangra"
+    ]);
+    for (const style of BEAT_STYLES) {
+      expect(isBeatStyle(style.id)).toBe(true);
+    }
+    expect(isBeatStyle("disco")).toBe(false);
+    expect(isProjectRhythm(DEFAULT_RHYTHM)).toBe(true);
+    expect(isProjectRhythm({ style: "pop", busy: true, fills: false, swing: 0.6 })).toBe(true);
+    expect(isProjectRhythm({ style: "pop", busy: true, fills: false, swing: 0.7 })).toBe(false);
+    expect(isProjectRhythm({ style: "pop", busy: 1, fills: false, swing: 0 })).toBe(false);
+    expect(isProjectRhythm(null)).toBe(false);
+    expect(isLoopBars(4)).toBe(true);
+    expect(isLoopBars(8)).toBe(true);
+    expect(isLoopBars(6)).toBe(false);
+  });
+
+  it("plays the reference pop pattern and adds the busy hits", () => {
+    expect(beatHits("none", false, false, 0, 0)).toEqual([]);
+    expect(beatHits("pop", false, false, 0, 0)).toEqual(["kick", "hat"]);
+    expect(beatHits("pop", false, false, 0, 4)).toContain("snare");
+    expect(beatHits("pop", false, false, 0, 2)).toContain("hat");
+    expect(beatHits("pop", false, false, 0, 6)).not.toContain("kick");
+    expect(beatHits("pop", true, false, 0, 6)).toContain("kick");
+    expect(beatHits("pop", true, false, 0, 1)).toContain("hat");
+    expect(beatHits("house", false, false, 0, 2)).toContain("ohat");
+    expect(beatHits("bhangra", false, false, 0, 4)).toContain("tomHigh");
+  });
+
+  it("plays a fill in the last four 16ths of every fourth bar", () => {
+    expect(beatHits("pop", false, true, 3, 12)).toEqual(["tomHigh", "kick"]);
+    expect(beatHits("pop", false, true, 3, 13)).toEqual(["tomMid"]);
+    expect(beatHits("pop", false, true, 3, 14)).toEqual(["tomLow"]);
+    expect(beatHits("pop", false, true, 3, 15)).toEqual(["snare"]);
+    expect(beatHits("pop", false, true, 2, 13)).not.toContain("tomMid");
+    expect(beatHits("pop", false, false, 3, 13)).not.toContain("tomMid");
+    // Busy/Fills do not add hits to the "none" style.
+    expect(beatHits("none", true, true, 3, 12)).toEqual([]);
+  });
+
+  it("keeps the reference swing defaults and GM drum keys", () => {
+    expect(styleSwing("hiphop")).toBe(0.25);
+    expect(styleSwing("lofi")).toBe(0.35);
+    expect(styleSwing("pop")).toBe(0);
+    expect(BEAT_PART_PITCH.kick).toBe(36);
+    expect(BEAT_PART_PITCH.snare).toBe(38);
+    expect(BEAT_PART_PITCH.hat).toBe(42);
+    expect(BEAT_PART_PITCH.ohat).toBe(46);
+    expect(BEAT_PART_PITCH.tomLow).toBe(41);
+    expect(BEAT_PART_PITCH.tomMid).toBe(45);
+    expect(BEAT_PART_PITCH.tomHigh).toBe(47);
+  });
+
+  it("stores rhythm and loopBars on the project and copies them into snapshots", () => {
+    const rhythm = { style: "lofi" as const, busy: false, fills: true, swing: 0.35 };
+    const project = createProject({ name: "Loop", rhythm, loopBars: 8 });
+    expect(project.rhythm).toEqual(rhythm);
+    expect(project.rhythm).not.toBe(rhythm);
+    expect(project.loopBars).toBe(8);
+    const snapshot = createPlaybackSnapshot(project, "user_1");
+    expect(snapshot.rhythm).toEqual(rhythm);
+    expect(snapshot.loopBars).toBe(8);
+    expect(cloneRhythm(rhythm)).toEqual(rhythm);
+
+    expect(validateProject(project).ok).toBe(true);
+    expect(validatePlaybackSnapshot(snapshot).ok).toBe(true);
+  });
+
+  it("rejects invalid rhythm and loop lengths on projects and snapshots", () => {
+    const project = createProject({ name: "Bad" });
+    const badRhythm = { ...project, rhythm: { style: "pop", busy: false, fills: false, swing: 0.9 } };
+    expect(validateProject(badRhythm as never).errors.map((issue) => issue.code)).toContain("INVALID_RHYTHM");
+    const badLoop = { ...project, loopBars: 6 };
+    expect(validateProject(badLoop as never).errors.map((issue) => issue.code)).toContain("INVALID_LOOP_BARS");
+    const snapshot = createPlaybackSnapshot(project, "user_1");
+    const badSnapshot = { ...snapshot, rhythm: { style: "pop", busy: "yes", fills: false, swing: 0 } };
+    expect(validatePlaybackSnapshot(badSnapshot as never).errors.map((issue) => issue.code)).toContain("INVALID_RHYTHM");
+  });
+});

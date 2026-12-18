@@ -44,11 +44,15 @@ export function runCommand(room: Room, session: Session, message: Command): Repl
       if (message.timeSignature !== undefined) project.timeSignature = message.timeSignature;
       if (message.key === null) delete project.key;
       else if (message.key !== undefined) project.key = message.key;
+      if (message.rhythm === null) delete project.rhythm;
+      else if (message.rhythm !== undefined) project.rhythm = { ...message.rhythm };
+      if (message.loopBars === null) delete project.loopBars;
+      else if (message.loopBars !== undefined) project.loopBars = message.loopBars;
       validate(validateProject(project));
       try { ticksPerBar(project.timeSignature, project.ppq); } catch { throw new RequestError("VALIDATION_FAILED", "PPQ cannot represent the time signature"); }
       for (const draft of room.drafts.values()) validate(validateTrackDraft(draft, project));
       room.project = project;
-      return reply({ v, type: "project:updated", bpm: project.bpm, grid: project.grid, timeSignature: project.timeSignature, key: project.key ?? null, updatedAt: now, updatedBy: session.user.id, requestId });
+      return reply({ v, type: "project:updated", bpm: project.bpm, grid: project.grid, timeSignature: project.timeSignature, key: project.key ?? null, rhythm: project.rhythm ?? null, loopBars: project.loopBars ?? null, updatedAt: now, updatedBy: session.user.id, requestId });
     }
     case "track:add": {
       editor(session);

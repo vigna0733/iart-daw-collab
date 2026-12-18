@@ -17,6 +17,8 @@
 | effects | 每轨 chorus/delay/reverb，范围在 `shared/src/validation.ts` 校验 |
 | key（v2.1 / v2.8） | `Project.key?` = `{ root: 0–11, mode }`；`mode` 取 `major/minor/pentatonic/blues` 与五种中古调式 `dorian/phrygian/lydian/mixolydian/locrian`；缺省 = 自由半音。`project:update` 可改，`null` 清除。新建房间默认 `{ root: 0, mode: "pentatonic" }` |
 | strokes（v2.5） | `Clip.strokes?` 是绘制提示：每笔采样点 `{ tick, pitch }`（可小数），上限 64 笔 × 512 点；**不参与播放**，音符仍是唯一真相 |
+| rhythm（v2.15） | `Project.rhythm?` = `{ style, busy, fills, swing }`；`style` 取 `none/pop/hiphop/rock/house/lofi/reggaeton/trap/bhangra`，`swing` 0–0.6；缺省 = 无自动节拍。`project:update` 可改，`null` 清除。新建房间默认 `{ style: "pop", busy: false, fills: true, swing: 0 }` |
+| loopBars（v2.15） | `Project.loopBars?` = 4 或 8（循环前 4/8 小节直到停止）；缺省 = 从头播放到末尾一次。`PlaybackSnapshot` 会拷贝 `rhythm` 与 `loopBars` |
 | 快照 | `PlaybackSnapshot` 只包含 revision > 0 的音轨，且深拷贝、不可变 |
 | 实时控制 | `live:control` 是临时消息，不进入工程历史 |
 
@@ -82,7 +84,7 @@ pnpm --filter @iart/shared build
 ## 协议要点
 
 - `session:join` 携带房间 ID 和服务端签发的 `token`。`session:joined` 返回用户、角色、房主 ID、工程、私有草稿、在线成员和当前播放状态。
-- `project:update` 仅房主可发：`bpm / timeSignature / grid` 可选，`key` 可选（`null` 表示清除为自由半音）；广播 `project:updated`（带 `key?: MusicalKey | null`）。非法 key 返回 `VALIDATION_FAILED`。
+- `project:update` 仅房主可发：`bpm / timeSignature / grid` 可选，`key` 可选（`null` 表示清除为自由半音），`rhythm` 可选（`null` 清除自动节拍），`loopBars` 可选（`null` 取消循环）；广播 `project:updated`（带 `key / rhythm / loopBars`）。非法值返回 `VALIDATION_FAILED`（校验码 `INVALID_KEY` / `INVALID_RHYTHM` / `INVALID_LOOP_BARS`）。
 - `track:draft` 返回私有 `track:draft:saved`。`track:commit` 校验 `baseRevision` 后广播 `track:committed`，冲突返回 `REVISION_CONFLICT`。
 - `track:commit` 可带可选 `instrument` / `effects`，用于提交音色或效果变更；`track:committed` 会带回它们
 - `track:add`、`track:remove`、`track:mix` 分别产生 `track:added`、`track:removed`、`track:mixed`。

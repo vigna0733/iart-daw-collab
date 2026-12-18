@@ -162,6 +162,17 @@ v1 已完成 DAW 工作台、音频引擎、WebSocket 房间与钢琴窗编辑�
 ### FR-13 空态与提示
 - 空片段显示「在这里画一条线」提示；首次绘制后消失；工具栏显示当前工具与当前音高行。
 
+### FR-14 节拍风格 / 加花 / Swing / Tap / 循环（v2.15）
+- 工程级 `Project.rhythm`：`style` 取 `none / pop / hiphop / rock / house / lofi / reggaeton / trap / bhangra`
+  （复刻参考站的 16 步鼓点表），`busy`（更密）、`fills`（每 4 小节最后一拍 tom/snare 加花）、
+  `swing`（0–0.6，反拍十六分音符后移 `swing × step`）；由复刻的合成鼓组自动演奏，随 `PlaybackSnapshot` 快照拷贝。
+- `Project.loopBars`：4 或 8，打开后从头循环前 4/8 小节直到停止；离线渲染只渲染一遍，编辑面试听不循环。
+- Tap 测速：2.5s 内连点 ≥2 次，按平均间隔换算 BPM（30–240，四舍五入）。
+- 传输栏可修改（仅房主、停止状态）；`project:update` / `project:updated` 携带 `rhythm` 与 `loopBars`（`null` 清除）；
+  新建房间默认 `{ style: "pop", busy: false, fills: true, swing: 0 }`，示例工程默认无节拍、不循环。
+- **验收**：切换风格 / Busy / Fills / Swing 后下一轮播放改变；非法值返回 `VALIDATION_FAILED`（`INVALID_RHYTHM` / `INVALID_LOOP_BARS`）；
+  4/8 小节循环不结束直到停止；离线渲染包含节拍。
+
 ## 7. 非功能需求
 
 | 编号 | 要求 |
@@ -313,3 +324,4 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
 | v2.12 | 2026-12-18 | 音色引擎复刻 Draw a song 的合成路径：12 种纯合成音色（piano/guitar/strings/flute/trumpet/marimba/bell/chime/synth/choir/bass/drums）+ 合成鼓组（滤波噪声/扫频）；示例音轨改用新合成音色，旧采样器自动迁移；采样器版本打 tag `backup/sampler-v2.11` |
 | v2.13 | 2026-12-18 | 空格在无片段/编辑面收起时控制主播放（打开片段时仍是编辑面试听）；UI 向参考站看齐：中性深色 + 黄色强调、胶囊按钮、大播放键、圆角卡片、统一音色面板；产品决定：节拍风格/加花/Swing/Tap 速度放进后续版本（v3） |
 | v2.14 | 2026-12-18 | LICENSE = MIT（根目录 `LICENSE`，`package.json` 标 `license: MIT`，`THIRD_PARTY_NOTICES.md` 登记第三方库/音源/参考项目）；产品决定：触屏行高无需放大 |
+| v2.15 | 2026-12-18 | 节拍风格（9 种，含 Busy/Fills/Swing）、Tap 测速、4/8 小节循环开工并实现：`Project.rhythm` + `Project.loopBars` 进入模型/校验/协议/快照；合成鼓组自动演奏节拍；引擎支持循环播放；离线渲染与编辑面试听适配 |

@@ -40,11 +40,13 @@ export function createRoom(name: string, owner: UserProfile): Room {
   return {
     ownerId: owner.id,
     // Zero-barrier default: a pentatonic key means the first thing anyone draws
-    // sounds consonant. The owner can change or clear it via project:update.
+    // sounds consonant, and a light pop beat accompanies the first committed
+    // notes. The owner can change or clear both via project:update.
     project: createProject({
       id: credential(),
       name,
-      key: { root: 0, mode: "pentatonic" }
+      key: { root: 0, mode: "pentatonic" },
+      rhythm: { style: "pop", busy: false, fills: true, swing: 0 }
     }),
     editorInvite: credential(),
     viewerInvite: credential(),

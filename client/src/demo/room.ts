@@ -46,10 +46,14 @@ export function createDemoRoom(): RoomGateway {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    async setTiming({ bpm, timeSignature, grid, key }) {
+    async setTiming({ bpm, timeSignature, grid, key, rhythm, loopBars }) {
       const project = { ...state.project, bpm, timeSignature, grid, updatedAt: Date.now() };
       if (key === null) delete project.key;
       else if (key !== undefined) project.key = { ...key };
+      if (rhythm === null) delete project.rhythm;
+      else if (rhythm !== undefined) project.rhythm = { ...rhythm };
+      if (loopBars === null) delete project.loopBars;
+      else if (loopBars !== undefined) project.loopBars = loopBars;
       const message = grid === state.project.grid ? '工程时间设置无效' : '已有片段或音符与新网格不对齐，已保留原网格';
       assertValid(validateProject(project), message);
       for (const draft of state.drafts) assertValid(validateTrackDraft(draft, project), message);

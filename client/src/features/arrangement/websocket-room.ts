@@ -223,6 +223,10 @@ export class WebSocketRoomGateway implements RoomGateway {
         const next = { ...project, bpm: event.bpm, grid: event.grid, timeSignature: event.timeSignature, updatedAt: event.updatedAt };
         if (event.key === null) delete next.key;
         else if (event.key !== undefined) next.key = event.key;
+        if (event.rhythm === null) delete next.rhythm;
+        else if (event.rhythm !== undefined) next.rhythm = event.rhythm;
+        if (event.loopBars === null) delete next.loopBars;
+        else if (event.loopBars !== undefined) next.loopBars = event.loopBars;
         this.project = next;
         break;
       }
@@ -303,7 +307,7 @@ export class WebSocketRoomGateway implements RoomGateway {
   }
 
   async setTiming(timing: Timing) {
-    await this.request({ v, type: 'project:update', bpm: timing.bpm, timeSignature: timing.timeSignature, grid: timing.grid, key: timing.key ?? null }, 'project:updated');
+    await this.request({ v, type: 'project:update', bpm: timing.bpm, timeSignature: timing.timeSignature, grid: timing.grid, key: timing.key ?? null, rhythm: timing.rhythm ?? null, loopBars: timing.loopBars ?? null }, 'project:updated');
   }
 
   async addTrack() {

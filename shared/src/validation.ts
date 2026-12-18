@@ -22,6 +22,7 @@ import {
   type TrackEffects
 } from "./model.js";
 import { isMusicalKey } from "./scale.js";
+import { isLoopBars, isProjectRhythm } from "./rhythm.js";
 
 export type ValidationErrorCode =
   | "INVALID_TYPE"
@@ -44,7 +45,9 @@ export type ValidationErrorCode =
   | "INVALID_SCHEMA"
   | "INVALID_TIMESTAMP"
   | "INVALID_KEY"
-  | "INVALID_STROKE";
+  | "INVALID_STROKE"
+  | "INVALID_RHYTHM"
+  | "INVALID_LOOP_BARS";
 
 export interface ValidationIssue {
   code: ValidationErrorCode;
@@ -798,6 +801,20 @@ export function validateProject(project: Project): ValidationResult {
       "key must be { root: 0-11, mode: major|minor|pentatonic|blues }"
     );
   }
+  if (project.rhythm !== undefined && !isProjectRhythm(project.rhythm)) {
+    collector.add(
+      "INVALID_RHYTHM",
+      `${path}.rhythm`,
+      "rhythm must be { style: none|pop|hiphop|rock|house|lofi|reggaeton|trap|bhangra, busy: boolean, fills: boolean, swing: 0..0.6 }"
+    );
+  }
+  if (project.loopBars !== undefined && !isLoopBars(project.loopBars)) {
+    collector.add(
+      "INVALID_LOOP_BARS",
+      `${path}.loopBars`,
+      "loopBars must be 4 or 8 when present"
+    );
+  }
 
   const ppqValid = isInteger(project.ppq) && project.ppq > 0;
   if (!ppqValid) {
@@ -901,6 +918,16 @@ export function validatePlaybackSnapshot(
   }
   if (!isGridDivision(snapshot.grid)) {
     collector.add("INVALID_GRID", `${path}.grid`, "invalid grid division");
+  }
+  if (snapshot.rhythm !== undefined && !isProjectRhythm(snapshot.rhythm)) {
+    collector.add(
+      "INVALID_RHYTHM",
+      `${path}.rhythm`,
+      "rhythm must be { style, busy, fills, swing 0..0.6 }"
+    );
+  }
+  if (snapshot.loopBars !== undefined && !isLoopBars(snapshot.loopBars)) {
+    collector.add("INVALID_LOOP_BARS", `${path}.loopBars`, "loopBars must be 4 or 8 when present");
   }
 
   const ppqValid = isInteger(snapshot.ppq) && snapshot.ppq > 0;

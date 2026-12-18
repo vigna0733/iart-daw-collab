@@ -11,6 +11,7 @@
  */
 
 import type { MusicalKey } from "./scale.js";
+import { cloneRhythm, type ProjectRhythm } from "./rhythm.js";
 
 /** Schema version of the serialized document. Bump on breaking changes. */
 export const SCHEMA_VERSION = 1;
@@ -220,6 +221,16 @@ export interface Project {
    * free semitones (v1 behaviour).
    */
   key?: MusicalKey;
+  /**
+   * Optional synthesised drum groove (v2.15). Absent means no auto beat; the
+   * owner can change or clear it via `project:update`.
+   */
+  rhythm?: ProjectRhythm;
+  /**
+   * Optional loop length in bars (v2.15): while set, playback repeats the
+   * first 4 or 8 bars until stopped. Absent = play once through the end.
+   */
+  loopBars?: 4 | 8;
   tracks: Track[];
   createdAt: number;
   updatedAt: number;
@@ -251,6 +262,10 @@ export interface PlaybackSnapshot {
   timeSignature: TimeSignature;
   grid: GridDivision;
   ppq: number;
+  /** Copy of `Project.rhythm` at request time (v2.15); absent = no auto beat. */
+  rhythm?: ProjectRhythm;
+  /** Copy of `Project.loopBars` at request time (v2.15); absent = no loop. */
+  loopBars?: 4 | 8;
   tracks: TrackSnapshot[];
 }
 
@@ -354,6 +369,8 @@ export interface CreateProjectInput {
   grid?: GridDivision;
   ppq?: number;
   key?: MusicalKey;
+  rhythm?: ProjectRhythm;
+  loopBars?: 4 | 8;
   tracks?: Track[];
   now?: number;
 }
@@ -374,6 +391,12 @@ export function createProject(input: CreateProjectInput): Project {
   };
   if (input.key) {
     project.key = { root: input.key.root, mode: input.key.mode };
+  }
+  if (input.rhythm) {
+    project.rhythm = cloneRhythm(input.rhythm);
+  }
+  if (input.loopBars !== undefined) {
+    project.loopBars = input.loopBars;
   }
   return project;
 }
@@ -490,6 +513,8 @@ export function createPlaybackSnapshot(
     timeSignature: { ...project.timeSignature },
     grid: project.grid,
     ppq: project.ppq,
+    ...(project.rhythm ? { rhythm: cloneRhythm(project.rhythm) } : {}),
+    ...(project.loopBars ? { loopBars: project.loopBars } : {}),
     tracks: project.tracks
       .filter(isCommitted)
       .map((track) => ({

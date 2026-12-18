@@ -24,6 +24,7 @@ import type {
   UserId
 } from "./model.js";
 import type { MusicalKey } from "./scale.js";
+import type { ProjectRhythm } from "./rhythm.js";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -71,6 +72,10 @@ export interface ProjectUpdateMessage {
   grid?: GridDivision;
   /** `null` clears the key (free semitones); omitted keeps the current one. */
   key?: MusicalKey | null;
+  /** `null` clears the rhythm (no auto beat); omitted keeps the current one. */
+  rhythm?: ProjectRhythm | null;
+  /** `null` clears the loop length (play once); omitted keeps the current one. */
+  loopBars?: 4 | 8 | null;
   requestId?: string;
 }
 
@@ -205,6 +210,10 @@ export interface ProjectUpdatedMessage {
   grid: GridDivision;
   /** `null` means the project has no key (free semitones). */
   key?: MusicalKey | null;
+  /** `null` means no auto beat. */
+  rhythm?: ProjectRhythm | null;
+  /** `null` means no loop (play once through the end). */
+  loopBars?: 4 | 8 | null;
   updatedBy: UserId;
   updatedAt: number;
   requestId?: string;
