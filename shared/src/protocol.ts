@@ -25,6 +25,13 @@ import type {
 } from "./model.js";
 import type { MusicalKey } from "./scale.js";
 import type { ProjectRhythm } from "./rhythm.js";
+import type {
+  SequencerGlobalPatch,
+  SequencerRandomizeScope,
+  SequencerState,
+  SequencerTrackId,
+  SequencerTrackPatch
+} from "./sequencer.js";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -174,6 +181,51 @@ export interface PingMessage {
   ts: number;
 }
 
+/* ------------------------------------------------ v3 live jam sequencer */
+
+export interface JamJoinMessage {
+  v: typeof PROTOCOL_VERSION;
+  type: "jam:join";
+  track: SequencerTrackId;
+  requestId?: string;
+}
+
+export interface JamLeaveMessage {
+  v: typeof PROTOCOL_VERSION;
+  type: "jam:leave";
+  track: SequencerTrackId;
+  requestId?: string;
+}
+
+export interface JamTrackMessage {
+  v: typeof PROTOCOL_VERSION;
+  type: "jam:track";
+  track: SequencerTrackId;
+  patch: SequencerTrackPatch;
+  requestId?: string;
+}
+
+export interface JamGlobalMessage {
+  v: typeof PROTOCOL_VERSION;
+  type: "jam:global";
+  patch: SequencerGlobalPatch;
+  requestId?: string;
+}
+
+export interface JamRandomizeMessage {
+  v: typeof PROTOCOL_VERSION;
+  type: "jam:randomize";
+  scope: SequencerRandomizeScope;
+  requestId?: string;
+}
+
+export type ClientJamMessage =
+  | JamJoinMessage
+  | JamLeaveMessage
+  | JamTrackMessage
+  | JamGlobalMessage
+  | JamRandomizeMessage;
+
 export type ClientMessage =
   | SessionJoinMessage
   | ProjectUpdateMessage
@@ -187,7 +239,8 @@ export type ClientMessage =
   | PlayTransportMessage
   | ClientLiveControlMessage
   | PresenceUpdateMessage
-  | PingMessage;
+  | PingMessage
+  | ClientJamMessage;
 
 export interface SessionJoinedMessage {
   v: typeof PROTOCOL_VERSION;
@@ -200,6 +253,10 @@ export interface SessionJoinedMessage {
   playback: RoomPlayback | null;
   members: PresenceState[];
   serverTime: number;
+  /** v3: room kind ("daw" default, "jam" live sequencer room). */
+  roomKind?: "daw" | "jam";
+  /** v3: authoritative sequencer state for jam rooms (null/absent for DAW rooms). */
+  sequencer?: SequencerState | null;
 }
 
 export interface ProjectUpdatedMessage {
@@ -309,6 +366,13 @@ export interface PresenceStateMessage {
   members: PresenceState[];
 }
 
+export interface JamStateMessage {
+  v: typeof PROTOCOL_VERSION;
+  type: "jam:state";
+  state: SequencerState;
+  requestId?: string;
+}
+
 export type ProtocolErrorCode =
   | "UNAUTHORIZED"
   | "FORBIDDEN"
@@ -348,6 +412,7 @@ export type ServerMessage =
   | PlayStateMessage
   | ServerLiveControlMessage
   | PresenceStateMessage
+  | JamStateMessage
   | ErrorMessage
   | PongMessage;
 
@@ -365,7 +430,12 @@ const CLIENT_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   "play:resume",
   "live:control",
   "presence:update",
-  "ping"
+  "ping",
+  "jam:join",
+  "jam:leave",
+  "jam:track",
+  "jam:global",
+  "jam:randomize"
 ]);
 
 const SERVER_MESSAGE_TYPES: ReadonlySet<string> = new Set([
@@ -381,6 +451,7 @@ const SERVER_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   "play:state",
   "live:control",
   "presence:state",
+  "jam:state",
   "error",
   "pong"
 ]);

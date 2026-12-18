@@ -2,10 +2,11 @@ import { createServer } from "node:http";
 import { performance } from "node:perf_hooks";
 import { WebSocket, WebSocketServer } from "ws";
 import {
-  PROTOCOL_VERSION as v, findTrack, isClientMessage,
+  PROTOCOL_VERSION as v, advanceSequencerBar, findTrack, isClientMessage, jamBarSeconds,
   type ClientLiveControlMessage, type ClientMessage, type PresenceState, type ServerMessage,
 } from "@iart/shared";
 import { runCommand } from "./commands.js";
+import { isJamMessage, releaseJamSeats, runJamCommand } from "./jam.js";
 import { handleHttp } from "./http.js";
 import { credential, record, RequestError, requireInput, type Room, type Session } from "./rooms.js";
 
@@ -51,6 +52,46 @@ export function createCollaborationServer() {
     }
   }
 
+  /**
+   * v3: one authoritative bar clock per live jam room. Unclaimed lanes drift
+   * on bar boundaries; the timer only exists while someone is in the room.
+   */
+  const jamTimers = new Map<Room, NodeJS.Timeout>();
+  function stopJamTimer(room: Room) {
+    const timer = jamTimers.get(room);
+    if (timer) {
+      clearTimeout(timer);
+      jamTimers.delete(room);
+    }
+  }
+  function roomHasPeers(room: Room) {
+    for (const peer of peers.values()) {
+      if (peer.room === room) return true;
+    }
+    return false;
+  }
+  function scheduleJamTimer(room: Room, reset = true) {
+    if (room.kind !== "jam" || !room.sequencer || !roomHasPeers(room)) {
+      stopJamTimer(room);
+      return;
+    }
+    if (!reset && jamTimers.has(room)) return;
+    stopJamTimer(room);
+    const delay = Math.max(200, jamBarSeconds(room.sequencer.bpm) * 1000);
+    const timer = setTimeout(() => {
+      jamTimers.delete(room);
+      if (room.kind !== "jam" || !room.sequencer || !roomHasPeers(room)) return;
+      const { state } = advanceSequencerBar(room.sequencer, Math.random);
+      room.sequencer = state;
+      // Broadcast every bar (bar counter + drift countdown stay in sync even
+      // when no pattern changed on this bar).
+      broadcast(room, { v, type: "jam:state", state });
+      scheduleJamTimer(room);
+    }, delay);
+    timer.unref?.();
+    jamTimers.set(room, timer);
+  }
+
   function live(peer: Peer, message: ClientLiveControlMessage) {
     const { room, session } = peer;
     // Per-session playback (v2.9): a sensor frame targets whichever session is
@@ -89,8 +130,10 @@ export function createCollaborationServer() {
       peers.set(socket, { socket, sourceId: credential(), room, session, presence });
       output({ v, type: "session:joined", self: session.user, role: session.role, ownerId: room.ownerId, project: room.project,
         drafts: session.role === "editor" ? [...room.drafts.values()].filter((draft) => draft.ownerId === session.user.id) : [],
-        playback: room.playbacks.get(session.token) ?? null, members: members(room), serverTime: Date.now() });
+        playback: room.playbacks.get(session.token) ?? null, members: members(room), serverTime: Date.now(),
+        roomKind: room.kind, sequencer: room.sequencer ?? null });
       broadcast(room, { v, type: "presence:state", members: members(room) }, socket);
+      scheduleJamTimer(room, false);
       return;
     }
     const peer = peers.get(socket);
@@ -119,7 +162,9 @@ export function createCollaborationServer() {
       requireInput(previous.type === message.type, "Request ID was used for another operation");
       return output(previous.event);
     }
-    const result = runCommand(room, session, message);
+    const result = isJamMessage(message)
+      ? runJamCommand(room, session, message)
+      : runCommand(room, session, message);
     if (id) {
       session.replies.set(id, { type: message.type, event: result.event });
       // Keep recent replies for reconnect retries without retaining unbounded history.
@@ -131,6 +176,12 @@ export function createCollaborationServer() {
       // A request ID only belongs to the connection that initiated the operation.
       const event = "requestId" in result.event ? { ...result.event, requestId: undefined } : result.event;
       broadcast(room, event, socket);
+    }
+    if (room.kind === "jam") {
+      const bpmChanged = message.type === "jam:global"
+        && record(message.patch)
+        && message.patch.bpm !== undefined;
+      scheduleJamTimer(room, bpmChanged);
     }
   }
 
@@ -162,7 +213,13 @@ export function createCollaborationServer() {
       alive.delete(socket);
       const peer = peers.get(socket);
       peers.delete(socket);
-      if (peer) broadcast(peer.room, { v, type: "presence:state", members: members(peer.room) });
+      if (peer) {
+        if (peer.room.kind === "jam" && releaseJamSeats(peer.room, peer.session.user.id) && peer.room.sequencer) {
+          broadcast(peer.room, { v, type: "jam:state", state: peer.room.sequencer });
+        }
+        broadcast(peer.room, { v, type: "presence:state", members: members(peer.room) });
+        if (!roomHasPeers(peer.room)) stopJamTimer(peer.room);
+      }
     });
   });
 
@@ -179,6 +236,8 @@ export function createCollaborationServer() {
     http,
     async close() {
       clearInterval(heartbeat);
+      for (const timer of jamTimers.values()) clearTimeout(timer);
+      jamTimers.clear();
       const closed = new Promise<void>((resolve) => ws.close(() => resolve()));
       for (const socket of ws.clients) socket.terminate();
       await closed;

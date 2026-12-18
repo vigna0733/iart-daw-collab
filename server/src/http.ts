@@ -25,8 +25,9 @@ export async function handleHttp(rooms: Map<string, Room>, req: IncomingMessage,
     if (req.method === "GET" && req.url === "/health") return send(res, 200, { ok: true });
     if (req.method === "POST" && req.url === "/rooms") {
       const body = await json(req);
+      requireInput(body.kind === undefined || body.kind === "daw" || body.kind === "jam", "kind must be daw or jam");
       const owner = createMember(label(body.userName, "userName"));
-      const room = createRoom(label(body.name, "name"), owner);
+      const room = createRoom(label(body.name, "name"), owner, body.kind === "jam" ? "jam" : "daw");
       rooms.set(room.project.id, room);
       return send(res, 201, { ...issueSession(room, owner, "editor"), editorInvite: room.editorInvite, viewerInvite: room.viewerInvite });
     }

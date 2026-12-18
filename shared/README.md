@@ -21,6 +21,7 @@
 | loopBars（v2.15） | `Project.loopBars?` = 4 或 8（循环前 4/8 小节直到停止）；缺省 = 从头播放到末尾一次。`PlaybackSnapshot` 会拷贝 `rhythm` 与 `loopBars` |
 | 快照 | `PlaybackSnapshot` 只包含 revision > 0 的音轨，且深拷贝、不可变 |
 | 实时控制 | `live:control` 是临时消息，不进入工程历史 |
+| sequencer（v3.0） | 实时音序器房间（`kind: "jam"`）的权威状态：16 步 × 8 轨 pattern、每轨电平/密度/LP/混响/延迟/展开、鼓总线、乐器、全局 FX、漂移设置与每轨座位 `seats`；与 DAW 的 `Project/Track/Clip` 完全独立；`jam:*` 消息在版本 1 协议上追加，缺省房间仍为 `"daw"` |
 
 ## 模块
 
@@ -29,7 +30,8 @@ src/model.ts       类型、工厂、commitTrack、createPlaybackSnapshot、clon
 src/scale.ts       MusicalKey、音阶集合、吸附、标签与选择值解析
 src/time.ts        tick ↔ 秒 / 拍 / 小节，网格换算，吸附
 src/validation.ts  运行时校验（稳定错误码 + JSON path；含 INVALID_KEY / INVALID_STROKE）
-src/protocol.ts    WS 客户端/服务端消息联合类型与守卫（project:update 带可选 key）
+src/sequencer.ts   v3 实时音序器模型：SequencerState、scale/音符/和弦工具、modal-16 生成/漂移/随机、patch、validateSequencerState、权限
+src/protocol.ts    WS 客户端/服务端消息联合类型与守卫（project:update 带可选 key；jam:join/leave/track/global/randomize/state）
 ```
 
 ## 用法
@@ -72,6 +74,7 @@ validateProject({ ...project, tracks: [committed] }); // { ok: true, errors: [] 
 - `Project.key` 存在时 `root ∈ 0…11` 且 `mode` 属于枚举（否则 `INVALID_KEY`）；
 - `Clip.strokes` 存在时：id 唯一、tool ∈ free|line|steps|dots、点数 1–512、`tick ∈ [0, clip.duration]`、`pitch ∈ [0, 127]`（否则 `INVALID_STROKE` / `OUT_OF_RANGE`）；
 - `cloneContent` / `cloneStrokes` 深拷贝笔迹，快照与编辑器不共享数组。
+- `validateSequencerState`：8 条轨 × 16 步完整存在；`level/density/vel/fx ∈ 0…1`，`lpVal/revVal/dlyVal/spreadVal ∈ 0…100`；`bpm ∈ 50…160`、`key ∈ 0…11`、调式/乐器/进行/随机范围枚举；音高 MIDI 24–108、旋律/贝斯每步至多 1 个音、和弦至多 4 个音且不重复、鼓轨不带音；激活的旋律/和弦/贝斯步必须有音；座位为 `null` 或用户 id；`advanceSequencerBar` 只改未占用轨、占用轨与冻结状态下不改 pattern。
 
 ## 脚本
 
