@@ -4,23 +4,8 @@ import { ArrangementPage } from './ArrangementPage';
 import type { ArrangementPageProps } from './contracts';
 import { requestRoom, WebSocketRoomGateway } from './websocket-room';
 import type { RoomTicket } from './websocket-room';
+import { readTicket, persist } from './room-ticket';
 import './room-workbench.css';
-
-const ticketKey = 'iart-collaboration-ticket';
-
-function readTicket(): RoomTicket | undefined {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(ticketKey) ?? 'null') as RoomTicket | null;
-    if (saved?.projectId && saved.token && saved.user?.name) return saved;
-  } catch { /* A browser without storage can still join a room. */ }
-}
-
-function persist(ticket: RoomTicket | undefined) {
-  try {
-    if (ticket) sessionStorage.setItem(ticketKey, JSON.stringify(ticket));
-    else sessionStorage.removeItem(ticketKey);
-  } catch { /* Keep the current session in memory. */ }
-}
 
 type WorkbenchProps = Omit<ArrangementPageProps, 'room'>;
 
@@ -50,6 +35,7 @@ function ConnectedWorkbench({ gateway, ticket, onLeave, audio, PianoRoll }: Work
       <label>房间 ID <input readOnly value={ticket.projectId} onFocus={(event) => event.currentTarget.select()} /></label>
       {ticket.editorInvite && <label>编辑邀请码 <input readOnly value={ticket.editorInvite} onFocus={(event) => event.currentTarget.select()} /></label>}
       {ticket.viewerInvite && <label>只读邀请码 <input readOnly value={ticket.viewerInvite} onFocus={(event) => event.currentTarget.select()} /></label>}
+      {ticket.role !== 'viewer' && <a href="/performance.html?room">传感器表演台</a>}
       <button type="button" className="secondary-button" disabled={leaving} onClick={() => void leave().catch(() => {})}>离开房间</button>
       {state.message && <span role="alert">{state.message}</span>}
     </section>

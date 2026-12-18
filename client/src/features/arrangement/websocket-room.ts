@@ -36,6 +36,23 @@ export async function requestRoom(path: string, payload: object): Promise<RoomTi
 
 export class WebSocketRoomGateway implements RoomGateway {
   private socket?: WebSocket;
+  private liveSeq = 0;
+
+  sendLive(snapshotId: string, trackId: string, mix: Pick<Track['mixer'], 'volume' | 'pan'>) {
+    const socket = this.socket;
+    const active = this.active;
+    if (this.status.status !== 'ready' || !socket || socket.readyState !== WebSocket.OPEN ||
+        socket.bufferedAmount > 16384 || active?.state !== 'playing' || active.snapshot.id !== snapshotId ||
+        !active.snapshot.tracks.some(track => track.trackId === trackId) ||
+        this.ticket.role === 'viewer' || !this.project ||
+        findTrack(this.project, trackId)?.ownerId !== this.ticket.user.id) return;
+
+    const frame: ClientMessage = {
+      v, type: 'live:control', snapshotId, trackId, seq: ++this.liveSeq,
+      volume: mix.volume, pan: mix.pan, sentAt: Date.now(),
+    };
+    socket.send(JSON.stringify(frame));
+  }
   private disposed = false;
   private retryTimer?: number;
   private joinTimer?: number;

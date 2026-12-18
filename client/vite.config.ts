@@ -17,7 +17,7 @@ export default defineConfig({
   build: {
     target: "es2022",
     rolldownOptions: {
-      input: ["index.html", "audio-demo.html", "pianoroll.html", "drawboard.html", "drawboard-perf.html"]
+      input: ["index.html", "audio-demo.html", "pianoroll.html", "drawboard.html", "drawboard-perf.html", "performance.html"]
     }
   }
 });
