@@ -1,7 +1,7 @@
 # 各组 Agent 接力提示词（v2）
 
 > 用法：把「通用开场白」+ 你所在组的段落整段复制给负责该组的 agent；把 `{{Issue 链接}}` 换成实际 issue。
-> 所有提示词都以 `main` = `acca6aa`、`pnpm test` 158 passed（shared 58 + client 89 + server 11）为基线；
+> 所有提示词都以 `main` = `3314139`、`pnpm test` 158 passed（shared 58 + client 89 + server 11）为基线；
 > 如果 main 已经前进，让 agent 先读 `docs/status.md` 的最新快照。
 
 ---
@@ -72,12 +72,15 @@ pnpm typecheck && pnpm test && pnpm build
 ## B + E 组 · 音乐模型与音频引擎（P1 @vigna0733）
 
 **现状**：`shared/` 增了 `scale.ts`（`MusicalKey`、吸附）与 `Clip.strokes?`（`ClipStroke`、`cloneStrokes`、`MAX_CLIP_STROKES/POINTS`）；
-`project:update(d)` 带可选 `key`；`validateProject/validateClip` 校验 key 与笔迹；引擎在 `loadSnapshot` 时复用音色未变的通道。
+`project:update(d)` 带可选 `key`；`validateProject/validateClip` 校验 key 与笔迹；引擎在 `loadSnapshot` 时复用音色未变的通道；
+`audio/kit.ts`（v2.12）复刻了参考站 Draw a song 的 12 种合成配方 + 合成鼓组，示例工程已改用新音色。
 
 **你的下一步**：
 
-- [#16](https://github.com/vigna0733/iart-daw-collab/issues/16)：导出 WAV（`offline.ts` + 一个入口，与 C 协作）；
-- [#21](https://github.com/vigna0733/iart-daw-collab/issues/21)：SF3、用户采样 manifest、效果预设、鼓键 49/51 增益统一、移动端首次加载；
+- [#16](https://github.com/vigna0733/iart-daw-collab/issues/16)：导出 WAV（`offline.ts` + 一个入口，与 C 协作；合成音色已兼容离线渲染）；
+- [#21](https://github.com/vigna0733/iart-daw-collab/issues/21)：SF3、用户采样 manifest、效果预设、合成音色力度曲线与参考站 room/hall/echo 预设对齐；
+- [#33](https://github.com/vigna0733/iart-daw-collab/issues/33)：合成音色库在真机/跨浏览器的音频冒烟（与 G/H 协作）；
+- [#34](https://github.com/vigna0733/iart-daw-collab/issues/34)：与 A 决定 16.3 MB SF2 采样资产的去留（示例已不再依赖它们）；
 - 新契约一律"可选字段 + 不 bump schema"或明确迁移方案，并同步 `shared/README.md`、`docs/requirements.md`、消费方。
 
 **不要做**：把音色改成实时广播（语义已定：音色随 `track:commit`，下一轮快照生效）；在 `Note` 上加字段。
@@ -102,7 +105,8 @@ pnpm typecheck && pnpm test && pnpm build
 ## D 组 · 画谱编辑器
 
 **现状**：`features/drawboard/` 已拆分为 `DrawBoard.ts`（状态/手势）、`board-render.ts`（绘制）、`board-dom.ts`（样式/DOM）、
-`path.ts` 出口 + `types/cells/strokes/edit/density/drums/random`；85 条 client 用例；`/drawboard.html`、`/drawboard-perf.html`。
+`path.ts` 出口 + `types/cells/strokes/edit/density/drums/random`；client 89 条用例；`/drawboard.html`、`/drawboard-perf.html`；
+鼓轨判定同时识别采样器鼓组与新的合成鼓组（`synth:drums`）。
 
 **你的下一步**：
 
@@ -138,7 +142,8 @@ pnpm typecheck && pnpm test && pnpm build
 
 - 把 PR #8 重基到最新 `main` 并解决冲突；评审通过后合入；
 - 接真实房间的 `live:control`（`snapshotId` + 单调 `seq`），无权限/断线可降级；
-- 真机验收：iOS 手势授权、Android 传感器、后台切换/锁屏恢复、20–30Hz 发帧平滑。
+- 真机验收：iOS 手势授权、Android 传感器、后台切换/锁屏恢复、20–30Hz 发帧平滑；
+- [#33](https://github.com/vigna0733/iart-daw-collab/issues/33)：顺带做合成音色库的真机音频冒烟（iOS 静音开关、首次手势 resume）。
 
 **不要做**：把传感器数据落库；在表演页里改工程内容。
 
@@ -146,12 +151,13 @@ pnpm typecheck && pnpm test && pnpm build
 
 ## H 组 · 集成 / QA / DevOps
 
-**现状**：150 条测试、typecheck、build 都绿；无 CI；无 E2E；M3 协议层自动化已就绪，人工双端由用户验证通过。
+**现状**：158 条测试、typecheck、build 都绿；无 CI；无 E2E；M3 协议层自动化已就绪，人工双端由用户验证通过。
 
 **你的下一步**：
 
 - [#13](https://github.com/vigna0733/iart-daw-collab/issues/13)：最小 CI（install → typecheck → test → build）；
 - [#20](https://github.com/vigna0733/iart-daw-collab/issues/20)：Playwright：建房 → 画 → 提交 → 只读 → 播放 → 重连；
+- [#33](https://github.com/vigna0733/iart-daw-collab/issues/33)：记录合成音色库的真机/跨浏览器验收；
 - 写 `docs/dev-setup.md`：新成员 30 分钟跑起来（`pnpm install`、`pnpm dev`、`pnpm dev:server`）；
 - 固定演示浏览器/设备版本，记录到 `docs/status.md`。
 

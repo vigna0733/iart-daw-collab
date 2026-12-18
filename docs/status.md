@@ -1,6 +1,6 @@
 # 项目进度与交接说明（v2）
 
-> 快照：`main` = `acca6aa`（PR #32 合并后）
+> 快照：`main` = `3314139`（PR #32 合并后 + 基线文档）
 > 测试：**158 passed**（shared 58 + client 89 + server 11）
 > 构建：`pnpm typecheck` 0 error，`pnpm build` 通过
 

@@ -1,12 +1,14 @@
 # v2 收尾待办与完善清单
 
-> 基线：`main` = `acca6aa`（PR #32 合并后）
-> 验证：`pnpm test` 158 passed（shared 58 + client 89 + server 11），`pnpm typecheck` / `pnpm build` 通过
+> 基线：`main` = `3314139`，`pnpm test` 158 passed（shared 58 + client 89 + server 11），`pnpm typecheck` / `pnpm build` 通过
 > 总览 issue：[#24 v2 roadmap](https://github.com/vigna0733/iart-daw-collab/issues/24)
 > 相关：[需求规格](requirements.md) · [进度与交接](status.md) · [任务线](v2-taskline.md) · [契约审阅单](drawboard-contract-review.md)
 
-M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）。下面是之后还能继续完善的事项，
-每条都对应一个 GitHub issue。
+M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）；v2.8–v2.12 又追加了：
+中古调式、播放按会话独立、只读成员可播放、清空工作区后的 D 多利亚示例（`Dorian Sketch`）、
+以及复刻参考站 Draw a song 的合成音色库（12 种配方 + 合成鼓组，采样器版本留在 tag `backup/sampler-v2.11`）。
+
+下面是剩余工作，每条都对应一个 GitHub issue。
 
 ## P0 · 演示前必须补齐
 
@@ -20,34 +22,47 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）。�
 
 | # | 事项 | 负责 | 现状与依据 | 验收 |
 | --- | --- | --- | --- | --- |
-| [#16](https://github.com/vigna0733/iart-daw-collab/issues/16) | 导出 WAV | C + E | `offline.ts` 的 `renderSnapshotToBuffer` 已存在，缺 UI 入口 | 导出当前一轮，时长/内容正确，不阻塞主线程 |
+| [#16](https://github.com/vigna0733/iart-daw-collab/issues/16) | 导出 WAV | C + E | `offline.ts` 的 `renderSnapshotToBuffer` 已存在，缺 UI 入口；合成音色已兼容离线渲染 | 导出当前一轮，时长/内容正确，不阻塞主线程 |
 | [#17](https://github.com/vigna0733/iart-daw-collab/issues/17) | 分享链接 | C | 参考站有；当前只能靠房间邀请码 | clip + key 编码进 URL，打开即还原并通过校验 |
 | [#18](https://github.com/vigna0733/iart-daw-collab/issues/18) | 房间持久化 + `track:mix` 版本 | F | 房间在内存，重启即丢；混音最后写入胜出无记录 | 重启可恢复；并发拖音量行为可预测且有测试 |
 | [#19](https://github.com/vigna0733/iart-daw-collab/issues/19) | 传感器表演页合入 | G | PR #8 仍开放，未合入；缺真机验收 | 合入并接真实房间 `live:control`，有真机记录 |
 | [#20](https://github.com/vigna0733/iart-daw-collab/issues/20) | Playwright E2E | H | 画布交互目前只能手测 | 建房 → 画 → 提交 → 只读 → 播放 → 重连 自动化 |
-| [#23](https://github.com/vigna0733/iart-daw-collab/issues/23) | 旧 issue 与契约文档对齐 | A + B | #1–#5 是 v1 文案；`shared/README.md` 缺 `Project.key?` / `Clip.strokes?`（本次已补文档） | 新人读 README 看到的与 main 一致 |
+| [#23](https://github.com/vigna0733/iart-daw-collab/issues/23) | 旧 issue 与契约文档对齐 | A + B | #1–#5 是 v1 文案；`shared/README.md` 已补 `Project.key?` / `Clip.strokes?` | 新人读 README 看到的与 main 一致 |
+| [#33](https://github.com/vigna0733/iart-daw-collab/issues/33) | 合成音色库真机/跨浏览器冒烟 | B + E + G + H | v2.12 换了音色路径：iOS 静音开关、首次手势 resume、鼓组+和弦并发、首按延迟、12 个配方响度平衡都还没在真机验 | 多浏览器+真机记录；问题修复或回填 backlog |
 
 ## P2 · 打磨
 
 | # | 事项 | 负责 | 说明 |
 | --- | --- | --- | --- |
-| [#21](https://github.com/vigna0733/iart-daw-collab/issues/21) | 音源收尾 | E | SF3、用户采样 manifest、音色/效果预设、鼓键 49/51 增益统一、移动端首次加载 |
+| [#21](https://github.com/vigna0733/iart-daw-collab/issues/21) | 音源收尾 | E | SF3、用户采样 manifest、音色/效果预设；**v2.12 后**：合成音色的力度曲线、与参考站 room/hall/echo 预设的对齐 |
 | [#22](https://github.com/vigna0733/iart-daw-collab/issues/22) | 工具条拆分 + DOM 测试 | D | `DrawBoard.ts` 约 830 行，工具条约 150 行；DOM 层无自动化 |
+| [#34](https://github.com/vigna0733/iart-daw-collab/issues/34) | SF2 采样资产去留 | E + A | 示例已改用合成音色，但 `client/public/samples/` 仍随仓库分发 16.3 MB（piano 9.0 / strings 5.6 / drums 1.6）；保留为可选项还是移除需决定，并确认不会被预加载 |
 
 ## 需要产品决定（不阻塞开发，但影响范围）
 
 1. **LICENSE 仍未定**：当前只用自有代码 + CC0/CC BY 素材，引入外部代码前必须先定。
-2. **节拍风格 / 加花 / Swing**：参考站有，属于编排层面，需要模型或协议扩展；建议放 v3 而不是本期。
+2. **节拍风格 / 加花 / Swing**：参考站有，属于编排层面，需要模型或协议扩展（参考站还有 Tap 速度、4/8 小节切换）。建议放 v3 而不是本期。
 3. **空格的归属**：现在空格只在打开片段时控制编辑面试听；无片段时是否让空格控制主播放，待定。
 4. **触屏行高**：等 [#14](https://github.com/vigna0733/iart-daw-collab/issues/14) 真机结论再决定要不要「放大行高」模式。
+
+## 已对齐参考站的部分（v2.12 后）
+
+| 参考站能力 | 我们 |
+| --- | --- |
+| 12 种音色全合成（piano/guitar/strings/flute/trumpet/marimba/bell/chime/synth/choir/bass/drums） | ✅ `audio/kit.ts` 同配方复刻 |
+| 鼓按三段（底鼓/军鼓/踩镲） | ✅ 画谱板鼓区 + 合成鼓组（另有 clap/rim/shaker/toms 由 GM 键映射） |
+| 纯合成、零采样、首按即响 | ✅ 示例已改用合成音色；采样器保留为可选 |
+| 保存音频（Save audio） | ⏳ #16 导出 WAV（我们用 `OfflineAudioContext`） |
+| 分享链接 | ⏳ #17 |
+| 节拍风格 / Busy / Fills / Swing / Tap 速度 | ⏳ 待产品决定（#24 决策项） |
 
 ## 已经确认不必再做（避免重复劳动）
 
 - 画谱板：五工具、单声部笔迹、密度、鼓区、笔迹数据、实时预览、随机、清空、撤销 —— 已实现并有测试。
-- 工程级调式：`Project.key?`、传输栏选择、服务端校验与广播 —— 已实现；**中古调式五种已加（v2.8）**；
-  新建房间默认 C 五声。
+- 工程级调式：`Project.key?`、中古调式五种、新建房间默认 C 五声 —— 已实现。
 - 编辑面试听与主传输隔离、提交/播放竞态、音频通道复用 —— 已修复。
-- 播放状态按会话独立、只读成员也可发起播放（v2.9 / v2.10）—— 已实现并有服务端测试。
+- 播放状态按会话独立、只读成员也可发起播放 —— 已实现并有服务端测试。
+- 合成音色库（v2.12）：12 配方 + 合成鼓组 + 示例迁移 + 旧采样器可选 —— 已实现并有测试。
 - M3 协作红线：只读同形、草稿不进快照、`REVISION_CONFLICT`、重连恢复 —— 自动化 + 人工双端均通过。
 
 ## 剩余分工（按组，对应 `docs/agent-prompt.md` 的接力提示词）
@@ -55,12 +70,12 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）。�
 | 组 | 剩余 issue | 一句话目标 |
 | --- | --- | --- |
 | A | [#23](https://github.com/vigna0733/iart-daw-collab/issues/23) | 旧 issue 对齐 v2、维护 backlog、推动 4 个决策项、演示脚本 |
-| B + E | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16)、[#21](https://github.com/vigna0733/iart-daw-collab/issues/21) | WAV 导出；SF3 / 用户采样 / 效果预设 / 鼓增益 |
+| B + E | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16)、[#21](https://github.com/vigna0733/iart-daw-collab/issues/21)、[#33](https://github.com/vigna0733/iart-daw-collab/issues/33)、[#34](https://github.com/vigna0733/iart-daw-collab/issues/34) | WAV 导出；音源收尾；合成音色冒烟；SF2 资产去留 |
 | C | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16)、[#17](https://github.com/vigna0733/iart-daw-collab/issues/17) | 工作台导出入口；分享链接 |
 | D | [#14](https://github.com/vigna0733/iart-daw-collab/issues/14)、[#15](https://github.com/vigna0733/iart-daw-collab/issues/15)、[#22](https://github.com/vigna0733/iart-daw-collab/issues/22) | 真机验收、帧率实测、工具条拆分 |
 | F | [#18](https://github.com/vigna0733/iart-daw-collab/issues/18) | 房间持久化、`track:mix` 版本 |
-| G | [#19](https://github.com/vigna0733/iart-daw-collab/issues/19) | PR #8 合入、真实房间 `live:control`、真机传感器 |
-| H | [#13](https://github.com/vigna0733/iart-daw-collab/issues/13)、[#20](https://github.com/vigna0733/iart-daw-collab/issues/20) | CI 门禁、Playwright E2E |
+| G | [#19](https://github.com/vigna0733/iart-daw-collab/issues/19)、[#33](https://github.com/vigna0733/iart-daw-collab/issues/33) | PR #8 合入、真实房间 `live:control`、真机传感器 + 音频冒烟 |
+| H | [#13](https://github.com/vigna0733/iart-daw-collab/issues/13)、[#20](https://github.com/vigna0733/iart-daw-collab/issues/20)、[#33](https://github.com/vigna0733/iart-daw-collab/issues/33) | CI 门禁、Playwright E2E、告警/验收记录 |
 
 每条 issue 的验收标准、现状与依赖见表与 issue 正文；接力提示词按组放在
 [`docs/agent-prompt.md`](agent-prompt.md)，总览见 [#24](https://github.com/vigna0733/iart-daw-collab/issues/24)。
