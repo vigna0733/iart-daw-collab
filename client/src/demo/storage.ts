@@ -1,5 +1,5 @@
 import { validateProject, validateTrackDraft } from '@iart/shared';
-import { createSeed } from './project';
+import { createSeed, linId, selfId } from './project';
 import type { DemoState } from './project';
 
 const storageKey = 'iart:night-signals:arrangement-v6';
@@ -30,6 +30,24 @@ export function persistDemoState(state: DemoState) {
   }
 }
 
+/**
+ * Dev-stage unlock: a v6 save still carrying Lin's piano track gets it handed
+ * to the local user so it can be edited and tested.
+ */
+function unlockKeys(state: DemoState): DemoState {
+  if (!state.project.tracks.some((track) => track.id === 'keys' && track.ownerId === linId)) {
+    return state;
+  }
+  return {
+    ...state,
+    project: {
+      ...state.project,
+      tracks: state.project.tracks.map((track) =>
+        track.id === 'keys' && track.ownerId === linId ? { ...track, ownerId: selfId } : track)
+    }
+  };
+}
+
 export function readDemoState(): DemoState {
   try {
     for (const key of obsoleteKeys) {
@@ -39,7 +57,11 @@ export function readDemoState(): DemoState {
     if (saved) {
       const state = JSON.parse(saved) as DemoState;
       if (isValidDemoState(state)) {
-        return state;
+        const unlocked = unlockKeys(state);
+        if (unlocked !== state) {
+          persistDemoState(unlocked);
+        }
+        return unlocked;
       }
     }
   } catch {

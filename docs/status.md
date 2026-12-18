@@ -1,7 +1,7 @@
 # 项目进度与交接说明（v2）
 
 > 快照：`main` = `efacd02`（PR #30 合并后）
-> 测试：**154 passed**（shared 58 + client 85 + server 11）
+> 测试：**155 passed**（shared 58 + client 86 + server 11）
 > 构建：`pnpm typecheck` 0 error，`pnpm build` 通过
 
 这是 v2「画谱编辑器」的进度与交接说明，取代 v1 的同类文档。完整规格见
@@ -31,7 +31,7 @@ pnpm dev:server   # 协作后端 8787（房间功能需要）
 | 音频自测 | `/audio-demo.html` | 合成器/采样、M/S、FX、换音色 |
 
 默认工程 `Dorian Sketch`：8 小节 D 多利亚、104 BPM、四轨（Dorian Kit / Dorian Bass /
-Dorian Keys 只读 / Dorian Lead 草稿），工程调式为 **D 多利亚**。
+Dorian Keys 可编辑（已解锁） / Dorian Lead 草稿），工程调式为 **D 多利亚**。
 
 ---
 
@@ -136,7 +136,7 @@ server/test/          collaboration / m3-collab
 
 ```bash
 pnpm typecheck   # 0 error
-pnpm test        # 154 passed
+pnpm test        # 155 passed
 pnpm build       # 通过
 ```
 
