@@ -148,17 +148,26 @@ describe('arrangement demo and shared model', () => {
     });
     expect(project.tracks.find((track) => track.id === 'keys')?.instrument).toEqual({
       kind: 'synth',
-      preset: 'piano'
+      preset: 'rhodes'
+    });
+    expect(project.tracks.find((track) => track.id === 'bass')?.instrument).toEqual({
+      kind: 'synth',
+      preset: 'electric-bass'
+    });
+    expect(project.tracks.find((track) => track.id === 'pad')?.instrument).toEqual({
+      kind: 'synth',
+      preset: 'vibes'
     });
     expect(project.tracks.every((track) => track.effects !== undefined)).toBe(true);
     // The retired F blues saves are gone.
     expect([...storage.keys()]).toEqual([]);
   });
 
-  it('migrates an existing v6 save from the old sampler instruments to synthesis recipes', () => {
+  it('migrates an existing v6 save from the old sampler instruments to the modal-16 palette', () => {
     const seed = createSeed();
     const saved = {
       ...seed,
+      modalPalette: undefined,
       project: {
         ...seed.project,
         tracks: seed.project.tracks.map((track) => {
@@ -174,12 +183,43 @@ describe('arrangement demo and shared model', () => {
 
     const project = createDemoRoom().getProject();
     expect(project.tracks.find((track) => track.id === 'drums')?.instrument).toEqual({ kind: 'synth', preset: 'drums' });
-    expect(project.tracks.find((track) => track.id === 'keys')?.instrument).toEqual({ kind: 'synth', preset: 'piano' });
-    expect(project.tracks.find((track) => track.id === 'bass')?.instrument).toEqual({ kind: 'synth', preset: 'bass' });
-    expect(project.tracks.find((track) => track.id === 'pad')?.instrument).toEqual({ kind: 'synth', preset: 'flute' });
+    expect(project.tracks.find((track) => track.id === 'keys')?.instrument).toEqual({ kind: 'synth', preset: 'rhodes' });
+    expect(project.tracks.find((track) => track.id === 'bass')?.instrument).toEqual({ kind: 'synth', preset: 'electric-bass' });
+    expect(project.tracks.find((track) => track.id === 'pad')?.instrument).toEqual({ kind: 'synth', preset: 'vibes' });
     // Notes are untouched; the migrated state is written back.
     expect(project.tracks.find((track) => track.id === 'keys')?.content.clips.length).toBe(2);
-    expect(storage.get('iart:night-signals:arrangement-v6')).toContain('"preset":"drums"');
+    expect(storage.get('iart:night-signals:arrangement-v6')).toContain('"preset":"rhodes"');
+  });
+
+  it('upgrades a pre-v2.18 demo save to the modal-16 palette without touching custom sounds', () => {
+    const seed = createSeed();
+    const saved = {
+      ...seed,
+      modalPalette: undefined,
+      project: {
+        ...seed.project,
+        tracks: seed.project.tracks.map((track) => {
+          if (track.id === 'drums') return track;
+          if (track.id === 'keys') return { ...track, instrument: { kind: 'synth' as const, preset: 'piano' } };
+          if (track.id === 'bass') return { ...track, instrument: { kind: 'synth' as const, preset: 'bass' } };
+          if (track.id === 'pad') return { ...track, instrument: { kind: 'synth' as const, preset: 'flute' } };
+          return track;
+        })
+      }
+    };
+    storage.set('iart:night-signals:arrangement-v6', JSON.stringify(saved));
+    let project = createDemoRoom().getProject();
+    expect(project.tracks.find((track) => track.id === 'keys')?.instrument.preset).toBe('rhodes');
+    expect(project.tracks.find((track) => track.id === 'bass')?.instrument.preset).toBe('electric-bass');
+    expect(project.tracks.find((track) => track.id === 'pad')?.instrument.preset).toBe('vibes');
+
+    // Once marked, a later custom choice is never overridden again.
+    const custom = JSON.parse(storage.get('iart:night-signals:arrangement-v6')!) as typeof saved;
+    custom.project.tracks = custom.project.tracks.map((track) =>
+      track.id === 'keys' ? { ...track, instrument: { kind: 'synth' as const, preset: 'piano' } } : track);
+    storage.set('iart:night-signals:arrangement-v6', JSON.stringify(custom));
+    project = createDemoRoom().getProject();
+    expect(project.tracks.find((track) => track.id === 'keys')?.instrument.preset).toBe('piano');
   });
 
   it('keeps every seeded note inside D Dorian', () => {

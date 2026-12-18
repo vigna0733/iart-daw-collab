@@ -54,7 +54,16 @@ const instrumentFamilies: Record<string, 'drums' | 'bass' | 'keys' | 'pad'> = {
   synth: 'keys',
   choir: 'pad',
   bass: 'bass',
-  drums: 'drums'
+  drums: 'drums',
+  // Modal 16 palette (v2.18)
+  vibes: 'keys',
+  rhodes: 'keys',
+  wurly: 'keys',
+  kalimba: 'keys',
+  bells: 'keys',
+  mellotron: 'keys',
+  'warm-pad': 'pad',
+  'electric-bass': 'bass'
 };
 
 const instrumentNames: Record<string, string> = {
@@ -77,7 +86,15 @@ const instrumentNames: Record<string, string> = {
   synth: '合成主音',
   choir: '合唱',
   bass: '贝斯',
-  drums: '鼓组'
+  drums: '鼓组',
+  vibes: '颤音琴',
+  rhodes: '电钢琴',
+  wurly: '沃利策',
+  kalimba: '卡林巴',
+  bells: '钟铃',
+  mellotron: '磁带长笛',
+  'warm-pad': '暖垫',
+  'electric-bass': '电贝斯'
 };
 
 export interface InstrumentOption {
@@ -107,6 +124,19 @@ export const instrumentGroups: { label: string; items: InstrumentOption[] }[] = 
       option('choir', '合唱', 'synth'),
       option('bass', '贝斯', 'synth'),
       option('drums', '鼓组 · 合成', 'synth')
+    ]
+  },
+  {
+    label: 'Modal 16 音色',
+    items: [
+      option('vibes', '颤音琴 · AM', 'synth'),
+      option('rhodes', '电钢琴 · FM', 'synth'),
+      option('wurly', '沃利策 · FM', 'synth'),
+      option('kalimba', '卡林巴 · FM', 'synth'),
+      option('bells', '钟铃 · AM', 'synth'),
+      option('mellotron', '磁带长笛 · AM', 'synth'),
+      option('warm-pad', '暖垫 · 三角波', 'synth'),
+      option('electric-bass', '电贝斯 · 三角波', 'synth')
     ]
   },
   {

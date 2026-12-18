@@ -1,5 +1,6 @@
 import type { Clip, InstrumentRef, MixerState, MusicalKey, PlaybackSnapshot, Project, ProjectRhythm, RoomPlayback, ServerLiveControlMessage, Tick, Track, TrackDraft, TrackEffects } from '@iart/shared';
 import type { ComponentType } from 'react';
+import type { BarHarmony } from '../drawboard/harmony';
 
 export type TrackColor = 'amber' | 'teal' | 'lilac' | 'rose';
 export type Timing = Pick<Project, 'bpm' | 'timeSignature' | 'grid' | 'ppq'> & {
@@ -74,6 +75,8 @@ interface PianoRollBaseProps {
   onPreview(pitch: number, velocity: number): void;
   /** Sound of the owning track; the draw board uses it for drum-zone mode. */
   instrument?: InstrumentRef;
+  /** Per-bar chord context inferred from the other tracks (v2.18). */
+  harmony?: readonly BarHarmony[];
   /**
    * Audition transport for the editor. The editor draws the playhead and the
    * sweep/flash feedback from this, and renders the play/pause/stop buttons.

@@ -41,6 +41,8 @@ pnpm dev
 - **合成音色库（v2.12）**：`audio/kit.ts` 复刻参考站 Draw a song 的配方（振荡器 + 滤波 + 包络），12 种音色：piano / guitar / strings / flute / trumpet / marimba / bell / chime / synth / choir / bass / drums；鼓组为合成（kick/snare/hat/ohat/clap/rim/shaker/toms）。示例工程已改用这些合成音色；原采样器音色仍可在通道条选择（对应 tag `backup/sampler-v2.11`）。
 - **随机乐句（v2.17）**：画谱板工具栏的「随机」改为「风格」（旋律 / 贝斯线 / 分解和弦 / 长音铺底 / 爵士乐句 / 布鲁斯乐句；鼓轨为「鼓点」）与「密度」（稀疏 / 适中 / 密集）两个下拉 + 随机按钮（一次撤销）。生成结合乐器音域、工程调式（稳定音/特征音/终止音）与小节级乐句语法；旋律/爵士/布鲁斯优先取 `features/drawboard/phrases.ts` 的原创种子 cell 按调式拼接变奏，鼓轨按项目节拍风格（或随机风格）复用 `BEAT_STYLES` groove。
 - **爵士节拍（v2.17）**：`Project.rhythm.style` 新增 `jazz`（ride 八分 + 轻 kick/rim，默认 swing 0.55；`swing` 按反拍八分摆动，`beatSwingOffset`）。
+- **Modal 16 音色与听感（v2.18）**：通道条新增「Modal 16 音色」组（颤音琴 / 电钢琴 / 沃利策 / 卡林巴 / 钟铃 / 磁带长笛 / 暖垫 / 电贝斯，FM/AM/三角波配方参考 modal-16，MIT）；示例工程改用 vibes 主奏、Rhodes 和弦、电贝斯、合成鼓（旧 v6 存档会自动迁移内置轨音色）。主控链（`audio/master.ts`）为低通 → 轻饱和 → 房间混响 → 磁带抖动 → 压缩 → 0.82 增益 → 安全限幅，实时与离线一致；全局 `swing` 现在也作用于音符轨（存储 tick 仍网格对齐）。
+- **和弦上下文（v2.18）**：`features/drawboard/harmony.ts` 从其他已提交非鼓轨推断每小节和弦（最低音作根音 + 调式叠三度），随机生成在强拍/长音上重配到和弦音/安全张力音并避开 avoid 音；贝斯线跟当前和弦根音、arp 用当前和弦、pad 改为 2–3 音和弦 voicing；无其他轨时使用调式默认进行。`PianoRollProps` 新增可选 `harmony`，`DrawBoardOptions` 新增 `harmony` / `setHarmony`；随机风格会按乐器给出推荐默认（鼓→鼓点、贝斯/电贝斯→贝斯线、pad/弦乐/合唱/暖垫→长音铺底、其余→旋律）。
 
 ## 音频引擎 API
 

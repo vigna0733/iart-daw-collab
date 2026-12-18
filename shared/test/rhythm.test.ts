@@ -7,6 +7,7 @@ import {
   beatSwingKind,
   beatSwingOffset,
   cloneRhythm,
+  swingTickOffset,
   createPlaybackSnapshot,
   createProject,
   isBeatStyle,
@@ -101,6 +102,18 @@ describe("project rhythm (v2.15)", () => {
     expect(beatSwingOffset("jazz", 6, 240, 0.55)).toBeCloseTo(132);
     expect(beatSwingOffset("jazz", 2, 240, 0)).toBe(0);
     expect(isProjectRhythm({ style: "jazz", busy: false, fills: false, swing: 0.55 })).toBe(true);
+  });
+
+  it("computes the playback swing offset for arbitrary note ticks", () => {
+    // ppq 960: a 16th is 240 ticks.
+    expect(swingTickOffset("pop", 0, 960, 0.5)).toBe(0); // even 16th
+    expect(swingTickOffset("pop", 240, 960, 0.5)).toBe(120); // odd 16th
+    expect(swingTickOffset("pop", 480, 960, 0.5)).toBe(0); // even 16th
+    expect(swingTickOffset("jazz", 240, 960, 0.55)).toBe(0); // jazz leaves odd 16ths straight
+    expect(swingTickOffset("jazz", 480, 960, 0.55)).toBeCloseTo(132); // off-beat 8th
+    expect(swingTickOffset("jazz", 960, 960, 0.55)).toBe(0); // on-beat 8th
+    expect(swingTickOffset("jazz", 120, 960, 0.55)).toBe(0); // not on a 16th boundary
+    expect(swingTickOffset("pop", 240, 960, 0)).toBe(0);
   });
 
   it("stores rhythm and loopBars on the project and copies them into snapshots", () => {

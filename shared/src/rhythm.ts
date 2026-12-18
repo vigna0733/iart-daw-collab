@@ -231,6 +231,34 @@ export function beatSwingOffset(
 }
 
 /**
+ * Swing delay (in ticks) for an arbitrary note start tick (v2.18).
+ *
+ * Only notes lying exactly on a 16th-note boundary are moved: odd 16ths for
+ * the original styles, off-beat 8ths for jazz. Off-grid notes stay put so
+ * finer grids keep their feel. Storage ticks are untouched; playback adds the
+ * offset so hand-drawn and generated notes swing together with the beat.
+ */
+export function swingTickOffset(
+  style: BeatStyle,
+  tick: number,
+  ppq: number,
+  swing: number
+): number {
+  if (!(swing > 0) || !Number.isFinite(tick) || tick < 0 || !Number.isFinite(ppq) || ppq <= 0) {
+    return 0;
+  }
+  const stepTicks = ppq / 4;
+  if (!(stepTicks > 0)) {
+    return 0;
+  }
+  const step = Math.round(tick / stepTicks);
+  if (Math.abs(tick - step * stepTicks) > 0.0001) {
+    return 0;
+  }
+  return beatSwingOffset(style, step, stepTicks, swing);
+}
+
+/**
  * Which parts play on this sixteenth step, ported from the reference:
  * - fills: every 4th bar (bar % 4 === 3), last four steps, tom/snare + kick;
  * - otherwise the style's hits, plus the `busy` set if enabled.

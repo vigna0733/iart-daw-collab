@@ -1,11 +1,13 @@
 import {
   createTrackEffects,
   snapshotEndTick,
+  swingTickOffset,
   ticksToSeconds,
   type PlaybackSnapshot
 } from "@iart/shared";
 import { TrackChannel, computeAudibility } from "./channel.js";
 import { createInstrument } from "./instruments.js";
+import { createMasterChain } from "./master.js";
 import {
   BEAT_INSTRUMENT,
   BEAT_MIXER,
@@ -50,9 +52,9 @@ export async function renderSnapshotToBuffer(
     Math.ceil(seconds * sampleRate),
     sampleRate
   );
-  const master = ctx.createGain();
-  master.gain.value = 0.9;
-  master.connect(ctx.destination);
+  // v2.18: the same modal-16 inspired master chain as real-time playback.
+  const master = createMasterChain(ctx, ctx.destination);
+  const masterInput = master.input;
 
   const strips = new Map<string, TrackChannel>();
   for (const track of snapshot.tracks) {
@@ -60,7 +62,7 @@ export async function renderSnapshotToBuffer(
       track.trackId,
       new TrackChannel(
         ctx,
-        master,
+        masterInput,
         track.mixer,
         track.effects,
         (destination) =>
@@ -73,7 +75,7 @@ export async function renderSnapshotToBuffer(
       BEAT_TRACK_ID,
       new TrackChannel(
         ctx,
-        master,
+        masterInput,
         BEAT_MIXER,
         createTrackEffects(),
         (destination) =>
@@ -104,7 +106,24 @@ export async function renderSnapshotToBuffer(
     if (!strip) {
       continue;
     }
-    const when = ticksToSeconds(event.startTick, snapshot.bpm, snapshot.ppq);
+    // v2.18: note tracks follow the project's swing at playback time; the beat
+    // channel's event ticks already include their swing.
+    const swing =
+      event.trackId === BEAT_TRACK_ID ||
+      !snapshot.rhythm ||
+      snapshot.rhythm.style === "none"
+        ? 0
+        : swingTickOffset(
+            snapshot.rhythm.style,
+            event.startTick,
+            snapshot.ppq,
+            snapshot.rhythm.swing
+          );
+    const when = ticksToSeconds(
+      event.startTick + swing,
+      snapshot.bpm,
+      snapshot.ppq
+    );
     const duration = ticksToSeconds(
       event.durationTick,
       snapshot.bpm,
@@ -117,5 +136,6 @@ export async function renderSnapshotToBuffer(
   for (const strip of strips.values()) {
     strip.dispose();
   }
+  master.dispose();
   return buffer;
 }

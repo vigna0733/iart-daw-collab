@@ -19,6 +19,7 @@ import {
 import { gridUnit, type PianoRollViewport } from "../pianoroll/grid";
 import { clipStepCount } from "./cells";
 import { isDrumTrack } from "./drums";
+import type { BarHarmony } from "./harmony";
 import { phraseCellsFor, type PhraseCell } from "./phrases";
 
 /** "Surprise me" v2.17: instrument-, mode- and phrase-aware random sketches. */
@@ -50,8 +51,21 @@ export function randomStyleOptions(drum: boolean): readonly { id: RandomStyle; l
   return drum ? [DRUM_STYLE_OPTION] : RANDOM_STYLES;
 }
 
-export function defaultRandomStyle(drum: boolean): RandomStyle {
-  return drum ? "groove" : "melody";
+export function defaultRandomStyle(
+  drum: boolean,
+  instrument?: InstrumentRef | null
+): RandomStyle {
+  if (drum) {
+    return "groove";
+  }
+  const preset = (instrument?.preset ?? "").toLowerCase();
+  if (/bass/.test(preset)) {
+    return "bass";
+  }
+  if (/pad|string|choir/.test(preset)) {
+    return "pad";
+  }
+  return "melody";
 }
 
 export interface RandomPatternOptions {
@@ -63,6 +77,8 @@ export interface RandomPatternOptions {
   instrument?: InstrumentRef | null;
   /** Project rhythm (v2.15/v2.17): drum groove source + swing-aware styles. */
   rhythm?: ProjectRhythm | null;
+  /** Per-bar chord context inferred from the other tracks (v2.18). */
+  harmony?: readonly BarHarmony[] | null;
   /** Explicit style from the toolbar; defaults to melody (or groove on drums). */
   style?: RandomStyle;
   density?: RandomDensity;
@@ -128,6 +144,7 @@ interface GenContext {
   random: () => number;
   density: RandomDensity;
   rhythm: ProjectRhythm | null;
+  harmony: readonly BarHarmony[] | null;
 }
 
 interface RhythmEvent {
@@ -214,6 +231,24 @@ function instrumentProfile(instrument?: InstrumentRef | null): InstrumentProfile
   if (/bass/.test(preset)) {
     return { range: [33, 55], center: 43 };
   }
+  if (/vibes/.test(preset)) {
+    return { range: [60, 86], center: 72 };
+  }
+  if (/kalimba/.test(preset)) {
+    return { range: [60, 86], center: 74 };
+  }
+  if (/bells/.test(preset)) {
+    return { range: [64, 92], center: 78 };
+  }
+  if (/chime/.test(preset)) {
+    return { range: [72, 96], center: 84 };
+  }
+  if (/mellotron/.test(preset)) {
+    return { range: [60, 84], center: 72 };
+  }
+  if (/rhodes|wurly/.test(preset)) {
+    return { range: [52, 84], center: 66 };
+  }
   if (/guitar|pluck/.test(preset)) {
     return { range: [50, 76], center: 62 };
   }
@@ -229,7 +264,7 @@ function instrumentProfile(instrument?: InstrumentRef | null): InstrumentProfile
   if (/marimba/.test(preset)) {
     return { range: [60, 86], center: 72 };
   }
-  if (/bell|chime/.test(preset)) {
+  if (/bell/.test(preset)) {
     return { range: [72, 96], center: 84 };
   }
   if (/piano/.test(preset)) {
@@ -370,8 +405,87 @@ function makeContext(options: RandomPatternOptions, random: () => number): GenCo
     totalSteps,
     random,
     density: options.density ?? "medium",
-    rhythm: options.rhythm ?? null
+    rhythm: options.rhythm ?? null,
+    harmony: options.harmony && options.harmony.length > 0 ? options.harmony : null
   };
+}
+
+/** Harmony for one clip-local bar; null when the mode is too sparse to constrain. */
+function barChord(
+  ctx: GenContext,
+  material: Material,
+  bar: number
+): BarHarmony | null {
+  if (!ctx.harmony || material.mode === null || material.intervals.length !== 7) {
+    return null;
+  }
+  return ctx.harmony[bar] ?? ctx.harmony[ctx.harmony.length - 1] ?? null;
+}
+
+/** Moves a degree to the nearest octave/step whose pitch class is allowed. */
+function retargetDegree(
+  material: Material,
+  degree: number,
+  allowedPcs: readonly number[] | null | undefined
+): number {
+  if (!allowedPcs || allowedPcs.length === 0) {
+    return degree;
+  }
+  const allowed = new Set(allowedPcs);
+  for (let distance = 0; distance <= 14; distance += 1) {
+    const candidates = distance === 0 ? [degree] : [degree + distance, degree - distance];
+    for (const candidate of candidates) {
+      const pc = ((degreePitch(material, fitDegree(material, candidate)) % 12) + 12) % 12;
+      if (allowed.has(pc)) {
+        return candidate;
+      }
+    }
+  }
+  return degree;
+}
+
+/** Nearest degree to `near` with the given pitch class, fitted to the range. */
+function degreeForPc(material: Material, pc: number, near: number): number {
+  const target = ((pc % 12) + 12) % 12;
+  for (let distance = 0; distance <= 14; distance += 1) {
+    const candidates = distance === 0 ? [near] : [near + distance, near - distance];
+    for (const candidate of candidates) {
+      const candidatePc =
+        ((degreePitch(material, fitDegree(material, candidate)) % 12) + 12) % 12;
+      if (candidatePc === target) {
+        return fitDegree(material, candidate);
+      }
+    }
+  }
+  return fitDegree(material, near);
+}
+
+/**
+ * Re-harmonises a scale degree for the current bar: chord tones / safe
+ * tensions on strong positions or long notes, scale notes without avoid tones
+ * on passing positions.
+ */
+function shapeDegreeForBar(
+  ctx: GenContext,
+  material: Material,
+  bar: number,
+  degree: number,
+  strong: boolean,
+  cadence = false
+): number {
+  const chord = barChord(ctx, material, bar);
+  if (!chord) {
+    return degree;
+  }
+  if (cadence) {
+    // Close on a chord tone (root / third / fifth), never on a tension or 7th.
+    return retargetDegree(material, degree, chord.chordPcs.slice(0, 3));
+  }
+  if (strong) {
+    return retargetDegree(material, degree, chord.strongPcs);
+  }
+  const safe = chord.scalePcs.filter((pc) => !chord.avoidPcs.includes(pc));
+  return retargetDegree(material, degree, safe.length > 0 ? safe : chord.scalePcs);
 }
 
 function emit(
@@ -521,9 +635,19 @@ function melodyPattern(ctx: GenContext, material: Material, style: RandomStyle):
           return;
         }
         lastDegree = motifDegrees[index] ?? lastDegree;
-        emit(notes, ctx, material, barStart + event.at, Math.min(event.len, cadenceStart - event.at), lastDegree, 84 + (event.at === 0 ? 4 : 0));
+        const strong = event.at % beatSteps === 0 || event.len >= beatSteps;
+        const degree = shapeDegreeForBar(ctx, material, bar, lastDegree, strong);
+        emit(notes, ctx, material, barStart + event.at, Math.min(event.len, cadenceStart - event.at), degree, 84 + (event.at === 0 ? 4 : 0));
       });
-      emit(notes, ctx, material, barStart + cadenceStart, cadenceSteps, nearestDegreeIn(material, lastDegree, material.profile.cadence), 78);
+      const cadence = shapeDegreeForBar(
+        ctx,
+        material,
+        bar,
+        nearestDegreeIn(material, lastDegree, material.profile.cadence),
+        true,
+        true
+      );
+      emit(notes, ctx, material, barStart + cadenceStart, cadenceSteps, cadence, 78);
       continue;
     }
     rhythmEvents.forEach((event, index) => {
@@ -531,12 +655,16 @@ function melodyPattern(ctx: GenContext, material: Material, style: RandomStyle):
       if (role === "answer" && index === rhythmEvents.length - 1) {
         degree = nearestDegreeIn(material, degree, material.profile.cadence);
       }
+      const strong = event.at % beatSteps === 0 || event.len >= beatSteps;
+      const isFinalNote = role === "answer" && index === rhythmEvents.length - 1;
+      degree = shapeDegreeForBar(ctx, material, bar, degree, strong, isFinalNote);
       const accent = event.at === 0 ? 5 : event.at % beatSteps === 0 ? 2 : -2;
       emit(notes, ctx, material, barStart + event.at, event.len, degree, 83 + accent);
     });
   }
   if (notes.length === 0) {
-    emit(notes, ctx, material, 0, Math.min(totalSteps, cadenceSteps), 0, 82);
+    const fallback = shapeDegreeForBar(ctx, material, 0, 0, true);
+    emit(notes, ctx, material, 0, Math.min(totalSteps, cadenceSteps), fallback, 82);
   }
   return notes;
 }
@@ -545,10 +673,10 @@ function melodyPattern(ctx: GenContext, material: Material, style: RandomStyle):
 
 function bassPattern(ctx: GenContext, material: Material): Note[] {
   const notes: Note[] = [];
-  const chord = material.profile.chord;
-  const root = 0;
-  const fifth = chord[Math.min(2, chord.length - 1)] ?? 4;
-  const third = chord[1] ?? fifth;
+  const chordDegrees = material.profile.chord;
+  const fallbackRoot = 0;
+  const fallbackFifth = chordDegrees[Math.min(2, chordDegrees.length - 1)] ?? 4;
+  const fallbackThird = chordDegrees[1] ?? fallbackFifth;
   const totalBars = Math.max(1, Math.ceil(ctx.totalSteps / ctx.barSteps));
   for (let bar = 0; bar < totalBars; bar += 1) {
     const barStart = bar * ctx.barSteps;
@@ -558,6 +686,17 @@ function bassPattern(ctx: GenContext, material: Material): Note[] {
     const available = Math.min(ctx.barSteps, ctx.totalSteps - barStart);
     const finalBar = bar === totalBars - 1;
     const beats = Math.max(1, Math.floor(available / ctx.beatSteps));
+    const barHarmony = barChord(ctx, material, bar);
+    let root = fallbackRoot;
+    let fifth = fallbackFifth;
+    let third = fallbackThird;
+    if (barHarmony) {
+      root = degreeForPc(material, barHarmony.rootPc, 0);
+      const thirdPc = barHarmony.chordPcs[1];
+      const fifthPc = barHarmony.chordPcs[2] ?? thirdPc;
+      third = thirdPc !== undefined ? degreeForPc(material, thirdPc, root + 2) : fifth;
+      fifth = fifthPc !== undefined ? degreeForPc(material, fifthPc, root + 4) : root;
+    }
     if (ctx.density === "sparse") {
       const half = Math.min(available, 2 * ctx.beatSteps);
       emit(notes, ctx, material, barStart, half, root, 88);
@@ -593,61 +732,105 @@ function bassPattern(ctx: GenContext, material: Material): Note[] {
 
 /* --------------------------------------------------------------------- arp */
 
+function arpShape(material: Material, chord: BarHarmony | null): number[] {
+  const count = material.intervals.length;
+  const chordDegrees = material.profile.chord;
+  if (!chord) {
+    return [...chordDegrees, count, ...chordDegrees.slice(1).reverse()];
+  }
+  const rootDeg = degreeForPc(material, chord.rootPc, 0);
+  const tones: number[] = [];
+  chord.chordPcs.forEach((pc, index) => {
+    tones.push(degreeForPc(material, pc, rootDeg + index * 2));
+  });
+  return [...tones, rootDeg + count, ...tones.slice(1).reverse()];
+}
+
 function arpPattern(ctx: GenContext, material: Material): Note[] {
   const notes: Note[] = [];
-  const chord = material.profile.chord;
-  const count = material.intervals.length;
-  const shape = [...chord, count, ...chord.slice(1).reverse()];
   const attack =
     ctx.density === "dense"
       ? Math.max(1, Math.round(ctx.beatSteps / 4))
       : ctx.density === "medium"
         ? Math.max(1, Math.round(ctx.beatSteps / 2))
         : ctx.beatSteps;
-  const lastStart = Math.max(0, ctx.totalSteps - attack);
-  let index = 0;
-  for (let step = 0; step < lastStart; step += attack) {
-    const degree = shape[index % shape.length] ?? 0;
-    emit(
-      notes,
-      ctx,
-      material,
-      step,
-      attack,
-      degree,
-      step % ctx.barSteps === 0 ? 86 : step % ctx.beatSteps === 0 ? 82 : 78
-    );
-    index += 1;
+  const totalBars = Math.max(1, Math.ceil(ctx.totalSteps / ctx.barSteps));
+  for (let bar = 0; bar < totalBars; bar += 1) {
+    const barStart = bar * ctx.barSteps;
+    if (barStart >= ctx.totalSteps) {
+      break;
+    }
+    const available = Math.min(ctx.barSteps, ctx.totalSteps - barStart);
+    const chord = barChord(ctx, material, bar);
+    const shape = arpShape(material, chord);
+    const lastStart = Math.max(0, available - attack);
+    let index = 0;
+    for (let at = 0; at < lastStart; at += attack) {
+      const degree = shape[index % shape.length] ?? 0;
+      emit(
+        notes,
+        ctx,
+        material,
+        barStart + at,
+        attack,
+        degree,
+        at === 0 ? 86 : at % ctx.beatSteps === 0 ? 82 : 78
+      );
+      index += 1;
+    }
+    const cadence = chord ? degreeForPc(material, chord.rootPc, 0) : 0;
+    emit(notes, ctx, material, barStart + lastStart, Math.min(attack, available - lastStart), cadence, 84);
   }
-  emit(notes, ctx, material, lastStart, Math.min(attack, ctx.totalSteps - lastStart), 0, 84);
   return notes;
 }
 
 /* --------------------------------------------------------------------- pad */
 
+/**
+ * Pad: sparse 2–3 note chord voicings per bar, like modal-16's chord layer
+ * (root + third + fifth from the current chord's register, long haloes).
+ */
 function padPattern(ctx: GenContext, material: Material): Note[] {
   const notes: Note[] = [];
-  const chord = material.profile.chord;
-  const progression = [0, chord[1] ?? 0, chord[2] ?? 0, 0];
-  const segment =
-    ctx.density === "sparse"
-      ? ctx.barSteps
-      : ctx.density === "medium"
-        ? Math.max(ctx.beatSteps, 2 * ctx.beatSteps)
-        : ctx.beatSteps;
-  let previousPitch: number | null = null;
-  let index = 0;
-  for (let step = 0; step < ctx.totalSteps; step += segment) {
-    const remaining = ctx.totalSteps - step;
-    const length = Math.min(segment, remaining);
-    let degree = progression[index % progression.length] ?? 0;
-    if (step + length >= ctx.totalSteps) {
-      degree = 0;
+  const totalBars = Math.max(1, Math.ceil(ctx.totalSteps / ctx.barSteps));
+  for (let bar = 0; bar < totalBars; bar += 1) {
+    const barStart = bar * ctx.barSteps;
+    if (barStart >= ctx.totalSteps) {
+      break;
     }
-    degree = previousPitch === null ? fitDegree(material, degree) : degreeForPitch(material, degree, previousPitch);
-    emit(notes, ctx, material, step, length, degree, 76);
-    previousPitch = degreePitch(material, degree);
-    index += 1;
+    const available = Math.min(ctx.barSteps, ctx.totalSteps - barStart);
+    const chord = barChord(ctx, material, bar);
+    let rootDeg = 0;
+    let thirdDeg: number | null = material.profile.chord[1] ?? null;
+    let fifthDeg: number | null = material.profile.chord[2] ?? null;
+    if (chord) {
+      rootDeg = degreeForPc(material, chord.rootPc, 0);
+      thirdDeg = chord.chordPcs[1] !== undefined ? degreeForPc(material, chord.chordPcs[1], rootDeg + 2) : null;
+      fifthDeg = chord.chordPcs[2] !== undefined ? degreeForPc(material, chord.chordPcs[2], rootDeg + 4) : null;
+    }
+    const voicing = [rootDeg, thirdDeg, fifthDeg].filter((value): value is number => value !== null);
+    const hitSteps =
+      ctx.density === "sparse"
+        ? [0]
+        : ctx.density === "medium"
+          ? [0, Math.max(1, Math.round(available / 2))]
+          : [
+              ...new Set(
+                [0, 1, 2, 3]
+                  .map((beat) => beat * ctx.beatSteps)
+                  .filter((step) => step < available)
+              )
+            ];
+    const chordLength = Math.min(available, 2 * ctx.beatSteps);
+    for (const at of hitSteps) {
+      const length = Math.min(ctx.density === "sparse" ? available : chordLength, available - at);
+      if (length <= 0) {
+        continue;
+      }
+      for (const degree of voicing) {
+        emit(notes, ctx, material, barStart + at, length, degree, 66);
+      }
+    }
   }
   return notes;
 }
@@ -696,20 +879,24 @@ function libraryPattern(ctx: GenContext, material: Material, style: RandomStyle)
       if (lengthTick < ctx.unit) {
         continue;
       }
-      const pitch = Math.min(127, Math.max(0, degreePitch(material, fitDegree(material, event.degree))));
+      const eventBar = bar + Math.floor(event.at / 16);
+      const withinBar = event.at % 16;
+      const strong = withinBar % 4 === 0 || event.len >= 4;
+      const degree = shapeDegreeForBar(ctx, material, eventBar, event.degree, strong);
+      const pitch = Math.min(127, Math.max(0, degreePitch(material, fitDegree(material, degree))));
       const dedupe = `${startTick}:${pitch}`;
       if (seen.has(dedupe)) {
         continue;
       }
       seen.add(dedupe);
-      const accent = event.at === 0 ? 5 : event.at % ctx.beatSteps === 0 ? 2 : -2;
+      const accent = withinBar === 0 ? 5 : withinBar % 4 === 0 ? 2 : -2;
       emit(
         notes,
         ctx,
         material,
         Math.round(startTick / ctx.unit),
         Math.round(lengthTick / ctx.unit),
-        event.degree,
+        degree,
         84 + accent + (event.velocity ?? 0)
       );
     }
@@ -718,13 +905,14 @@ function libraryPattern(ctx: GenContext, material: Material, style: RandomStyle)
   if (notes.length === 0) {
     return null;
   }
-  // Close the last note of the last phrase on a cadence degree.
+  // Close the last note of the last phrase on a cadence degree (chord root /
+  // third / fifth when harmony is known).
   const last = notes[notes.length - 1]!;
-  const cadenceDegree = nearestDegreeIn(
-    material,
-    degreeNearestPitch(material, last.pitch),
-    material.profile.cadence
-  );
+  const lastBar = Math.min(totalBars - 1, Math.max(0, Math.floor(last.start / ctx.barTicks)));
+  const lastChord = barChord(ctx, material, lastBar);
+  const cadenceDegree = lastChord
+    ? retargetDegree(material, degreeNearestPitch(material, last.pitch), lastChord.chordPcs.slice(0, 3))
+    : nearestDegreeIn(material, degreeNearestPitch(material, last.pitch), material.profile.cadence);
   notes[notes.length - 1] = {
     ...last,
     pitch: Math.min(127, Math.max(0, degreePitch(material, fitDegree(material, cadenceDegree))))
@@ -792,6 +980,9 @@ function groovePattern(options: RandomPatternOptions, random: () => number): Not
  *   and density; notes use the instrument's register, the project's mode
  *   (stable/colour/cadence degrees), a bar-level phrase grammar and the
  *   original phrase cells when the mode has matching cells;
+ * - when `harmony` is given (v2.18), strong beats / long notes are re-targeted
+ *   to the current bar's chord tones / tensions and avoid tones stay out, bass
+ *   follows the chord root, arps spell the chord and pad plays voicings;
  * - drum tracks: a groove built from the shared `BEAT_STYLES` table.
  *
  * Notes always land on grid multiples inside the clip, so the result can be
@@ -808,7 +999,9 @@ export function randomPattern(options: RandomPatternOptions): Note[] {
     return [];
   }
   const style: RandomStyle =
-    options.style && options.style !== "groove" ? options.style : "melody";
+    options.style && options.style !== "groove"
+      ? options.style
+      : defaultRandomStyle(false, options.instrument);
   const material = materialFor(options.key ?? null, options.instrument);
   let notes: Note[];
   if (style === "bass") {

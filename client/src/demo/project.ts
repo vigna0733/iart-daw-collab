@@ -21,6 +21,8 @@ export interface DemoState {
   bars: number;
   colors?: Record<string, TrackColor>;
   fromShare?: true;
+  /** v2.18: marks the demo already moved to the modal-16 palette. */
+  modalPalette?: 'modal16';
 }
 
 function pattern(name: string, id: string, position: number, bars: number, rows: DemoNote[]): Clip {
@@ -136,11 +138,13 @@ const vibes = [0, 4].map((start, index) =>
 
 /** Old demo ids and the current built-in instrument ids both resolve here. */
 const instrumentRefs: Record<string, InstrumentRef> = {
-  // v2.12: the demo uses the synthesised "Draw a song" recipes, no samples.
+  // v2.12: the demo uses synthesised recipes, no samples.
+  // v2.18: the band moves to the modal-16 palette (vibes lead, FM Rhodes
+  // comping, electric bass, synthesised drums).
   drums: { kind: 'synth', preset: 'drums' },
-  bass: { kind: 'synth', preset: 'bass' },
-  keys: { kind: 'synth', preset: 'piano' },
-  pad: { kind: 'synth', preset: 'flute' },
+  bass: { kind: 'synth', preset: 'electric-bass' },
+  keys: { kind: 'synth', preset: 'rhodes' },
+  pad: { kind: 'synth', preset: 'vibes' },
   // Legacy ids (sampler kit / old synth presets) stay resolvable for old data.
   'drums-cc0': { kind: 'sampler', preset: 'drums-cc0' },
   'strings-cc0': { kind: 'sampler', preset: 'strings-cc0' },
@@ -169,14 +173,16 @@ function seedTrack(
 }
 
 export function createSeed(): DemoState {
-  const vibeTrack = seedTrack('pad', 'Dorian Lead', 0.5, {
-    delay: { time: 0.28, feedback: 0.22, mix: 0.12 },
-    reverb: { mix: 0.3 }
+  const vibeTrack = seedTrack('pad', 'Dorian Lead', 0.72, {
+    chorus: { mix: 0.3 },
+    delay: { time: 0.43, feedback: 0.28, mix: 0.08 },
+    reverb: { mix: 0.22 }
   });
   // Unlocked for testing (dev stage): the piano track is editable by the local
   // user even though it was originally seeded as Lin's read-only track.
-  const keys = seedTrack('keys', 'Dorian Keys', 0.62, {
-    reverb: { mix: 0.2 }
+  const keys = seedTrack('keys', 'Dorian Keys', 0.5, {
+    chorus: { mix: 0.35 },
+    reverb: { mix: 0.45 }
   });
   const project = createProject({
     id: 'night-signals',
@@ -186,9 +192,11 @@ export function createSeed(): DemoState {
     key: DEMO_KEY,
     tracks: [
       commitTrack(seedTrack('drums', 'Dorian Kit', 0.9, {
-        reverb: { mix: 0.1 }
+        reverb: { mix: 0.15 }
       }), { clips: drums }, selfId),
-      commitTrack(seedTrack('bass', 'Dorian Bass', 0.64), { clips: bassline }, selfId),
+      commitTrack(seedTrack('bass', 'Dorian Bass', 0.55, {
+        reverb: { mix: 0.08 }
+      }), { clips: bassline }, selfId),
       { ...commitTrack(keys, { clips: chords }, selfId), revision: 2 },
       vibeTrack,
     ]
@@ -197,6 +205,7 @@ export function createSeed(): DemoState {
     project,
     drafts: [createTrackDraft(vibeTrack, { clips: vibes })],
     bars: DEMO_BARS,
-    colors: { drums: 'amber', bass: 'teal', keys: 'lilac', pad: 'rose' }
+    colors: { drums: 'amber', bass: 'teal', keys: 'lilac', pad: 'rose' },
+    modalPalette: 'modal16'
   };
 }

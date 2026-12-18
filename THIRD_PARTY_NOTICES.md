@@ -49,6 +49,31 @@
 ## 参考与致谢
 
 - **[Draw a song](https://prakashcollective.com/draw-a-song/)（Prakash Collective）**：我们参考了它「画线即写音符」的交互与公开可听的合成音色（12 种配方 + 合成鼓组），在 `client/src/audio/kit.ts` 中用 Web Audio 接口重新实现；没有复制该站的脚本、样式或音频资源。
+- **[modal-16](https://github.com/madmonk13/modal-16)（Jeff Ulicny，MIT）**：v2.18 的「Modal 16 音色」（颤音琴、FM 电钢琴/沃利策/卡林巴、AM 风格钟铃/磁带长笛、暖垫、电贝斯）、主控链（低通、轻饱和、房间混响、磁带抖动、压缩器、增益）与和声/听感设计（模式内和弦、八度音区分离、力度范围、稀疏图案）参考了它的公开实现；我们在 Web Audio 中重新实现为自写代码（`client/src/audio/kit.ts`、`client/src/audio/master.ts`、`client/src/features/drawboard/harmony.ts`），并保留其版权与许可声明如下：
+
+  ```
+  MIT License
+
+  Copyright (c) 2026 Jeff Ulicny
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+  ```
 - 模型/引擎选型调研与许可证注意事项见 [docs/be-research.md](docs/be-research.md)、[docs/instrument-feasibility.md](docs/instrument-feasibility.md) 与 [docs/sample-sources.md](docs/sample-sources.md)。
 
 ## 说明
