@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { canControlJamTrack, validateSequencerState } from "@iart/shared";
+import {
+  SEQUENCER_OCTAVES,
+  canControlJamTrack,
+  currentJamRoot,
+  sequencerScaleNotes,
+  validateSequencerState
+} from "@iart/shared";
 import { LocalJamRoom } from "../src/features/jam/local-jam-room";
 
 function seeded(seed: number): () => number {
@@ -79,7 +85,18 @@ describe("local jam room", () => {
     const after = r.getState();
     expect(after.bar).toBe(before.bar + 1);
     expect(after.revision).toBe(before.revision + 1);
-    expect(after.patterns.melody).toEqual(melody);
+    // v3.3: the controlled melody keeps its rhythm/vel and in-mode notes, but
+    // out-of-mode notes are repaired to the new mode (root moved i → bVII).
+    const root = currentJamRoot(after);
+    const pool = new Set(sequencerScaleNotes(root, after.scale, SEQUENCER_OCTAVES.melody));
+    for (const [index, step] of after.patterns.melody.entries()) {
+      const old = melody[index]!;
+      expect(step.active).toBe(old.active);
+      expect(step.vel).toBe(old.vel);
+      for (const note of step.notes) {
+        expect(pool.has(note), `melody step ${index} note ${note}`).toBe(true);
+      }
+    }
     expect(after.patterns.chords).not.toEqual(chords);
     expect(after.drift.harmonicPosition).toBe(1);
     expect(validateSequencerState(after)).toEqual({ ok: true, errors: [] });

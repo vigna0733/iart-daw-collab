@@ -4,10 +4,11 @@
 > 原 v2 画谱工作台完整保留在 `/daw.html`，历史 `?song=v1…` 分享链接会自动转发过去。
 > **v3.1 更新（2026-12-18）**：旋律/和弦/贝斯的步进选择改为受调式约束的步进钢琴窗（点选 + 手绘，见 FR-19），音色细节按音序器演奏微调。
 > **v3.2 更新（2026-12-18）**：自动演化改为播放中的小节线落点（与 modal-16 时序对齐，修复听感过随机，见 FR-20）；25 种音色按 Tone.js/modal-16 合成细节重做，鼓组改为经典 808/909 化配方（底鼓去掉激光扫频）。
+> **v3.3 更新（2026-12-18）**：和声/调式变化时，操控中的音高轨保留节奏、力度与调内音，仅把调外音符按正常生成算法替换为调内音（见 FR-21）。
 
 | 项 | 内容 |
 | --- | --- |
-| 版本 | v2.1（工程调式）+ v3.0（实时即兴音序器入口）+ v3.1（步进钢琴窗手绘与音色微调）+ v3.2（小节线演化与音色/鼓组重做） |
+| 版本 | v2.1（工程调式）+ v3.0（实时即兴音序器入口）+ v3.1（步进钢琴窗手绘与音色微调）+ v3.2（小节线演化与音色/鼓组重做）+ v3.3（操控轨调外音修复） |
 | 日期 | 2026-12-18 |
 | 状态 | 待评审 / 本期执行依据 |
 | 取代 | v1（钢琴窗 + 排列页 + 房间协作基线） |
@@ -248,6 +249,19 @@ v1 已完成 DAW 工作台、音频引擎、WebSocket 房间与钢琴窗编辑�
   - 鼓组（`JAM_DRUM_PROFILES` 导出配方）：底鼓为 52 Hz 正弦鼓体 + 215→52 Hz / 60 ms 的音高下潜 + 580 ms 鼓体衰减 + 3 ms 敲击 + tanh 饱和（旧实现误把 Tone `MembraneSynth.octaves` 当作 2 的指数，得到 4.2 kHz 扫频“激光”；参考实现是 C1 频率乘以 7 ≈ 229 Hz 的倍数）；军鼓为 185/330 Hz 模态鼓腔 + 带通噪声（3.1 kHz）+ 4.5 kHz 高频金属丝；踩镲/开镲为六个非谐方波（40 Hz × 2/3/4.16/5.43/6.79/8.21）经 7 kHz 高通与 9.5 kHz 峰值均衡 + 噪声；拍手为 4 连击（11 ms 间隔）+ 尾音 + 6 kHz 空气层。电平按与 Tone 参考离线渲染的频谱/响度对比校准。
 - **验收**：`advanceSequencerBar` 全占轨仍推进和声位置；`planSequencerPatternSync` 单测覆盖未占轨延迟、已占轨即时、占座丢弃队列、随机范围；本地房间单测覆盖停止不演化/播放才走 bar 时钟/暂停恢复/关闭重开；浏览器实测初始停止 7 s 不推进 bar/pattern、点击播放后按小节推进、停止后冻结；离线渲染全部 25 音色 + 5 鼓非静音，FM/AM/Pad 频谱质心与 Tone 14.7.77 参考一致（RHODES 480 vs 465 Hz、VIBES 450 vs 442、PAD 202 vs 202 等），底鼓早期能量集中于低频（无激光扫频，实测质心 ~115 Hz、<120 Hz 约 42%、>500 Hz 约 0%，Tone 参考 ~107 Hz / 51%）；`pnpm typecheck` / `pnpm test` / `pnpm build` 全绿。
 
+### FR-21 和声/调式变化时操控轨调外音修复（v3.3）
+- **问题**：操控中（`seats[track] !== null`）的旋律/和弦/贝斯轨在 harmonic drift、或房主切换 Key/Scale、和声进行、和声位置、RANDOM auto 重置和声位置后仍保留原音符；其中不在新调式与**该轨八度池**内的音符会留在 pattern 里（`StepPianoRoll` 以 `is-out-of-mode` 行显示），与当前和声冲突。
+- **规则**（`repairOffModeMelodicNotes` 统一实现，仅在根音/调式变化时对已占音高轨运行）：
+  - 未占（自动）轨保持原有行为：按新根音全量重掷 melody/chords/bass（`rerollMelodicNotes`）；
+  - 已占轨保留手绘节奏、`active` 标记与原 `vel`，只修复**非空**且含调外音的步：
+    - melody：音不在 `sequencerScaleNotes(root, scale, SEQUENCER_OCTAVES.melody)` → 用正常生成池随机选一个调内音；
+    - bass：音不在完整 bass 八度池 → 用正常生成用的前五个低音池随机替换；本来就在池内（即使不在前五个）保留；
+    - chords：任一音不在和弦八度池 → 整步用 `pickChord` 按正常和弦生成规则重建（保持和声完整）；全在池内的和弦保留；
+    - 清空（`active:false, notes:[]`）的步保持为空；原本调内的音符、`active`、`vel` 不动。
+  - 覆盖路径：`advanceSequencerBar` 和声漂移、`driftSequencerHarmonic`、`patchSequencerGlobal` 的 Key/Scale/和声进行/和声位置改动、`randomizeSequencer` 重置和声位置（auto/all 重新生成时仅修复未被重新生成的已占轨；指定轨 RANDOM 不改变根音，不触发修复）。
+  - 引擎同步：已占轨的修复随共享状态即时生效（与成员手绘一致）；未占轨的重掷仍按 FR-20 延后到下一小节。
+- **验收**：shared 单测覆盖「保留调内音/空步/非激活步/active/vel、替换调外音（melody 池、bass 前五池、chord 池＋pickChord）、Key/Scale 切换、RANDOM auto 重置根音」；`LocalJamRoom` 与 `server` 自动演化测试更新为「操控轨调内音保留、调外音替换」；浏览器实测加入 MELODY 后把 Key 切到 F、Scale 切到 Phrygian：活跃步 `[10,11,13]` 保留、`is-out-of-mode` 行数为 0、无控制台错误；`pnpm typecheck` / `pnpm test` / `pnpm build` 全绿。
+
 ## 7. 非功能需求
 
 | 编号 | 要求 |
@@ -406,3 +420,4 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
 | v3.0 | 2026-12-18 | 新增 FR-18：默认入口改为「MODAL·16 JAM」实时即兴音序器（16 步 × 8 轨、全部 modal-16 音色与效果、初始即演奏、每轨座位加入操控、未占用轨由房间 bar 时钟自动生成/漂移、乐观同步与失败回滚）；原 DAW 工作台移到 `/daw.html`，旧分享链接自动转发；新增 `sequencer` 共享模型与 `jam:*` 协议消息（版本仍为 1） |
 | v3.1 | 2026-12-18 | 新增 FR-19：旋律/和弦/贝斯步进由下拉选择改为受调式约束的「步进钢琴窗」（点选 + 手绘，与音序器 16 步对齐，按 Density 抽稀落点，和弦根音自动叠三度五度，调外已存音符仍显示）；音色微调：MonoSynth 类音色单音化 + Fretless/Acid 滑音、电贝斯改用 modal-16 MonoSynth 配方、更适配音序器节奏的 jam 钢琴音色与电平配平 |
 | v3.2 | 2026-12-18 | 新增 FR-20：自动演化只在播放中按小节线生效（引擎把未占轨 pattern 变化排队到下一小节、本地房间仅播放时走 bar 时钟、RANDOM 自动轨同拍落点、和声位置始终推进），修复听感比 modal-16 过随机；25 种音色按 Tone.js/modal-16 合成细节重做（部分波 PeriodicWave、fat 堆叠、−24 dB 级联滤波、真 FM/AM、11 分音钢琴），鼓组改经典 808/909 化配方（底鼓低频鼓体 + 短促音高下潜 + 敲击/饱和，去掉 4 kHz 激光扫频） |
+| v3.3 | 2026-12-18 | 新增 FR-21：和声/调式变化后，操控中的音高轨保留节奏/力度/调内音，仅将不在新调式与八度池的音符按正常生成算法替换（melody 随机调内音、bass 前五低音池、chords pickChord 重建；空步保持为空）；覆盖 harmonic drift、Key/Scale/和声进行/位置切换与 RANDOM auto 重置和声 |

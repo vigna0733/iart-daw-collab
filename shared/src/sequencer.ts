@@ -789,10 +789,21 @@ export function regenerateSequencerPatterns(
   const next = replacePatterns(base, tracks, (track) =>
     generateTrackPattern(base, track, root, random)
   );
-  if (next === base) {
+  // RANDOM auto rewinds the progression to the first chord while leaving
+  // member-controlled lanes alone; if that changed the root, their notes that
+  // no longer fit the mode are repaired (single-lane randomize keeps root).
+  const harmonicRewound =
+    options.resetHarmonic !== false && state.drift.harmonicPosition !== 0;
+  const seatedMelodic = harmonicRewound
+    ? SEQUENCER_MELODIC_TRACKS.filter(
+        (track) => state.seats[track] !== null && !tracks.includes(track)
+      )
+    : [];
+  const repaired = repairOffModeMelodicNotes(next, random, seatedMelodic, root);
+  if (repaired === base) {
     return state;
   }
-  return { ...next, revision: state.revision + 1 };
+  return { ...repaired, revision: state.revision + 1 };
 }
 
 export function createSequencerState(options: {
@@ -984,8 +995,72 @@ function rerollMelodicNotes(
 }
 
 /**
- * Advances the progression by one chord and re-rolls notes for the given
- * (unseated) melodic lanes, like modal-16's harmonic drift.
+ * Repairs stored notes on member-controlled (seated) melodic lanes after the
+ * harmony/mode changes. Notes that are still inside the current mode/octave
+ * pool are kept untouched (active flags, velocity and hand-drawn rhythm
+ * survive); out-of-mode notes are replaced with the normal generation pools:
+ * melody/bass get a random allowed note (bass uses its usual first-five pool),
+ * chords are rebuilt with `pickChord`. Cleared steps with no notes stay empty.
+ */
+function repairOffModeMelodicNotes(
+  state: SequencerState,
+  random: () => number,
+  tracks: readonly SequencerMelodicTrackId[],
+  root: number
+): SequencerState {
+  if (tracks.length === 0) {
+    return state;
+  }
+  let patterns: SequencerPatterns | null = null;
+  for (const track of tracks) {
+    const pool = noteOptionsFor(state, track, root);
+    if (pool.length === 0) {
+      continue;
+    }
+    const allowed = new Set(pool);
+    const current = state.patterns[track].map((step) => ({
+      ...step,
+      notes: [...step.notes]
+    }));
+    let changed = false;
+    if (track === "chords") {
+      for (const step of current) {
+        if (step.notes.length === 0) {
+          continue;
+        }
+        if (step.notes.some((note) => !allowed.has(note))) {
+          step.notes = pickChord(pool, random);
+          changed = true;
+        }
+      }
+    } else {
+      const replacementPool =
+        track === "bass" ? pool.slice(0, Math.min(5, pool.length)) : pool;
+      for (const step of current) {
+        const note = step.notes[0];
+        if (note === undefined) {
+          continue;
+        }
+        if (!allowed.has(note)) {
+          step.notes = [pick(replacementPool, random)];
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      if (!patterns) {
+        patterns = { ...state.patterns };
+      }
+      patterns[track] = current;
+    }
+  }
+  return patterns ? { ...state, patterns } : state;
+}
+
+/**
+ * Advances the progression by one chord: unseated melodic lanes are fully
+ * re-rolled like modal-16's harmonic drift, while member-controlled lanes keep
+ * their pattern and only out-of-mode notes are repaired to the new mode.
  */
 export function driftSequencerHarmonic(
   state: SequencerState,
@@ -1006,8 +1081,10 @@ export function driftSequencerHarmonic(
   };
   const root = currentJamRoot(withPosition);
   const unseated = tracks.filter((track) => !state.seats[track]);
+  const seated = tracks.filter((track) => state.seats[track] !== null);
   const rerolled = rerollMelodicNotes(withPosition, random, unseated, root);
-  return { ...rerolled, revision: state.revision + 1 };
+  const repaired = repairOffModeMelodicNotes(rerolled, random, seated, root);
+  return { ...repaired, revision: state.revision + 1 };
 }
 
 /**
@@ -1043,12 +1120,12 @@ export function advanceSequencerBar(
             harmonicPosition: (working.drift.harmonicPosition + 1) % progression.length
           }
         };
-        if (unseatedMelodic.length > 0) {
-          const root = currentJamRoot(withPosition);
-          working = rerollMelodicNotes(withPosition, random, unseatedMelodic, root);
-        } else {
-          working = withPosition;
-        }
+        const root = currentJamRoot(withPosition);
+        working = rerollMelodicNotes(withPosition, random, unseatedMelodic, root);
+        const seatedMelodic = SEQUENCER_MELODIC_TRACKS.filter(
+          (track) => state.seats[track] !== null
+        );
+        working = repairOffModeMelodicNotes(working, random, seatedMelodic, root);
       }
     }
   }
@@ -1403,12 +1480,19 @@ export function patchSequencerGlobal(
   const keyOrScaleChanged = patch.key !== undefined || patch.scale !== undefined;
   const progressionChanged =
     patch.drift?.progression !== undefined && patch.drift.progression !== previousProgression;
-  if (keyOrScaleChanged || progressionChanged) {
+  const requestedHarmonicPosition = patch.drift?.harmonicPosition;
+  const harmonicPositionChanged =
+    requestedHarmonicPosition !== undefined &&
+    requestedHarmonicPosition !== state.drift.harmonicPosition;
+  if (keyOrScaleChanged || progressionChanged || harmonicPositionChanged) {
     next = {
       ...next,
       drift: {
         ...next.drift,
-        harmonicPosition: patch.drift?.harmonicPosition ?? 0
+        harmonicPosition:
+          keyOrScaleChanged || progressionChanged
+            ? requestedHarmonicPosition ?? 0
+            : requestedHarmonicPosition ?? state.drift.harmonicPosition
       }
     };
     const unseatedMelodic = SEQUENCER_MELODIC_TRACKS.filter(
@@ -1430,6 +1514,13 @@ export function patchSequencerGlobal(
         patterns: rerollMelodicNotes(next, random, unseatedMelodic, currentJamRoot(next)).patterns
       };
     }
+    // Member-controlled lanes keep their hand-drawn rhythm/notes, but any
+    // stored note that no longer belongs to the new mode is replaced using the
+    // normal generation pools (same repair helper as harmonic drift).
+    const seatedMelodic = SEQUENCER_MELODIC_TRACKS.filter(
+      (track) => state.seats[track] !== null
+    );
+    next = repairOffModeMelodicNotes(next, random, seatedMelodic, currentJamRoot(next));
   }
   const result = validateSequencerState(next);
   if (!result.ok) {

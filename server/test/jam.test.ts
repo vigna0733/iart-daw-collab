@@ -2,7 +2,14 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
-import type { ClientMessage, SequencerState, ServerMessage } from "@iart/shared";
+import {
+  SEQUENCER_OCTAVES,
+  currentJamRoot,
+  sequencerScaleNotes,
+  type ClientMessage,
+  type SequencerState,
+  type ServerMessage
+} from "@iart/shared";
 import { createCollaborationServer } from "../src/server.js";
 
 type Ticket = {
@@ -250,7 +257,7 @@ it("reserves global controls for the room owner and lets owners randomize auto l
   await viewer.receive("jam:state");
 });
 
-it("auto-evolves unclaimed lanes on the bar clock and leaves claimed lanes alone", async () => {
+it("auto-evolves unclaimed lanes on the bar clock and repairs claimed lanes' out-of-mode notes", async () => {
   const { alice, bob } = await setupJam();
   bob.send({ v: 1, type: "jam:join", track: "melody", requestId: "bob-melody" });
   const joined = await bob.receive("jam:state", (event) => event.requestId === "bob-melody");
@@ -273,7 +280,18 @@ it("auto-evolves unclaimed lanes on the bar clock and leaves claimed lanes alone
     (event) => !event.requestId && event.state.bar >= patched.state.bar + 1,
     5000
   );
-  expect(auto.state.patterns.melody).toEqual(melody);
+  // v3.3: the claimed melody keeps its rhythm/velocity and in-mode notes, but
+  // any note outside the new mode/octave pool is replaced with mode notes.
+  const root = currentJamRoot(auto.state);
+  const pool = new Set(sequencerScaleNotes(root, auto.state.scale, SEQUENCER_OCTAVES.melody));
+  for (const [index, step] of auto.state.patterns.melody.entries()) {
+    const before = melody[index]!;
+    expect(step.active).toBe(before.active);
+    expect(step.vel).toBe(before.vel);
+    for (const note of step.notes) {
+      expect(pool.has(note), `melody step ${index} note ${note}`).toBe(true);
+    }
+  }
   expect(auto.state.patterns.chords).not.toEqual(patched.state.patterns.chords);
   expect(auto.state.drift.harmonicPosition).toBe(
     (patched.state.drift.harmonicPosition + 1) % 2

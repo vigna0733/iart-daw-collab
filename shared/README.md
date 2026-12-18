@@ -77,6 +77,7 @@ validateProject({ ...project, tracks: [committed] }); // { ok: true, errors: [] 
 - `validateSequencerState`：8 条轨 × 16 步完整存在；`level/density/vel/fx ∈ 0…1`，`lpVal/revVal/dlyVal/spreadVal ∈ 0…100`；`bpm ∈ 50…160`、`key ∈ 0…11`、调式/乐器/进行/随机范围枚举；音高 MIDI 24–108、旋律/贝斯每步至多 1 个音、和弦至多 4 个音且不重复、鼓轨不带音；激活的旋律/和弦/贝斯步必须有音；座位为 `null` 或用户 id；`advanceSequencerBar` 只改未占用轨、占用轨与冻结状态下不改 pattern。
 - 步进手绘（v3.1）：`applySequencerDraw(track, state, steps, points, { toggle? })` 不修改传入数组；音高吸附到 `sequencerScaleNotes(currentJamRoot(state), state.scale, SEQUENCER_OCTAVES[track])`；跨列线性插值；按 `sequencerDrawStride(track, density)`（4 / 2 / 1 步）抽稀内部落点并始终保留笔触首尾；`toggle:true` 时再次点击已激活音/根音会清空该步；和弦写入 `sequencerChordFromRoot`（根音+三度+五度）。
 - 演化（v3.2）：`createSequencerState` 的生成与 `advanceSequencerBar` 的 pattern drift（melody 5 次 / chords 4 次 / bass 2–3 次 / hihat 4 次 / 其余鼓 2 次）及 harmonic drift 与 modal-16 同公式；和声漂移到点时即使所有音高轨均有座位也会推进 `harmonicPosition`（只对 `seats[track] === null` 的音高轨重掷音符）；客户端引擎负责把未占轨的 pattern 变化延后到下一小节线，已占轨即时生效。
+- 操控轨调外音修复（v3.3）：`advanceSequencerBar` / `driftSequencerHarmonic` / `patchSequencerGlobal`（Key/Scale/和声进行/位置改动）/ `randomizeSequencer` 重置和声位置时，对 `seats[track] !== null` 的音高轨保留 `active`、`vel`、清空步与调内音，仅将不在新调式与 `SEQUENCER_OCTAVES[track]` 池内的非空音符按正常生成池替换：melody 用全池随机、bass 用前五个低音池、chords 只要含调外音就整步用 `pickChord` 重建；未占轨仍全量重掷。
 
 ## 脚本
 
