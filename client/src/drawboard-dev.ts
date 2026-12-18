@@ -53,8 +53,8 @@ const handle = mountDrawBoard(container, {
   ppq: 960,
   grid: 16,
   color: "amber",
-  // F blues, same as the workbench demo: strokes snap into the scale.
-  key: { root: 5, mode: "blues" },
+  // D Dorian, same as the workbench demo: strokes snap into the scale.
+  key: { root: 2, mode: "dorian" },
   onPreview: preview,
   onChange: (next) => {
     // Exposed for manual verification; the real integration is the workbench.

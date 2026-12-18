@@ -9,6 +9,10 @@ const bar = ticksPerBar({ numerator: 4, denominator: 4 }, PPQ);
 const stepsPerBar = 16;
 export const trackPalette: [TrackColor, ...TrackColor[]] = ['amber', 'teal', 'lilac', 'rose'];
 
+/** The demo workspace lives in D Dorian: D E F G A B C. */
+export const DEMO_KEY = { root: 2, mode: 'dorian' } as const;
+export const DEMO_BARS = 8;
+
 type DemoNote = [start: number, pitch: number, length?: number, velocity?: number];
 
 export interface DemoState {
@@ -41,39 +45,35 @@ function barPattern(
 }
 
 /**
- * 12-bar jazz blues in F. Each bar carries a rootless piano voicing and a
- * walking-bass arpeggio; drums are a ride pattern with a light snare comp.
+ * 8-bar modal vamp in D Dorian (D E F G A B C): i7 - IV7 - v7 - VII colours.
+ * Every voicing and bass note below stays inside the D Dorian pitch classes.
  */
-interface BluesBar {
+interface DorianBar {
   chord: string;
   voicing: number[];
   bass: number[];
 }
 
-const blues: BluesBar[] = [
-  { chord: 'F7', voicing: [57, 60, 63, 67], bass: [41, 45, 48, 51] },
-  { chord: 'Bb7', voicing: [58, 62, 65, 68], bass: [46, 50, 53, 56] },
-  { chord: 'F7', voicing: [57, 60, 63, 67], bass: [41, 45, 48, 51] },
-  { chord: 'Cm7', voicing: [58, 60, 63, 67], bass: [48, 51, 55, 58] },
-  { chord: 'F7', voicing: [57, 60, 63, 67], bass: [41, 45, 48, 51] },
-  { chord: 'Bb7', voicing: [58, 62, 65, 68], bass: [46, 50, 53, 56] },
-  { chord: 'Bb7', voicing: [58, 62, 65, 68], bass: [46, 50, 53, 56] },
-  { chord: 'F7', voicing: [57, 60, 63, 67], bass: [41, 45, 48, 51] },
-  { chord: 'Am7', voicing: [55, 60, 64, 67], bass: [45, 48, 52, 55] },
-  { chord: 'D7', voicing: [54, 57, 60, 62], bass: [50, 54, 57, 60] },
-  { chord: 'Gm7', voicing: [55, 58, 62, 65], bass: [43, 46, 50, 53] },
-  { chord: 'C7', voicing: [55, 58, 60, 64], bass: [48, 52, 55, 58] },
+const vamp: DorianBar[] = [
+  { chord: 'Dm7', voicing: [50, 53, 57, 60], bass: [38, 41, 45, 48] },
+  { chord: 'Dm7', voicing: [53, 57, 60, 64], bass: [38, 41, 45, 48] },
+  { chord: 'G7', voicing: [55, 59, 62, 65], bass: [43, 47, 50, 53] },
+  { chord: 'G7', voicing: [55, 59, 62, 65], bass: [43, 47, 50, 53] },
+  { chord: 'Am7', voicing: [57, 60, 64, 67], bass: [45, 48, 52, 55] },
+  { chord: 'Em7', voicing: [52, 55, 59, 62], bass: [40, 43, 47, 50] },
+  { chord: 'Dm7', voicing: [50, 53, 57, 60], bass: [38, 41, 45, 48] },
+  { chord: 'Dm7', voicing: [50, 53, 57, 60], bass: [38, 41, 45, 48] },
 ];
 
-function chordAt(bar: number): BluesBar {
-  return blues[bar % blues.length] ?? blues[0]!;
+function chordAt(barIndex: number): DorianBar {
+  return vamp[barIndex % vamp.length] ?? vamp[0]!;
 }
 
-function drumBar(bar: number): DemoNote[] {
+function drumBar(barIndex: number): DemoNote[] {
   const notes: DemoNote[] = [];
   // Open hi-hat stands in for the ride: the CC0 kit's cymbal sample (key 55)
-  // is far hotter than every other hit, so the swing pattern uses key 46.
-  const ride: DemoNote[] = bar === 11
+  // is far hotter than every other hit, so the pattern uses key 46.
+  const ride: DemoNote[] = barIndex === 7
     ? [[0, 46, 2, 100], [4, 46, 2, 88], [6, 46, 2, 84], [8, 46, 2, 96]]
     : [[0, 46, 2, 100], [4, 46, 2, 88], [6, 46, 2, 84], [8, 46, 2, 96], [12, 46, 2, 88], [14, 46, 2, 84]];
   notes.push(...ride);
@@ -81,15 +81,15 @@ function drumBar(bar: number): DemoNote[] {
   notes.push([4, 42, 1, 56], [12, 42, 1, 56]);
   for (const start of [0, 4, 8, 12]) notes.push([start, 36, 1, 50]);
   // Sparse snare comping.
-  notes.push(bar % 2 === 1 ? [10, 38, 1, 76] : [7, 38, 1, 68]);
-  if (bar === 11) {
+  notes.push(barIndex % 2 === 1 ? [10, 38, 1, 76] : [7, 38, 1, 68]);
+  if (barIndex === 7) {
     notes.push([12, 47, 1, 72], [13, 45, 1, 74], [14, 41, 1, 76], [15, 38, 1, 80]);
   }
   return notes;
 }
 
-function bassBar(bar: number): DemoNote[] {
-  return chordAt(bar).bass.map((pitch, index): DemoNote => [index * 4, pitch, 4, 96]);
+function bassBar(barIndex: number): DemoNote[] {
+  return chordAt(barIndex).bass.map((pitch, index): DemoNote => [index * 4, pitch, 4, 96]);
 }
 
 const compRhythms: number[][] = [
@@ -101,41 +101,37 @@ const compRhythms: number[][] = [
   [0, 6, 8, 14]
 ];
 
-function pianoBar(bar: number): DemoNote[] {
-  const voicing = chordAt(bar).voicing;
-  const rhythm = compRhythms[bar % compRhythms.length] ?? compRhythms[0]!;
+function pianoBar(barIndex: number): DemoNote[] {
+  const voicing = chordAt(barIndex).voicing;
+  const rhythm = compRhythms[barIndex % compRhythms.length] ?? compRhythms[0]!;
   return rhythm.flatMap((start) => voicing.map((pitch): DemoNote =>
     [start, pitch, start > 12 ? 2 : 3, 64]));
 }
 
-/** Vibes melody left as a draft so the commit flow is still demonstrable. */
-const hornMelody: DemoNote[][] = [
-  [[0, 69, 4, 100], [4, 72, 4, 100], [8, 75, 6, 104], [14, 74, 2, 96]],
-  [[0, 72, 6, 100], [8, 70, 4, 98], [12, 67, 4, 96]],
-  [[0, 69, 8, 102], [8, 67, 4, 96], [12, 65, 4, 94]],
-  [[0, 63, 4, 96], [4, 65, 2, 94], [6, 67, 4, 98], [12, 69, 4, 100]],
-  [[0, 70, 6, 100], [8, 69, 4, 96], [12, 67, 4, 94]],
-  [[0, 65, 8, 98], [8, 67, 4, 96], [12, 69, 4, 100]],
-  [[0, 72, 4, 100], [4, 75, 4, 104], [8, 77, 6, 106], [14, 75, 2, 98]],
-  [[0, 76, 4, 104], [4, 72, 4, 100], [8, 69, 8, 96]],
-  [[0, 74, 4, 100], [4, 72, 4, 98], [8, 69, 4, 94], [12, 66, 4, 92]],
-  [[0, 67, 8, 96], [8, 70, 4, 98], [12, 72, 4, 100]],
-  [[0, 72, 4, 100], [4, 75, 4, 104], [8, 74, 2, 98], [10, 72, 2, 96], [12, 70, 4, 94]],
-  [[0, 69, 4, 96], [4, 67, 4, 94], [8, 65, 8, 92]]
+/** Lead melody left as a draft so the commit flow is still demonstrable. */
+const dolianMelody: DemoNote[][] = [
+  [[0, 62, 4, 100], [4, 65, 4, 100], [8, 69, 4, 102], [12, 72, 4, 98]],
+  [[0, 71, 4, 100], [4, 69, 4, 98], [8, 67, 8, 96]],
+  [[0, 67, 4, 98], [4, 71, 4, 100], [8, 74, 4, 102], [12, 77, 4, 100]],
+  [[0, 76, 4, 100], [4, 74, 4, 98], [8, 71, 4, 96], [12, 67, 4, 94]],
+  [[0, 69, 6, 98], [6, 72, 2, 96], [8, 76, 4, 100], [12, 79, 4, 102]],
+  [[0, 77, 4, 100], [4, 76, 4, 98], [8, 74, 4, 96], [12, 71, 4, 94]],
+  [[0, 74, 8, 100], [8, 77, 4, 100], [12, 81, 4, 102]],
+  [[0, 79, 4, 100], [4, 77, 4, 98], [8, 74, 8, 96]],
 ];
 
-function vibesBar(bar: number): DemoNote[] {
-  return hornMelody[bar % hornMelody.length] ?? [];
+function vibesBar(barIndex: number): DemoNote[] {
+  return dolianMelody[barIndex % dolianMelody.length] ?? [];
 }
 
-const drums = [0, 4, 8].map((start, index) =>
+const drums = [0, 4].map((start, index) =>
   barPattern(`Ride Cycle 0${index + 1}`, `ride-${index + 1}`, start, 4, drumBar));
-const bassline = [0, 4, 8].map((start, index) =>
+const bassline = [0, 4].map((start, index) =>
   barPattern(`Walk ${String.fromCharCode(65 + index)}`, `walk-${index + 1}`, start, 4, bassBar));
-const chords = [0, 4, 8].map((start, index) =>
+const chords = [0, 4].map((start, index) =>
   barPattern(`Comp ${String.fromCharCode(65 + index)}`, `comp-${index + 1}`, start, 4, pianoBar));
-const vibes = [0, 6].map((start, index) =>
-  barPattern(`Vibes ${index + 1}`, `vibes-${index + 1}`, start, 6, vibesBar));
+const vibes = [0, 4].map((start, index) =>
+  barPattern(`Lead ${index + 1}`, `vibes-${index + 1}`, start, 4, vibesBar));
 
 /** Old demo ids and the current built-in instrument ids both resolve here. */
 const instrumentRefs: Record<string, InstrumentRef> = {
@@ -170,25 +166,24 @@ function seedTrack(
 }
 
 export function createSeed(): DemoState {
-  const vibeTrack = seedTrack('pad', 'Blue Vibes', 0.5, {
+  const vibeTrack = seedTrack('pad', 'Dorian Lead', 0.5, {
     delay: { time: 0.28, feedback: 0.22, mix: 0.12 },
     reverb: { mix: 0.3 }
   });
-  const keys = seedTrack('keys', 'Comp Piano', 0.62, {
+  const keys = seedTrack('keys', 'Dorian Keys', 0.62, {
     reverb: { mix: 0.2 }
   }, linId);
   const project = createProject({
     id: 'night-signals',
-    name: 'Blue Hour',
-    bpm: 132,
-    // F blues: the seed is a 12-bar jazz blues, and the draw board snaps new
-    // notes into this key so sketches stay inside the changes.
-    key: { root: 5, mode: 'blues' },
+    name: 'Dorian Sketch',
+    bpm: 104,
+    // D Dorian: the draw board snaps new notes into this key.
+    key: DEMO_KEY,
     tracks: [
-      commitTrack(seedTrack('drums', 'Brush Kit', 0.9, {
+      commitTrack(seedTrack('drums', 'Dorian Kit', 0.9, {
         reverb: { mix: 0.1 }
       }), { clips: drums }, selfId),
-      commitTrack(seedTrack('bass', 'Walking Bass', 0.64), { clips: bassline }, selfId),
+      commitTrack(seedTrack('bass', 'Dorian Bass', 0.64), { clips: bassline }, selfId),
       { ...commitTrack(keys, { clips: chords }, linId), revision: 2 },
       vibeTrack,
     ]
@@ -196,7 +191,7 @@ export function createSeed(): DemoState {
   return {
     project,
     drafts: [createTrackDraft(vibeTrack, { clips: vibes })],
-    bars: 12,
+    bars: DEMO_BARS,
     colors: { drums: 'amber', bass: 'teal', keys: 'lilac', pad: 'rose' }
   };
 }
