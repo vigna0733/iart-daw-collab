@@ -1,6 +1,8 @@
 /**
  * Synthesis recipes ported from the "Draw a song" engine
- * (https://prakashcollective.com/draw-a-song/).
+ * (https://prakashcollective.com/draw-a-song/) plus the v2.18 "Modal 16"
+ * palette (https://github.com/madmonk13/modal-16, MIT): vibes, FM Rhodes /
+ * Wurlitzer / kalimba, AM-style bells / tape flute, warm pad and electric bass.
  *
  * Every timbre is oscillators + biquad filters + gain envelopes, and the drum
  * kit is synthesized from filtered noise bursts and pitch-swept oscillators.
@@ -14,7 +16,7 @@
 import { midiToFrequency } from "./synth.js";
 import type { InstrumentAdapter } from "./types.js";
 
-export type KitPresetId =
+export type ClassicKitPresetId =
   | "piano"
   | "guitar"
   | "strings"
@@ -25,8 +27,19 @@ export type KitPresetId =
   | "synth"
   | "choir"
   | "chime"
-  | "bass"
-  | "drums";
+  | "bass";
+
+export type ModalPresetId =
+  | "vibes"
+  | "rhodes"
+  | "wurly"
+  | "kalimba"
+  | "bells"
+  | "mellotron"
+  | "warm-pad"
+  | "electric-bass";
+
+export type KitPresetId = ClassicKitPresetId | ModalPresetId | "drums";
 
 export type DrumPart =
   | "kick"
@@ -57,7 +70,16 @@ export const KIT_PRESETS: readonly KitPreset[] = [
   { id: "synth", label: "合成主音" },
   { id: "choir", label: "合唱" },
   { id: "bass", label: "贝斯" },
-  { id: "drums", label: "鼓组" }
+  { id: "drums", label: "鼓组" },
+  // v2.18 modal-16 palette
+  { id: "vibes", label: "颤音琴" },
+  { id: "rhodes", label: "电钢琴" },
+  { id: "wurly", label: "沃利策" },
+  { id: "kalimba", label: "卡林巴" },
+  { id: "bells", label: "钟铃" },
+  { id: "mellotron", label: "磁带长笛" },
+  { id: "warm-pad", label: "暖垫" },
+  { id: "electric-bass", label: "电贝斯" }
 ];
 
 const KIT_IDS = new Set<string>(KIT_PRESETS.map((preset) => preset.id));
@@ -160,7 +182,7 @@ function velocityLevel(velocity: number): number {
 function buildPitched(
   ctx: BaseAudioContext,
   out: AudioNode,
-  preset: Exclude<KitPresetId, "drums">,
+  preset: ClassicKitPresetId,
   pitch: number,
   velocity: number,
   t: number,
@@ -440,6 +462,327 @@ function buildDrum(
   return { sources, nodes };
 }
 
+/**
+ * v2.18: "Modal 16" style voices. Settings follow modal-16's Tone.js
+ * instruments (FM/AM/mono/poly with their envelopes, filters and levels) and
+ * are re-implemented here with plain Web Audio nodes.
+ */
+interface ModalVoiceSpec {
+  kind: "fm" | "partial" | "pad" | "bass";
+  amplitude: number;
+  attack: number;
+  decay: number;
+  sustain: number;
+  release: number;
+  carrier?: OscillatorType;
+  detune?: readonly number[];
+  lowpass: number;
+  lowpassQ?: number;
+  highpass?: number;
+  /** partial = additive approximation of modal-16's AMSynth */
+  partialRatio?: number;
+  partialLevel?: number;
+  partialAttack?: number;
+  partialDecay?: number;
+  partialSustain?: number;
+  partialRelease?: number;
+  /** fm = modal-16's FMSynth */
+  modType?: OscillatorType;
+  modRatio?: number;
+  modIndex?: number;
+  modAttack?: number;
+  modDecay?: number;
+  modSustain?: number;
+  modRelease?: number;
+}
+
+const MODAL_SPECS: Record<ModalPresetId, ModalVoiceSpec> = {
+  vibes: {
+    kind: "partial",
+    amplitude: 0.34,
+    attack: 0.004,
+    decay: 0.75,
+    sustain: 0.12,
+    release: 1.6,
+    carrier: "sine",
+    partialRatio: 4,
+    partialLevel: 0.32,
+    partialAttack: 0.5,
+    partialDecay: 0.1,
+    partialSustain: 1,
+    partialRelease: 0.5,
+    lowpass: 5200
+  },
+  rhodes: {
+    kind: "fm",
+    amplitude: 0.36,
+    attack: 0.008,
+    decay: 0.12,
+    sustain: 0.82,
+    release: 2,
+    carrier: "triangle",
+    modType: "square",
+    modRatio: 3.01,
+    modIndex: 3.5,
+    modAttack: 0.002,
+    modDecay: 0.22,
+    modSustain: 0.45,
+    modRelease: 0.9,
+    lowpass: 4800
+  },
+  wurly: {
+    kind: "fm",
+    amplitude: 0.3,
+    attack: 0.001,
+    decay: 0.28,
+    sustain: 0.32,
+    release: 1.4,
+    carrier: "triangle",
+    modType: "square",
+    modRatio: 3.5,
+    modIndex: 4.2,
+    modAttack: 0.001,
+    modDecay: 0.1,
+    modSustain: 0.06,
+    modRelease: 0.6,
+    lowpass: 4200
+  },
+  kalimba: {
+    kind: "fm",
+    amplitude: 0.42,
+    attack: 0.001,
+    decay: 1.1,
+    sustain: 0,
+    release: 0.8,
+    carrier: "sine",
+    modType: "sine",
+    modRatio: 3.5,
+    modIndex: 1,
+    modAttack: 0.001,
+    modDecay: 0.22,
+    modSustain: 0,
+    modRelease: 0.4,
+    lowpass: 6500
+  },
+  bells: {
+    kind: "partial",
+    amplitude: 0.42,
+    attack: 0.001,
+    decay: 1.1,
+    sustain: 0,
+    release: 1,
+    carrier: "sine",
+    partialRatio: 5.5,
+    partialLevel: 0.28,
+    partialAttack: 0.001,
+    partialDecay: 0.35,
+    partialSustain: 0.05,
+    partialRelease: 0.6,
+    lowpass: 8000
+  },
+  mellotron: {
+    kind: "partial",
+    amplitude: 0.3,
+    attack: 0.06,
+    decay: 0.08,
+    sustain: 0.94,
+    release: 0.8,
+    carrier: "sine",
+    partialRatio: 2.8,
+    partialLevel: 0.22,
+    partialAttack: 0.55,
+    partialDecay: 0.1,
+    partialSustain: 0.88,
+    partialRelease: 0.6,
+    lowpass: 4200
+  },
+  "warm-pad": {
+    kind: "pad",
+    amplitude: 0.2,
+    attack: 1.4,
+    decay: 0.6,
+    sustain: 0.72,
+    release: 5,
+    carrier: "triangle",
+    detune: [-7, 0, 7],
+    lowpass: 1500
+  },
+  "electric-bass": {
+    kind: "bass",
+    amplitude: 0.42,
+    attack: 0.04,
+    decay: 0.45,
+    sustain: 0.55,
+    release: 2.2,
+    carrier: "triangle",
+    lowpass: 700,
+    lowpassQ: 3.5,
+    highpass: 55
+  }
+};
+
+const MODAL_IDS = new Set<string>(Object.keys(MODAL_SPECS));
+
+export function isModalKitPreset(value: string): value is ModalPresetId {
+  return MODAL_IDS.has(value);
+}
+
+/** Full attack/decay/sustain/release envelope; returns the end time. */
+function scheduleAdsr(
+  param: AudioParam,
+  t: number,
+  peak: number,
+  attack: number,
+  decay: number,
+  sustain: number,
+  release: number,
+  duration: number
+): number {
+  const safePeak = Math.max(0.0001, peak);
+  const a = Math.max(0.0005, attack);
+  const d = Math.max(0.01, decay);
+  const off = Math.max(t + Math.max(0.03, duration), t + a + 0.002);
+  param.cancelScheduledValues(t);
+  param.setValueAtTime(0.0001, t);
+  param.linearRampToValueAtTime(safePeak, t + a);
+  if (t + a + d <= off) {
+    const held = Math.max(0.0001, safePeak * Math.max(0.0001, sustain));
+    param.exponentialRampToValueAtTime(held, t + a + d);
+    param.setValueAtTime(held, off);
+  } else {
+    param.setValueAtTime(safePeak, off);
+  }
+  param.exponentialRampToValueAtTime(0.0001, off + Math.max(0.02, release));
+  return off + Math.max(0.02, release);
+}
+
+function buildModalVoice(
+  ctx: BaseAudioContext,
+  out: AudioNode,
+  preset: ModalPresetId,
+  pitch: number,
+  velocity: number,
+  t: number,
+  duration: number
+): BuiltVoice {
+  const spec = MODAL_SPECS[preset];
+  const sources: AudioScheduledSourceNode[] = [];
+  const nodes: AudioNode[] = [];
+  const level = velocityLevel(velocity);
+  const frequency = midiToFrequency(pitch);
+  const peak = Math.max(0.0001, spec.amplitude * level);
+
+  const voiceGain = ctx.createGain();
+  const lp = ctx.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.value = spec.lowpass;
+  if (spec.lowpassQ) {
+    lp.Q.value = spec.lowpassQ;
+  }
+  lp.connect(voiceGain);
+  voiceGain.connect(out);
+  nodes.push(voiceGain, lp);
+
+  let entry: AudioNode = lp;
+  if (spec.highpass) {
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = spec.highpass;
+    hp.connect(lp);
+    entry = hp;
+    nodes.push(hp);
+  }
+  if (spec.kind === "bass") {
+    // MonoSynth-style filter envelope: opens for the attack, settles down.
+    lp.frequency.setValueAtTime(Math.min(spec.lowpass * 1.6, 1400), t);
+    lp.frequency.exponentialRampToValueAtTime(spec.lowpass, t + 0.35);
+  }
+
+  const end = scheduleAdsr(
+    voiceGain.gain,
+    t,
+    peak,
+    spec.attack,
+    spec.decay,
+    spec.sustain,
+    spec.release,
+    duration
+  );
+
+  const osc = (
+    type: OscillatorType,
+    frequencyHz: number,
+    detune = 0
+  ): OscillatorNode => {
+    const node = ctx.createOscillator();
+    node.type = type;
+    node.frequency.value = frequencyHz;
+    if (detune) {
+      node.detune.value = detune;
+    }
+    node.start(t);
+    node.stop(end + 0.05);
+    sources.push(node);
+    nodes.push(node);
+    return node;
+  };
+
+  if (spec.kind === "fm") {
+    const carrier = osc(spec.carrier ?? "triangle", frequency);
+    const modulator = osc(
+      spec.modType ?? "sine",
+      frequency * (spec.modRatio ?? 2)
+    );
+    const modulation = ctx.createGain();
+    modulation.gain.value = 0;
+    modulator.connect(modulation);
+    modulation.connect(carrier.frequency);
+    // FM index scales with the carrier frequency so high notes stay in tune.
+    scheduleAdsr(
+      modulation.gain,
+      t,
+      (spec.modIndex ?? 2) * frequency * 0.5,
+      spec.modAttack ?? 0.002,
+      spec.modDecay ?? 0.2,
+      spec.modSustain ?? 0.4,
+      spec.modRelease ?? 0.8,
+      duration
+    );
+    carrier.connect(entry);
+    nodes.push(modulation);
+  } else if (spec.kind === "partial") {
+    // Additive stand-in for modal-16's AMSynth: carrier + modulated partial.
+    const carrier = osc(spec.carrier ?? "sine", frequency);
+    carrier.connect(entry);
+    const partial = osc("sine", frequency * (spec.partialRatio ?? 2));
+    const partialGain = ctx.createGain();
+    partialGain.gain.value = 0;
+    partial.connect(partialGain);
+    partialGain.connect(entry);
+    scheduleAdsr(
+      partialGain.gain,
+      t,
+      peak * (spec.partialLevel ?? 0.3),
+      spec.partialAttack ?? 0.01,
+      spec.partialDecay ?? 0.3,
+      spec.partialSustain ?? 0.1,
+      spec.partialRelease ?? 0.5,
+      duration
+    );
+    nodes.push(partialGain);
+  } else if (spec.kind === "pad") {
+    for (const detune of spec.detune ?? [0]) {
+      const voice = osc(spec.carrier ?? "triangle", frequency, detune);
+      voice.connect(entry);
+    }
+  } else {
+    const voice = osc(spec.carrier ?? "triangle", frequency);
+    voice.connect(entry);
+  }
+
+  return { sources, nodes };
+}
+
 function buildVoice(
   ctx: BaseAudioContext,
   out: AudioNode,
@@ -457,6 +800,9 @@ function buildVoice(
       t,
       velocityLevel(velocity)
     );
+  }
+  if (isModalKitPreset(preset)) {
+    return buildModalVoice(ctx, out, preset, pitch, velocity, t, duration);
   }
   return buildPitched(ctx, out, preset, pitch, velocity, t, duration);
 }

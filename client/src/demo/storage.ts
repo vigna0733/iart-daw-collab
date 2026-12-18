@@ -75,6 +75,43 @@ function adoptKitInstruments(state: DemoState): DemoState {
   return changed ? { ...state, project: { ...state.project, tracks } } : state;
 }
 
+/**
+ * v2.18: the demo band moves to the modal-16 palette (vibes lead, warm-pad
+ * chords, electric bass). Only the untouched seeded presets of the built-in
+ * demo tracks are upgraded; a user's own instrument choices, other tracks and
+ * shared songs are left alone. Runs once and is marked on the save.
+ */
+const MODAL_MIGRATION: Record<string, Record<string, string>> = {
+  pad: { flute: 'vibes' },
+  keys: { piano: 'rhodes' },
+  bass: { bass: 'electric-bass' }
+};
+
+function adoptModalPalette(state: DemoState): DemoState {
+  if (state.modalPalette === 'modal16') {
+    return state;
+  }
+  let changed = false;
+  const tracks = state.project.tracks.map((track) => {
+    if (track.instrument.kind !== 'synth') {
+      return track;
+    }
+    const target = MODAL_MIGRATION[track.id]?.[track.instrument.preset];
+    if (!target) {
+      return track;
+    }
+    changed = true;
+    return { ...track, instrument: { kind: 'synth' as const, preset: target } };
+  });
+  return {
+    ...state,
+    project: changed
+      ? { ...state.project, tracks, updatedAt: state.project.updatedAt }
+      : state.project,
+    modalPalette: 'modal16'
+  };
+}
+
 export function readDemoState(): DemoState {
   try {
     for (const key of obsoleteKeys) {
@@ -85,7 +122,10 @@ export function readDemoState(): DemoState {
       const state = JSON.parse(saved) as DemoState;
       if (isValidDemoState(state)) {
         let next = unlockKeys(state);
-        if (next.fromShare !== true) next = adoptKitInstruments(next);
+        if (next.fromShare !== true) {
+          next = adoptKitInstruments(next);
+          next = adoptModalPalette(next);
+        }
         if (next !== state) {
           persistDemoState(next);
         }

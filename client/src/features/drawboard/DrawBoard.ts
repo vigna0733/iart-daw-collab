@@ -47,6 +47,7 @@ import {
   type RandomStyle,
   type StrokePoint
 } from "./path";
+import type { BarHarmony } from "./harmony";
 import { drawTheme, type DrawTheme } from "./theme";
 
 /**
@@ -80,6 +81,8 @@ export interface DrawBoardOptions {
   instrument?: InstrumentRef;
   /** Project rhythm (v2.17): the drum groove source for the random generator. */
   rhythm?: ProjectRhythm | null;
+  /** Per-bar chord context inferred from the other tracks (v2.18). */
+  harmony?: readonly BarHarmony[] | null;
   /** Audition transport supplied by the workbench. */
   transport?: EditorTransport;
 }
@@ -94,6 +97,7 @@ export interface DrawBoardHandle {
   setKey(key: MusicalKey | null): void;
   setInstrument(instrument?: InstrumentRef): void;
   setRhythm(rhythm: ProjectRhythm | null): void;
+  setHarmony(harmony: readonly BarHarmony[] | null): void;
   setTransport(transport: EditorTransport | null): void;
 }
 
@@ -125,7 +129,8 @@ export function mountDrawBoard(
   let drumMode = isDrumTrack(options.instrument);
   let activeInstrument: InstrumentRef | undefined = options.instrument;
   let projectRhythm: ProjectRhythm | null = options.rhythm ?? null;
-  let randomStyle: RandomStyle = defaultRandomStyle(drumMode);
+  let barHarmony: readonly BarHarmony[] | null = options.harmony ?? null;
+  let randomStyle: RandomStyle = defaultRandomStyle(drumMode, activeInstrument);
   let randomDensity: RandomDensity = "medium";
   let projectKey: MusicalKey | null = options.key ?? null;
   let snapEnabled = projectKey !== null;
@@ -207,7 +212,7 @@ export function mountDrawBoard(
     randomDensity = (randomDensitySelect.value as RandomDensity) || "medium";
   });
   randomStyleSelect.addEventListener("change", () => {
-    randomStyle = (randomStyleSelect.value as RandomStyle) || defaultRandomStyle(drumMode);
+    randomStyle = (randomStyleSelect.value as RandomStyle) || defaultRandomStyle(drumMode, activeInstrument);
   });
   function syncRandomStyles(): void {
     const optionsList = randomStyleOptions(drumMode);
@@ -219,7 +224,7 @@ export function mountDrawBoard(
       randomStyleSelect.append(node);
     }
     if (!optionsList.some((option) => option.id === randomStyle)) {
-      randomStyle = defaultRandomStyle(drumMode);
+      randomStyle = defaultRandomStyle(drumMode, activeInstrument);
     }
     randomStyleSelect.value = randomStyle;
   }
@@ -436,8 +441,14 @@ export function mountDrawBoard(
 
   function setInstrument(next?: InstrumentRef): void {
     const wasDrum = drumMode;
+    const previousInstrument = activeInstrument;
+    const previousDefault = defaultRandomStyle(wasDrum, previousInstrument);
     activeInstrument = next;
     drumMode = isDrumTrack(next);
+    // Follow the instrument's recommended style unless the user picked one.
+    if (randomStyle === previousDefault) {
+      randomStyle = defaultRandomStyle(drumMode, activeInstrument);
+    }
     syncRandomStyles();
     if (wasDrum !== drumMode) {
       stroke = null;
@@ -449,6 +460,10 @@ export function mountDrawBoard(
 
   function setRhythm(next: ProjectRhythm | null): void {
     projectRhythm = next;
+  }
+
+  function setHarmony(next: readonly BarHarmony[] | null): void {
+    barHarmony = next;
   }
 
   function ensureFlashLoop(): void {
@@ -814,6 +829,7 @@ export function mountDrawBoard(
       drum: drumMode,
       instrument: activeInstrument,
       rhythm: projectRhythm,
+      harmony: barHarmony,
       style: randomStyle,
       density: randomDensity
     });
@@ -958,6 +974,7 @@ export function mountDrawBoard(
     setKey,
     setInstrument,
     setRhythm,
+    setHarmony,
     setTransport
   };
 }

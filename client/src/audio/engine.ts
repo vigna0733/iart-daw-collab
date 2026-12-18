@@ -3,6 +3,7 @@ import {
   createTrackEffects,
   secondsToTicks,
   snapshotEndTick,
+  swingTickOffset,
   ticksToSeconds,
   type InstrumentRef,
   type MixerState,
@@ -13,6 +14,7 @@ import {
 } from "@iart/shared";
 import { computeAudibility, TrackChannel } from "./channel.js";
 import { createInstrument } from "./instruments.js";
+import { createMasterChain, type MasterChain } from "./master.js";
 import { DEFAULT_PRESET_ID } from "./presets.js";
 import {
   BEAT_INSTRUMENT,
@@ -72,7 +74,7 @@ export class WebAudioEngine implements AudioEngine {
   private readonly maxVoicesPerTrack: number;
 
   private ctx: AudioContext | null = null;
-  private master: GainNode | null = null;
+  private master: MasterChain | null = null;
   private snapshot: PlaybackSnapshot | null = null;
   private channels = new Map<TrackId, TrackChannel>();
   /** Instrument each live channel was built with (see `previewNote`). */
@@ -277,7 +279,7 @@ export class WebAudioEngine implements AudioEngine {
       previous?.getEffects() ??
       track.effects;
     const ctx = this.ctx;
-    const master = this.master;
+    const master = this.master.input;
     const channel = new TrackChannel(
       ctx,
       master,
@@ -460,6 +462,7 @@ export class WebAudioEngine implements AudioEngine {
     this.scheduledUntil = -1;
 
     const ctx = this.ctx;
+    this.master?.dispose();
     this.ctx = null;
     this.master = null;
     if (ctx && ctx.state !== "closed") {
@@ -480,18 +483,9 @@ export class WebAudioEngine implements AudioEngine {
     }
 
     const ctx = new Ctor({ latencyHint: "interactive" });
-    const master = ctx.createGain();
-    master.gain.value = 0.9;
-
-    const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -12;
-    limiter.knee.value = 12;
-    limiter.ratio.value = 6;
-    limiter.attack.value = 0.003;
-    limiter.release.value = 0.2;
-
-    master.connect(limiter);
-    limiter.connect(ctx.destination);
+    // v2.18: modal-16 inspired master chain (low-pass → saturation → room
+    // reverb → tape wobble → compressor → gain → safety limiter).
+    const master = createMasterChain(ctx, ctx.destination);
 
     this.ctx = ctx;
     this.master = master;
@@ -512,7 +506,7 @@ export class WebAudioEngine implements AudioEngine {
       return;
     }
     const ctx = this.ctx;
-    const master = this.master;
+    const master = this.master.input;
     for (const track of this.snapshot.tracks) {
       const effects =
         this.pendingEffects.get(track.trackId) ?? track.effects;
@@ -628,7 +622,7 @@ export class WebAudioEngine implements AudioEngine {
       (candidate) => candidate.trackId === trackId
     );
     const ctx = this.ctx;
-    const master = this.master;
+    const master = this.master.input;
     const effects =
       this.pendingEffects.get(trackId) ??
       track?.effects ??
@@ -713,8 +707,22 @@ export class WebAudioEngine implements AudioEngine {
     }
     const { bpm, ppq } = this.snapshot;
     const now = this.ctx.currentTime;
-    const eventTime =
-      this.startTime + ticksToSeconds(offsetTicks, bpm, ppq);
+    let startOffset = offsetTicks;
+    // v2.18: global swing for note tracks (the beat channel already has its
+    // own swing baked into the event ticks by buildBeatEvents).
+    if (
+      event.trackId !== BEAT_TRACK_ID &&
+      this.snapshot.rhythm &&
+      this.snapshot.rhythm.style !== "none"
+    ) {
+      startOffset += swingTickOffset(
+        this.snapshot.rhythm.style,
+        event.startTick,
+        ppq,
+        this.snapshot.rhythm.swing
+      );
+    }
+    const eventTime = this.startTime + ticksToSeconds(startOffset, bpm, ppq);
     const eventEnd =
       eventTime + ticksToSeconds(event.durationTick, bpm, ppq);
     const when = Math.max(eventTime, now + 0.005);

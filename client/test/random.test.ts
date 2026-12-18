@@ -17,6 +17,7 @@ import { PHRASE_CELLS, phraseCellsFor } from "../src/features/drawboard/phrases"
 import {
   RANDOM_DENSITIES,
   RANDOM_STYLES,
+  defaultRandomStyle,
   randomPattern,
   type RandomStyle
 } from "../src/features/drawboard/random";
@@ -114,7 +115,16 @@ describe("randomPattern v2.17 (instrument, mode and phrase aware)", () => {
       ["marimba", 60, 86],
       ["choir", 48, 72],
       ["synth", 55, 79],
-      ["soft-triangle", 60, 86]
+      ["soft-triangle", 60, 86],
+      // modal-16 palette (v2.18)
+      ["vibes", 60, 86],
+      ["rhodes", 52, 84],
+      ["wurly", 52, 84],
+      ["kalimba", 60, 86],
+      ["bells", 64, 92],
+      ["mellotron", 60, 84],
+      ["warm-pad", 48, 72],
+      ["electric-bass", 33, 55]
     ];
     for (const [preset, low, high] of ranges) {
       for (const style of ["melody", "arp", "bass"] as RandomStyle[]) {
@@ -299,5 +309,15 @@ describe("randomPattern v2.17 (instrument, mode and phrase aware)", () => {
       "blues"
     ]);
     expect(RANDOM_DENSITIES.map((density) => density.id)).toEqual(["sparse", "medium", "dense"]);
+  });
+
+  it("recommends a style from the instrument", () => {
+    expect(defaultRandomStyle(false, { kind: "synth", preset: "vibes" })).toBe("melody");
+    expect(defaultRandomStyle(false, { kind: "synth", preset: "rhodes" })).toBe("melody");
+    expect(defaultRandomStyle(false, { kind: "synth", preset: "electric-bass" })).toBe("bass");
+    expect(defaultRandomStyle(false, { kind: "synth", preset: "bass" })).toBe("bass");
+    expect(defaultRandomStyle(false, { kind: "synth", preset: "warm-pad" })).toBe("pad");
+    expect(defaultRandomStyle(false, { kind: "synth", preset: "strings" })).toBe("pad");
+    expect(defaultRandomStyle(true, { kind: "synth", preset: "drums" })).toBe("groove");
   });
 });

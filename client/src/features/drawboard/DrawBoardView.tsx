@@ -32,6 +32,7 @@ export function DrawBoardView(props: PianoRollProps) {
       key: latest.current.timing.key ?? null,
       instrument: latest.current.instrument,
       rhythm: latest.current.timing.rhythm ?? null,
+      harmony: latest.current.harmony ?? null,
       transport: latest.current.transport,
       onChange: (next) => {
         const current = latest.current;
@@ -56,7 +57,8 @@ export function DrawBoardView(props: PianoRollProps) {
     handle.setKey(props.timing.key ?? null);
     handle.setInstrument(props.instrument);
     handle.setRhythm(props.timing.rhythm ?? null);
-  }, [props.clip, props.mode, props.timing.key, props.timing.rhythm, props.instrument]);
+    handle.setHarmony(props.harmony ?? null);
+  }, [props.clip, props.mode, props.timing.key, props.timing.rhythm, props.instrument, props.harmony]);
 
   const transport = props.transport;
   useEffect(() => {

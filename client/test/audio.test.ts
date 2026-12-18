@@ -9,8 +9,10 @@ import { SAMPLER_DEFINITIONS } from "../src/audio/sampler.js";
 import {
   drumPartForPitch,
   isKitPreset,
+  isModalKitPreset,
   KIT_PRESETS
 } from "../src/audio/kit.js";
+import { MASTER_PRESET } from "../src/audio/master.js";
 
 describe("mixer clamping", () => {
   it("clamps volume to [0, 1]", () => {
@@ -87,7 +89,7 @@ describe("sampler registry", () => {
 });
 
 describe("draw-a-song synthesis recipes", () => {
-  it("registers the twelve recipes and does not clash with legacy synth presets", () => {
+  it("registers the draw-a-song recipes and the modal-16 palette", () => {
     expect(KIT_PRESETS.map((preset) => preset.id)).toEqual([
       "piano",
       "guitar",
@@ -100,7 +102,15 @@ describe("draw-a-song synthesis recipes", () => {
       "synth",
       "choir",
       "bass",
-      "drums"
+      "drums",
+      "vibes",
+      "rhodes",
+      "wurly",
+      "kalimba",
+      "bells",
+      "mellotron",
+      "warm-pad",
+      "electric-bass"
     ]);
     for (const preset of KIT_PRESETS) {
       expect(isKitPreset(preset.id)).toBe(true);
@@ -108,6 +118,22 @@ describe("draw-a-song synthesis recipes", () => {
     expect(isKitPreset("basic-saw")).toBe(false);
     expect(isKitPreset("soft-triangle")).toBe(false);
     expect(isKitPreset("pad")).toBe(false);
+  });
+
+  it("keeps the modal-16 style master chain parameters", () => {
+    expect(MASTER_PRESET.gain).toBeCloseTo(0.82);
+    expect(MASTER_PRESET.reverbWet).toBeCloseTo(0.14);
+    expect(MASTER_PRESET.lowpassHz).toBe(8200);
+    expect(MASTER_PRESET.wobbleHz).toBeCloseTo(0.55);
+  });
+
+  it("knows the modal-16 voices as a separate palette", () => {
+    for (const preset of ["vibes", "rhodes", "wurly", "kalimba", "bells", "mellotron", "warm-pad", "electric-bass"]) {
+      expect(isKitPreset(preset), preset).toBe(true);
+      expect(isModalKitPreset(preset), preset).toBe(true);
+    }
+    expect(isModalKitPreset("piano")).toBe(false);
+    expect(isModalKitPreset("drums")).toBe(false);
   });
 
   it("maps GM drum keys onto the synthesised kit", () => {

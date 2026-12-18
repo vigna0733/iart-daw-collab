@@ -1,7 +1,8 @@
 import { createClip, isCommitted, snapTick, ticksPerBar, ticksPerGrid, validateClip } from '@iart/shared';
 import type { Clip, InstrumentRef, MixerState, PlaybackSnapshot, TrackEffects } from '@iart/shared';
+import { inferBarHarmony } from '../drawboard/harmony';
 import { ArrowUpFromLine, AudioLines, ChevronDown, CircleHelp, FolderClosed, LockKeyhole, Minus, Music2, PanelBottom, Plus, Share2, Trash2, Waves } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { encodeShare } from '../share/share';
 import { buildAuditionSnapshot } from './audition';
 import type { ArrangementPageProps, ArrangementTrack, EditorTransport, PlaybackPosition, Timing } from './contracts';
@@ -426,7 +427,16 @@ export function ArrangementPage({ room, audio, PianoRoll, allowShare, initialErr
   }
 
   const editable = track?.canEdit ?? false;
-  const pianoRollProps = clip && track ? { clip, timing, color: track.color, onPreview: previewNote, instrument: track.instrument } : null;
+  // v2.18: infer the bar-by-bar chords from the other committed tracks so the
+  // random generator can re-harmonise its phrases against the actual vamp.
+  // Memoised on the arrangement (not the playhead tick) to keep playback cheap.
+  const harmony = useMemo(
+    () => clip && track
+      ? inferBarHarmony(project.tracks, track.id, clip, { key: project.key, timeSignature: timing.timeSignature, ppq: timing.ppq })
+      : undefined,
+    [project.tracks, project.key, project.timeSignature, project.ppq, track?.id, clip?.start, clip?.duration]
+  );
+  const pianoRollProps = clip && track ? { clip, timing, color: track.color, onPreview: previewNote, instrument: track.instrument, harmony } : null;
   // The editor keeps its own audition transport: it plays the clip being edited
   // (draft notes included) through the same engine as the main transport, so a
   // draw can be heard without committing. It is local to this client and is
