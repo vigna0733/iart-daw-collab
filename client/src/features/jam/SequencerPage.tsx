@@ -496,6 +496,12 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
     return () => room.close();
   }, [room]);
 
+  // Local solo rooms only evolve while the transport runs (modal-16 parity);
+  // remote rooms ignore this and keep their authoritative server clock.
+  useEffect(() => {
+    room.setPlaying?.(playing);
+  }, [room, playing]);
+
   useEffect(
     () => room.subscribe(() => setPresenceTick((tick) => (tick + 1) % 1_000_000)),
     [room]

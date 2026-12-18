@@ -44,6 +44,7 @@ export class LocalJamRoom implements JamRoom {
   private connection: JamConnectionState = { status: "ready" };
   private timer: ReturnType<typeof setTimeout> | undefined;
   private opened = false;
+  private playing = false;
 
   constructor(options: LocalJamRoomOptions = {}) {
     this.self = { ...LOCAL_USER, name: options.userName?.trim() || LOCAL_USER.name };
@@ -70,43 +71,75 @@ export class LocalJamRoom implements JamRoom {
     this.listeners.forEach((listener) => listener());
   }
 
-  private schedule(): void {
-    if (!this.opened) return;
-    if (this.timer !== undefined) clearTimeout(this.timer);
-    const delay = Math.max(200, jamBarSeconds(this.state.bpm) * 1000);
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
-      if (!this.opened) return;
-      // Emit every bar so the UI's drift countdown and bar readout stay live.
-      const { state } = advanceSequencerBar(this.state, this.random);
-      this.state = state;
-      this.emit();
-      this.schedule();
-    }, delay);
-  }
+  /**
+   * How far ahead of the audio bar line the room ticks. The engine schedules
+   * steps ~120 ms ahead and defers auto-lane pattern changes to the next bar,
+   * so ticking ~250 ms before the bar line lets the new patterns land exactly
+   * on that bar instead of one bar late.
+   */
+  private static readonly BAR_TICK_LEAD_MS = 250;
 
-  open(): void {
-    if (this.opened) return;
-    this.opened = true;
-    this.schedule();
-  }
-
-  close(): void {
-    this.opened = false;
+  private clearTimer(): void {
     if (this.timer !== undefined) {
       clearTimeout(this.timer);
       this.timer = undefined;
     }
   }
 
+  private schedule(delayMs?: number): void {
+    if (!this.opened || !this.playing) return;
+    this.clearTimer();
+    const barMs = Math.max(200, jamBarSeconds(this.state.bpm) * 1000);
+    const delay =
+      delayMs ?? Math.max(100, barMs - LocalJamRoom.BAR_TICK_LEAD_MS);
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      if (!this.opened || !this.playing) return;
+      // Emit every bar so the UI's drift countdown and bar readout stay live.
+      const { state } = advanceSequencerBar(this.state, this.random);
+      this.state = state;
+      this.emit();
+      this.schedule(Math.max(200, jamBarSeconds(state.bpm) * 1000));
+    }, delay);
+  }
+
+  open(): void {
+    if (this.opened) return;
+    this.opened = true;
+    if (this.playing) {
+      this.schedule();
+    }
+  }
+
+  close(): void {
+    this.opened = false;
+    this.clearTimer();
+  }
+
+  setPlaying(playing: boolean): void {
+    if (this.playing === playing) return;
+    this.playing = playing;
+    if (!this.opened) return;
+    if (playing) {
+      this.schedule();
+    } else {
+      this.clearTimer();
+    }
+  }
+
   /** Test helper: runs one bar boundary immediately. */
   advanceBarForTest(): void {
     const wasOpen = this.opened;
-    this.close();
+    const wasPlaying = this.playing;
+    this.clearTimer();
     const { state, changed } = advanceSequencerBar(this.state, this.random);
     this.state = state;
     if (changed) this.emit();
-    if (wasOpen) this.open();
+    this.opened = wasOpen;
+    this.playing = wasPlaying;
+    if (wasOpen && wasPlaying) {
+      this.schedule(Math.max(200, jamBarSeconds(state.bpm) * 1000));
+    }
   }
 
   private touch(next: SequencerState): void {
@@ -159,7 +192,7 @@ export class LocalJamRoom implements JamRoom {
     }
     const previousBpm = this.state.bpm;
     this.touch(patchSequencerGlobal(this.state, patch, this.random));
-    if (this.state.bpm !== previousBpm && this.opened) {
+    if (this.state.bpm !== previousBpm && this.opened && this.playing) {
       this.schedule();
     }
   }

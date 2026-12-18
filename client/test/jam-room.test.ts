@@ -91,25 +91,43 @@ describe("local jam room", () => {
     expect(r.getState().drift.harmonicPosition).toBe(frozen.drift.harmonicPosition);
   });
 
-  it("runs its own bar timer while open and reschedules on BPM change", async () => {
+  it("advances its bar clock only while playing and pauses/resumes cleanly", async () => {
     vi.useFakeTimers();
     const r = room(4);
     await r.updateGlobal({ bpm: 160, drift: { patternBars: 1, harmonicBars: 1 } });
     const before = r.getState();
     r.open();
-    await vi.advanceTimersByTimeAsync(1499);
+    // modal-16 parity: opening the room does not evolve patterns while stopped.
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(r.getState().bar).toBe(before.bar);
+    expect(r.getState().patterns).toEqual(before.patterns);
+
+    // 160 BPM = 1500 ms/bar; the room ticks 250 ms before the bar line.
+    r.setPlaying(true);
+    await vi.advanceTimersByTimeAsync(1249);
     expect(r.getState().bar).toBe(before.bar);
     await vi.advanceTimersByTimeAsync(2);
     expect(r.getState().bar).toBe(before.bar + 1);
     expect(r.getState().revision).toBeGreaterThan(before.revision);
-    // Closing stops the clock.
-    r.close();
-    const stopped = r.getState();
+
+    r.setPlaying(false);
+    const paused = r.getState();
     await vi.advanceTimersByTimeAsync(5000);
-    expect(r.getState().bar).toBe(stopped.bar);
+    expect(r.getState().bar).toBe(paused.bar);
+    expect(r.getState().patterns).toEqual(paused.patterns);
+
+    r.setPlaying(true);
+    await vi.advanceTimersByTimeAsync(1251);
+    expect(r.getState().bar).toBe(paused.bar + 1);
+
+    // Closing stops the clock; reopening while still playing resumes it.
+    r.close();
+    const closed = r.getState();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(r.getState().bar).toBe(closed.bar);
     r.open();
-    await vi.advanceTimersByTimeAsync(1600);
-    expect(r.getState().bar).toBe(stopped.bar + 1);
+    await vi.advanceTimersByTimeAsync(1251);
+    expect(r.getState().bar).toBe(closed.bar + 1);
     r.close();
   });
 });
