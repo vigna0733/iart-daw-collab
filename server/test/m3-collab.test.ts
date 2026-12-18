@@ -186,6 +186,33 @@ it("gives new rooms a consonant default key that the owner can change", async ()
   expect((await viewer.receive("project:updated")).key ?? null).toBeNull();
 });
 
+it("gives new rooms a light pop beat and lets the owner change rhythm and loop", async () => {
+  const { owner, viewer } = await setup();
+  expect(owner.state.project.rhythm).toEqual({ style: "pop", busy: false, fills: true, swing: 0 });
+  expect(owner.state.project.loopBars).toBeUndefined();
+
+  owner.send({
+    v: 1,
+    type: "project:update",
+    rhythm: { style: "lofi", busy: true, fills: false, swing: 0.35 },
+    loopBars: 8
+  });
+  const updated = await viewer.receive("project:updated");
+  expect(updated.rhythm).toEqual({ style: "lofi", busy: true, fills: false, swing: 0.35 });
+  expect(updated.loopBars).toBe(8);
+
+  // Invalid rhythm / loop values are rejected and change nothing.
+  owner.send({ v: 1, type: "project:update", rhythm: { style: "pop", busy: false, fills: false, swing: 0.9 } as never });
+  expect((await owner.receive("error")).code).toBe("VALIDATION_FAILED");
+  owner.send({ v: 1, type: "project:update", loopBars: 6 as never });
+  expect((await owner.receive("error")).code).toBe("VALIDATION_FAILED");
+
+  owner.send({ v: 1, type: "project:update", rhythm: null, loopBars: null });
+  const cleared = await viewer.receive("project:updated");
+  expect(cleared.rhythm ?? null).toBeNull();
+  expect(cleared.loopBars ?? null).toBeNull();
+});
+
 it("shares committed notes and strokes with read-only members", async () => {
   const { owner, viewer, ownerTicket, path } = await setup();
   const trackId = await addTrack(owner, "Lead", "lead");

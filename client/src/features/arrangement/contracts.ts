@@ -1,10 +1,14 @@
-import type { Clip, InstrumentRef, MixerState, MusicalKey, PlaybackSnapshot, Project, RoomPlayback, ServerLiveControlMessage, Tick, Track, TrackDraft, TrackEffects } from '@iart/shared';
+import type { Clip, InstrumentRef, MixerState, MusicalKey, PlaybackSnapshot, Project, ProjectRhythm, RoomPlayback, ServerLiveControlMessage, Tick, Track, TrackDraft, TrackEffects } from '@iart/shared';
 import type { ComponentType } from 'react';
 
 export type TrackColor = 'amber' | 'teal' | 'lilac' | 'rose';
 export type Timing = Pick<Project, 'bpm' | 'timeSignature' | 'grid' | 'ppq'> & {
   /** `null` (or absent) = free semitones; see `Project.key`. */
   key?: MusicalKey | null;
+  /** `null` (or absent) = no auto beat; see `Project.rhythm`. */
+  rhythm?: ProjectRhythm | null;
+  /** `null` (or absent) = no loop; see `Project.loopBars`. */
+  loopBars?: 4 | 8 | null;
 };
 export type TrackMix = Pick<MixerState, 'volume' | 'pan' | 'muted' | 'soloed'>;
 /** Local track settings: channel strip mixer plus the track's sound and inserts. */

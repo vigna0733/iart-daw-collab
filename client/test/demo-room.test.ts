@@ -44,6 +44,23 @@ describe('arrangement demo and shared model', () => {
     expect(room.getProject().key).toBeUndefined();
   });
 
+  it('applies rhythm and loop settings through setTiming', async () => {
+    const room = createDemoRoom();
+    const initial = room.getProject();
+    expect(initial.rhythm).toBeUndefined();
+    const timing = { bpm: initial.bpm, timeSignature: initial.timeSignature, ppq: initial.ppq, grid: initial.grid, key: initial.key, rhythm: initial.rhythm, loopBars: initial.loopBars };
+    await room.setTiming({ ...timing, rhythm: { style: 'trap', busy: true, fills: false, swing: 0.1 }, loopBars: 8 });
+    expect(room.getProject().rhythm).toEqual({ style: 'trap', busy: true, fills: false, swing: 0.1 });
+    expect(room.getProject().loopBars).toBe(8);
+    const snapshot = await room.requestPlayback(0);
+    expect(snapshot.rhythm).toEqual({ style: 'trap', busy: true, fills: false, swing: 0.1 });
+    expect(snapshot.loopBars).toBe(8);
+
+    await room.setTiming({ ...timing, rhythm: null, loopBars: null });
+    expect(room.getProject().rhythm).toBeUndefined();
+    expect(room.getProject().loopBars).toBeUndefined();
+  });
+
   it('updates owned track sound and effects, and keeps tracks owned by others read-only', async () => {
     const room = createDemoRoom();
     await room.updateTrackSettings('drums', {
