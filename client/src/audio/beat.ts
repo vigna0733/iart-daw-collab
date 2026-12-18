@@ -1,6 +1,7 @@
 import {
   BEAT_PART_PITCH,
   beatHits,
+  beatSwingOffset,
   ticksPerBar,
   type InstrumentRef,
   type MixerState,
@@ -30,7 +31,7 @@ export const BEAT_MIXER: MixerState = {
  * `snapshot.rhythm` (ported from the reference `beatHits` + `swingOf`).
  *
  * - 16 steps per bar, scaled to the bar length so odd meters still line up;
- * - odd 16ths are delayed by `swing * step` (the reference's swing slider),
+ * - swing delays odd 16ths (reference behaviour) or off-beat 8ths (jazz),
  * - fills replace the last four 16ths of every 4th bar.
  */
 export function buildBeatEvents(
@@ -57,7 +58,7 @@ export function buildBeatEvents(
       if (hits.length === 0) {
         continue;
       }
-      const swing = step % 2 === 1 ? rhythm.swing * step16 : 0;
+      const swing = beatSwingOffset(rhythm.style, step, step16, rhythm.swing);
       const startTick = barStart + step * step16 + swing;
       if (startTick < fromTick || startTick >= untilTick) {
         continue;

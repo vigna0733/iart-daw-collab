@@ -162,10 +162,10 @@ v1 已完成 DAW 工作台、音频引擎、WebSocket 房间与钢琴窗编辑�
 ### FR-13 空态与提示
 - 空片段显示「在这里画一条线」提示；首次绘制后消失；工具栏显示当前工具与当前音高行。
 
-### FR-14 节拍风格 / 加花 / Swing / Tap / 循环（v2.15）
-- 工程级 `Project.rhythm`：`style` 取 `none / pop / hiphop / rock / house / lofi / reggaeton / trap / bhangra`
-  （复刻参考站的 16 步鼓点表），`busy`（更密）、`fills`（每 4 小节最后一拍 tom/snare 加花）、
-  `swing`（0–0.6，反拍十六分音符后移 `swing × step`）；由复刻的合成鼓组自动演奏，随 `PlaybackSnapshot` 快照拷贝。
+### FR-14 节拍风格 / 加花 / Swing / Tap / 循环（v2.15；v2.17 起含爵士）
+- 工程级 `Project.rhythm`：`style` 取 `none / pop / hiphop / rock / house / lofi / jazz / reggaeton / trap / bhangra`
+  （前 9 种复刻参考站的 16 步鼓点表；`jazz` 为 v2.17 新增的 8 分反拍 swing 节奏），`busy`（更密）、`fills`（每 4 小节最后一拍 tom/snare 加花）、
+  `swing`（0–0.6：原风格把反拍十六分后移 `swing × step`，`jazz` 把反拍八分后移 `swing × step`，见 `beatSwingOffset`）；由复刻的合成鼓组自动演奏，随 `PlaybackSnapshot` 快照拷贝。
 - `Project.loopBars`：4 或 8，打开后从头循环前 4/8 小节直到停止；离线渲染只渲染一遍，编辑面试听不循环。
 - Tap 测速：2.5s 内连点 ≥2 次，按平均间隔换算 BPM（30–240，四舍五入）。
 - 传输栏可修改（仅房主、停止状态）；`project:update` / `project:updated` 携带 `rhythm` 与 `loopBars`（`null` 清除）；
@@ -177,6 +177,16 @@ v1 已完成 DAW 工作台、音频引擎、WebSocket 房间与钢琴窗编辑�
 - 本地工作台可分享当前选中的有音符片段，包含当前音符、笔迹、轨道名称和音色，以及工程速度、拍号、网格、PPQ、调式、节拍、循环设置。
 - 使用 `?song=v1.…` 的 UTF-8 base64url 载荷。导入前校验内容，成功后替换本地工作台、提交音轨并持久化。持久化成功后清除 `song`，保留其他 URL 参数。
 - **验收**：分享链接打开后可播放并编辑，刷新保留导入内容。损坏或不支持的链接会提示错误并保留原工作台。
+
+### FR-16 随机乐句生成（v2.17）
+- 画谱板「随机」不再是一键盲抽：工具栏提供「风格」下拉（旋律 / 贝斯线 / 分解和弦 / 长音铺底 / 爵士乐句 / 布鲁斯乐句；鼓轨为「鼓点」）
+  与「密度」下拉（稀疏 / 适中 / 密集），点击「随机」按当前选择生成并用一次撤销回退。
+- 生成受三类约束：**乐器画像**（音域/中心/惯用型）、**调式画像**（稳定/特征/终止度数、和弦音）、
+  **乐句语法**（动机–应答–变奏–收束、休止、重音、力度起伏）；4/4 下旋律/爵士/布鲁斯优先使用原创种子乐句库
+  （`client/src/features/drawboard/phrases.ts`，按调式筛选、跨小节拼接、句尾收束到调式终止音），
+  其它拍号或调式无匹配时走算法生成；鼓轨按 `Project.rhythm` 的风格（或随机风格）用共享 `BEAT_STYLES` 生成 groove（密度决定 Busy/Fills）。
+- 结果仍是普通 `Note[]`：网格对齐、片段内、力度 1–127，不新增字段、不改契约；同一随机种子输出确定（测试用）。
+- **验收**：所有生成音符通过 `validateClip` 且不越出所选调式/乐器音域；三种密度产生可感知的疏密差异；鼓点与所选/项目节拍风格一致。
 
 ## 7. 非功能需求
 
@@ -331,3 +341,4 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
 | v2.14 | 2026-12-18 | LICENSE = MIT（根目录 `LICENSE`，`package.json` 标 `license: MIT`，`THIRD_PARTY_NOTICES.md` 登记第三方库/音源/参考项目）；产品决定：触屏行高无需放大 |
 | v2.15 | 2026-12-18 | 节拍风格（9 种，含 Busy/Fills/Swing）、Tap 测速、4/8 小节循环开工并实现：`Project.rhythm` + `Project.loopBars` 进入模型/校验/协议/快照；合成鼓组自动演奏节拍；引擎支持循环播放；离线渲染与编辑面试听适配 |
 | v2.16 | 2026-12-18 | 新增 FR-15，本地工作台支持通过 URL 分享、校验和还原选中片段 |
+| v2.17 | 2026-12-18 | 新增 FR-16：随机乐句生成（乐器画像 + 调式色彩 + 乐句结构 + 原创种子乐句库）；画谱板工具栏改为「风格/密度」下拉 + 随机（不再一键盲抽）；鼓轨 groove 复用节拍表；节拍风格新增 `jazz`（8 分反拍 swing 0.55） |

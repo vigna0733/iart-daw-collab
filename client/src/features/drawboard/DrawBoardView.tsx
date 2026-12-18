@@ -31,6 +31,7 @@ export function DrawBoardView(props: PianoRollProps) {
       readonly: latest.current.mode === 'readonly',
       key: latest.current.timing.key ?? null,
       instrument: latest.current.instrument,
+      rhythm: latest.current.timing.rhythm ?? null,
       transport: latest.current.transport,
       onChange: (next) => {
         const current = latest.current;
@@ -54,7 +55,8 @@ export function DrawBoardView(props: PianoRollProps) {
     // editor stays mounted (keeping the undo stack intact).
     handle.setKey(props.timing.key ?? null);
     handle.setInstrument(props.instrument);
-  }, [props.clip, props.mode, props.timing.key, props.instrument]);
+    handle.setRhythm(props.timing.rhythm ?? null);
+  }, [props.clip, props.mode, props.timing.key, props.timing.rhythm, props.instrument]);
 
   const transport = props.transport;
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { validateClip } from "@iart/shared";
-import type { Clip, GridDivision, InstrumentRef, Note, TimeSignature } from "@iart/shared";
+import type { Clip, GridDivision, InstrumentRef, Note, ProjectRhythm, TimeSignature } from "@iart/shared";
 import type { EditorTransport, TrackColor } from "../arrangement/contracts";
 import { deleteNote } from "../pianoroll/commands";
 import { EditHistory } from "../pianoroll/undoStack";
@@ -26,10 +26,13 @@ import {
   drumZoneIndex,
   DRUM_ZONES,
   FIXED_VELOCITY,
+  defaultRandomStyle,
   gridForDensity,
   isDrumTrack,
   keyLabel,
+  RANDOM_DENSITIES,
   randomPattern,
+  randomStyleOptions,
   removeStrokesAt,
   scalePitchSet,
   snapToScale,
@@ -40,6 +43,8 @@ import {
   type Density,
   type DrawTool,
   type MusicalKey,
+  type RandomDensity,
+  type RandomStyle,
   type StrokePoint
 } from "./path";
 import { drawTheme, type DrawTheme } from "./theme";
@@ -73,6 +78,8 @@ export interface DrawBoardOptions {
   key?: MusicalKey | null;
   /** Owning track's sound; drum tracks switch to kick/snare/hat zones. */
   instrument?: InstrumentRef;
+  /** Project rhythm (v2.17): the drum groove source for the random generator. */
+  rhythm?: ProjectRhythm | null;
   /** Audition transport supplied by the workbench. */
   transport?: EditorTransport;
 }
@@ -86,6 +93,7 @@ export interface DrawBoardHandle {
   getTool(): DrawTool;
   setKey(key: MusicalKey | null): void;
   setInstrument(instrument?: InstrumentRef): void;
+  setRhythm(rhythm: ProjectRhythm | null): void;
   setTransport(transport: EditorTransport | null): void;
 }
 
@@ -115,6 +123,10 @@ export function mountDrawBoard(
   let fixedVelocity = false;
   let renderMode: RenderMode = "blocks";
   let drumMode = isDrumTrack(options.instrument);
+  let activeInstrument: InstrumentRef | undefined = options.instrument;
+  let projectRhythm: ProjectRhythm | null = options.rhythm ?? null;
+  let randomStyle: RandomStyle = defaultRandomStyle(drumMode);
+  let randomDensity: RandomDensity = "medium";
   let projectKey: MusicalKey | null = options.key ?? null;
   let snapEnabled = projectKey !== null;
   let keyPitches: ReadonlySet<number> = projectKey ? scalePitchSet(projectKey) : new Set<number>();
@@ -178,10 +190,44 @@ export function mountDrawBoard(
   const clearButton = element("button", "db-btn", "清空");
   clearButton.type = "button";
   clearButton.title = "清空本片段的音符（可撤销）";
+  const randomStyleSelect = element("select", "db-select");
+  randomStyleSelect.title = "随机风格：按乐器与调式生成不同乐句（可撤销）";
+  randomStyleSelect.setAttribute("aria-label", "随机风格");
+  const randomDensitySelect = element("select", "db-select");
+  randomDensitySelect.title = "随机密度：稀疏 / 适中 / 密集";
+  randomDensitySelect.setAttribute("aria-label", "随机密度");
+  for (const option of RANDOM_DENSITIES) {
+    const node = document.createElement("option");
+    node.value = option.id;
+    node.textContent = option.label;
+    randomDensitySelect.append(node);
+  }
+  randomDensitySelect.value = randomDensity;
+  randomDensitySelect.addEventListener("change", () => {
+    randomDensity = (randomDensitySelect.value as RandomDensity) || "medium";
+  });
+  randomStyleSelect.addEventListener("change", () => {
+    randomStyle = (randomStyleSelect.value as RandomStyle) || defaultRandomStyle(drumMode);
+  });
+  function syncRandomStyles(): void {
+    const optionsList = randomStyleOptions(drumMode);
+    randomStyleSelect.textContent = "";
+    for (const option of optionsList) {
+      const node = document.createElement("option");
+      node.value = option.id;
+      node.textContent = option.label;
+      randomStyleSelect.append(node);
+    }
+    if (!optionsList.some((option) => option.id === randomStyle)) {
+      randomStyle = defaultRandomStyle(drumMode);
+    }
+    randomStyleSelect.value = randomStyle;
+  }
+  syncRandomStyles();
   const randomButton = element("button", "db-btn", "随机");
   randomButton.type = "button";
-  randomButton.title = "在调式内随机生成一笔（可撤销）";
-  editGroup.append(clearButton, randomButton);
+  randomButton.title = "按所选风格与密度生成（可撤销）";
+  editGroup.append(clearButton, randomStyleSelect, randomDensitySelect, randomButton);
 
   const densitySelect = element("select", "db-select");
   densitySelect.title = "每拍的音符数（横向分辨率）";
@@ -349,6 +395,8 @@ export function mountDrawBoard(
     undoButton.disabled = readonly || !history.canUndo();
     redoButton.disabled = readonly || !history.canRedo();
     clearButton.disabled = readonly || (clip.notes.length === 0 && (clip.strokes?.length ?? 0) === 0);
+    randomStyleSelect.disabled = readonly;
+    randomDensitySelect.disabled = readonly;
     randomButton.disabled = readonly;
     for (const entry of TOOLS) {
       toolButtons.get(entry.id)?.classList.toggle("active", entry.id === tool);
@@ -388,13 +436,19 @@ export function mountDrawBoard(
 
   function setInstrument(next?: InstrumentRef): void {
     const wasDrum = drumMode;
+    activeInstrument = next;
     drumMode = isDrumTrack(next);
+    syncRandomStyles();
     if (wasDrum !== drumMode) {
       stroke = null;
       previewCells = [];
       hoverPitch = null;
     }
     render();
+  }
+
+  function setRhythm(next: ProjectRhythm | null): void {
+    projectRhythm = next;
   }
 
   function ensureFlashLoop(): void {
@@ -757,7 +811,11 @@ export function mountDrawBoard(
       clip,
       viewport,
       key: snapTarget(),
-      drum: drumMode
+      drum: drumMode,
+      instrument: activeInstrument,
+      rhythm: projectRhythm,
+      style: randomStyle,
+      density: randomDensity
     });
     commit({ ...clip, notes, strokes: undefined });
   });
@@ -899,6 +957,7 @@ export function mountDrawBoard(
     },
     setKey,
     setInstrument,
+    setRhythm,
     setTransport
   };
 }

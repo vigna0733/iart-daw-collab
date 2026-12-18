@@ -39,6 +39,8 @@ pnpm dev
 - 音量、静音、独奏作用于当前播放通道，引擎负责全局 solo/mute 可听性；
 - 本地演示支持实时换音色和效果。协作房间把音色和效果作为草稿随音轨提交，从下一轮快照生效。
 - **合成音色库（v2.12）**：`audio/kit.ts` 复刻参考站 Draw a song 的配方（振荡器 + 滤波 + 包络），12 种音色：piano / guitar / strings / flute / trumpet / marimba / bell / chime / synth / choir / bass / drums；鼓组为合成（kick/snare/hat/ohat/clap/rim/shaker/toms）。示例工程已改用这些合成音色；原采样器音色仍可在通道条选择（对应 tag `backup/sampler-v2.11`）。
+- **随机乐句（v2.17）**：画谱板工具栏的「随机」改为「风格」（旋律 / 贝斯线 / 分解和弦 / 长音铺底 / 爵士乐句 / 布鲁斯乐句；鼓轨为「鼓点」）与「密度」（稀疏 / 适中 / 密集）两个下拉 + 随机按钮（一次撤销）。生成结合乐器音域、工程调式（稳定音/特征音/终止音）与小节级乐句语法；旋律/爵士/布鲁斯优先取 `features/drawboard/phrases.ts` 的原创种子 cell 按调式拼接变奏，鼓轨按项目节拍风格（或随机风格）复用 `BEAT_STYLES` groove。
+- **爵士节拍（v2.17）**：`Project.rhythm.style` 新增 `jazz`（ride 八分 + 轻 kick/rim，默认 swing 0.55；`swing` 按反拍八分摆动，`beatSwingOffset`）。
 
 ## 音频引擎 API
 

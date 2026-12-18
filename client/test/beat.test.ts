@@ -78,6 +78,22 @@ describe("buildBeatEvents (v2.15)", () => {
     ]);
   });
 
+  it("swings off-beat 8ths for the jazz style", () => {
+    const events = buildBeatEvents(snapshotWith(rhythm({ style: "jazz", swing: 0.55 })), 0, BAR);
+    expect(events.filter((event) => event.pitch === 42).map((event) => event.startTick)).toEqual([
+      0,
+      2 * STEP + 132,
+      4 * STEP,
+      6 * STEP + 132,
+      8 * STEP,
+      10 * STEP + 132,
+      12 * STEP,
+      14 * STEP + 132
+    ]);
+    expect(events.filter((event) => event.pitch === 36).map((event) => event.startTick)).toEqual([0, 8 * STEP]);
+    expect(events.filter((event) => event.pitch === 37).map((event) => event.startTick)).toEqual([4 * STEP, 12 * STEP]);
+  });
+
   it("only emits events inside [fromTick, untilTick)", () => {
     const events = buildBeatEvents(snapshotWith(rhythm()), 480, 1200);
     expect(events.map((event) => [event.startTick, event.pitch])).toEqual([
