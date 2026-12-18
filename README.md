@@ -92,6 +92,11 @@ Windows 防火墙首次可能弹出放行 5173 / 8787 的提示。
 - 提交信息建议使用 Conventional Commits：`feat: ...`、`fix: ...`、`docs: ...`。
 - 大范围改动前先在 Issue 或 docs 中说明方案，避免冲突。
 
+## 许可证
+
+本项目代码采用 **MIT** 许可（全文见 [LICENSE](LICENSE)）；第三方库、CC0 音源与参考项目的说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+引入外部代码或采样前先确认其许可与本项目兼容（避免 GPL/AGPL 传染与未授权素材）。
+
 ## 待定事项
 
 - [x] 前端框架：React + Vite（DAW 工作台与钢琴窗）
@@ -109,6 +114,8 @@ Windows 防火墙首次可能弹出放行 5173 / 8787 的提示。
 - [x] 实时协作传输首版：WebSocket
 - [ ] 传感器数据来源与映射（DeviceOrientation、陀螺仪、外部硬件）
 - [x] 节拍网格与音符量化的数据结构（`shared/`）
+- [x] 代码许可：MIT（见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）
+- [x] 触屏行高：无需放大（触屏验收按现有行高进行，见 #14）
 
 ## 历史版本留档
 

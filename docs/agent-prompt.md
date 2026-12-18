@@ -41,7 +41,8 @@
 - 编辑面试听只在本机 `loadSnapshot` + `play`，不产生 `play:*`、不改 revision；
 - 播放状态按会话独立（v2.9）：`play:request` 的 `play:snapshot` 只回发起者，暂停/继续/停止只作用于自己那一轮，不要广播给其他成员；
 - 坐标换算只在 `features/pianoroll/grid.ts`，不要写第二套；
-- 不新增运行时依赖（NFR-2）；不要提交大体积采样；不要 force push `main`。
+- 不新增运行时依赖（NFR-2）；不要提交大体积采样；不要 force push `main`；
+- 代码许可是 MIT：可引入 MIT/ISC/BSD/Apache-2.0 等兼容库并登记到 `THIRD_PARTY_NOTICES.md`，**不要**引入 GPL/AGPL 代码或未授权采样。
 
 **环境**：
 
@@ -62,10 +63,10 @@ pnpm typecheck && pnpm test && pnpm build
 
 - [#23](https://github.com/vigna0733/iart-daw-collab/issues/23)：GitHub #1–#5 仍是 v1 文案，按 v2 现状重写或关闭归档；
 - 维护 `docs/backlog-v2.md`：每周把新发现的问题补进去并标优先级；
-- 已决定：节拍风格/加花/Swing/Tap 速度进后续版本（v3）；空格在无片段时控制主播放（v2.13 已实现）；剩余待定：LICENSE、触屏行高（等 #14 结论）；
+- 全部产品决定已有结论：节拍风格/加花/Swing/Tap 速度进后续版本（v3）；空格在无片段时控制主播放（v2.13）；LICENSE = MIT（v2.14）；触屏行高无需放大；
 - 写演示脚本与"谁在什么状态下看到什么"的用户流程（画 → 试听 → 提交 → 只读 → 播放）。
 
-**不要做**：替 D 设计画布交互细节时脱离 `docs/requirements.md` 的 FR 清单；在没定 LICENSE 前同意引入外部代码。
+**不要做**：替 D 设计画布交互细节时脱离 `docs/requirements.md` 的 FR 清单；引入 GPL/AGPL 代码或未授权采样（本项目是 MIT，第三方登记见 `THIRD_PARTY_NOTICES.md`）。
 
 ---
 

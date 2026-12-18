@@ -2,6 +2,7 @@
   "name": "iart-daw-collab",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Web-based collaborative DAW / music improvisation workstation",
   "packageManager": "pnpm@12.5.1",
   "scripts": {

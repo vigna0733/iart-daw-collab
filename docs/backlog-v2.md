@@ -38,12 +38,12 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）；v
 | [#22](https://github.com/vigna0733/iart-daw-collab/issues/22) | 工具条拆分 + DOM 测试 | D | `DrawBoard.ts` 约 830 行，工具条约 150 行；DOM 层无自动化 |
 | [#34](https://github.com/vigna0733/iart-daw-collab/issues/34) | SF2 采样资产去留 | E + A | 示例已改用合成音色，但 `client/public/samples/` 仍随仓库分发 16.3 MB（piano 9.0 / strings 5.6 / drums 1.6）；保留为可选项还是移除需决定，并确认不会被预加载 |
 
-## 需要产品决定（不阻塞开发，但影响范围）
+## 产品决定（均已有结论）
 
-1. **LICENSE 仍未定**：当前只用自有代码 + CC0/CC BY 素材，引入外部代码前必须先定。
+1. ~~**LICENSE**~~ —— **已决定（v2.14）：MIT**；根目录已加 `LICENSE`，第三方库/音源/参考项目登记在 `THIRD_PARTY_NOTICES.md`。
 2. ~~**节拍风格 / 加花 / Swing**~~ —— **已决定：放进后续版本（v3）**，本期不做（参考站的 Tap 速度、4/8 小节切换一并放 v3）。
 3. ~~**空格的归属**~~ —— **已决定并实现（v2.13）**：没有打开片段（或编辑面收起）时空格播放/暂停主传输；打开片段时仍是编辑面试听。
-4. **触屏行高**：等 [#14](https://github.com/vigna0733/iart-daw-collab/issues/14) 真机结论再决定要不要「放大行高」模式。
+4. ~~**触屏行高**~~ —— **已决定：无需放大**（用户在 v2.14 确认）；触屏验收按现有行高进行，仍由 [#14](https://github.com/vigna0733/iart-daw-collab/issues/14) 跟踪。
 
 ## 已对齐参考站的部分（v2.12 后）
 
