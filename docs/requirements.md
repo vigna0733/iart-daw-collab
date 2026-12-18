@@ -310,3 +310,4 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
 | v2.9 | 2026-12-13 | 播放状态按客户端会话独立：`play:request` 的 `play:snapshot` 只回发起者，暂停/继续/停止只作用于自己那一轮；`session:joined` 只恢复自己的 `playback`；主传输与编辑面试听不再被其他成员的播放阻断 |
 | v2.10 | 2026-12-13 | 只读成员也可以发起/控制自己的播放（听不是编辑）；编辑、提交、`live:control` 仍限相应权限 |
 | v2.11 | 2026-12-18 | 清空演示工作区（v1–v5 存储清除，storage 升到 v6）；示例工程改为 `Dorian Sketch`：8 小节 D 多利亚、104 BPM、四轨 + 草稿旋律 |
+| v2.12 | 2026-12-18 | 音色引擎复刻 Draw a song 的合成路径：12 种纯合成音色（piano/guitar/strings/flute/trumpet/marimba/bell/chime/synth/choir/bass/drums）+ 合成鼓组（滤波噪声/扫频）；示例音轨改用新合成音色，旧采样器自动迁移；采样器版本打 tag `backup/sampler-v2.11` |

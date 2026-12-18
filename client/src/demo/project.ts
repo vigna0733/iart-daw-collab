@@ -135,10 +135,12 @@ const vibes = [0, 4].map((start, index) =>
 
 /** Old demo ids and the current built-in instrument ids both resolve here. */
 const instrumentRefs: Record<string, InstrumentRef> = {
-  drums: { kind: 'sampler', preset: 'drums-cc0' },
-  bass: { kind: 'synth', preset: 'soft-triangle' },
-  keys: { kind: 'sampler', preset: 'piano' },
-  pad: { kind: 'synth', preset: 'pluck' },
+  // v2.12: the demo uses the synthesised "Draw a song" recipes, no samples.
+  drums: { kind: 'synth', preset: 'drums' },
+  bass: { kind: 'synth', preset: 'bass' },
+  keys: { kind: 'synth', preset: 'piano' },
+  pad: { kind: 'synth', preset: 'flute' },
+  // Legacy ids (sampler kit / old synth presets) stay resolvable for old data.
   'drums-cc0': { kind: 'sampler', preset: 'drums-cc0' },
   'strings-cc0': { kind: 'sampler', preset: 'strings-cc0' },
   piano: { kind: 'sampler', preset: 'piano' }

@@ -115,7 +115,7 @@ describe('arrangement demo and shared model', () => {
     expect(room.getProject().tracks.find((track) => track.id === 'pad')?.draft?.baseRevision).toBe(0);
   });
 
-  it('clears old demo workspaces and seeds the D Dorian example', () => {
+  it('clears old demo workspaces and seeds the D Dorian example with synthesis recipes', () => {
     const seed = createSeed();
     const old = { ...seed, project: { ...seed.project, key: { root: 5, mode: 'blues' } } };
     storage.set('iart:night-signals:arrangement-v5', JSON.stringify(old));
@@ -126,16 +126,43 @@ describe('arrangement demo and shared model', () => {
     const project = createDemoRoom().getProject();
     expect(project.key).toEqual({ root: 2, mode: 'dorian' });
     expect(project.tracks.find((track) => track.id === 'drums')?.instrument).toEqual({
-      kind: 'sampler',
-      preset: 'drums-cc0'
+      kind: 'synth',
+      preset: 'drums'
     });
     expect(project.tracks.find((track) => track.id === 'keys')?.instrument).toEqual({
-      kind: 'sampler',
+      kind: 'synth',
       preset: 'piano'
     });
     expect(project.tracks.every((track) => track.effects !== undefined)).toBe(true);
     // The retired F blues saves are gone.
     expect([...storage.keys()]).toEqual([]);
+  });
+
+  it('migrates an existing v6 save from the old sampler instruments to synthesis recipes', () => {
+    const seed = createSeed();
+    const saved = {
+      ...seed,
+      project: {
+        ...seed.project,
+        tracks: seed.project.tracks.map((track) => {
+          if (track.id === 'drums') return { ...track, instrument: { kind: 'sampler' as const, preset: 'drums-cc0' } };
+          if (track.id === 'keys') return { ...track, instrument: { kind: 'sampler' as const, preset: 'piano' } };
+          if (track.id === 'bass') return { ...track, instrument: { kind: 'synth' as const, preset: 'soft-triangle' } };
+          if (track.id === 'pad') return { ...track, instrument: { kind: 'synth' as const, preset: 'pluck' } };
+          return track;
+        })
+      }
+    };
+    storage.set('iart:night-signals:arrangement-v6', JSON.stringify(saved));
+
+    const project = createDemoRoom().getProject();
+    expect(project.tracks.find((track) => track.id === 'drums')?.instrument).toEqual({ kind: 'synth', preset: 'drums' });
+    expect(project.tracks.find((track) => track.id === 'keys')?.instrument).toEqual({ kind: 'synth', preset: 'piano' });
+    expect(project.tracks.find((track) => track.id === 'bass')?.instrument).toEqual({ kind: 'synth', preset: 'bass' });
+    expect(project.tracks.find((track) => track.id === 'pad')?.instrument).toEqual({ kind: 'synth', preset: 'flute' });
+    // Notes are untouched; the migrated state is written back.
+    expect(project.tracks.find((track) => track.id === 'keys')?.content.clips.length).toBe(2);
+    expect(storage.get('iart:night-signals:arrangement-v6')).toContain('"preset":"drums"');
   });
 
   it('keeps every seeded note inside D Dorian', () => {
