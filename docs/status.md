@@ -23,16 +23,16 @@ pnpm dev:server   # 协作后端 8787（房间功能需要）
 
 | 页面 | 地址 | 内容 |
 | --- | --- | --- |
-| DAW 工作台 | `/` | 编排时间轴 + 画谱板（默认）+ 音频引擎 + 房间 |
-| 打开分享片段 | `/?song=v1.…` | 校验并导入本地工作台，持久化成功后清除 `song` 参数 |
+| Modal 16 实时音序器（v3.0 默认） | `/` | 16 步 × 8 轨协作即兴：初始自动生成、加入某轨操控、未占用轨自动演化 |
+| DAW 工作台（v2） | `/daw.html` | 编排时间轴 + 画谱板 + 音频引擎 + 房间（原默认入口） |
+| 打开分享片段 | `/daw.html?song=v1.…`（旧 `/?song=…` 自动转发） | 校验并导入本地工作台，持久化成功后清除 `song` 参数 |
 | 画谱板自测 | `/drawboard.html` | 独立编辑器：五工具、显示切换、鼓区、随机 |
 | 200 音符压测 | `/drawboard-perf.html` | 合成 200 音符 + 脚本拖动，输出 p50/p95/max 与 fps |
-| v1 钢琴窗 | `/?editor=pianoroll` | 回退用，验证注入可切换 |
+| v1 钢琴窗 | `/daw.html?editor=pianoroll` | 回退用，验证注入可切换 |
 | 钢琴窗自测 | `/pianoroll.html` | v1 画布编辑器独立页 |
 | 音频自测 | `/audio-demo.html` | 合成器/采样、M/S、FX、换音色 |
 
-默认工程 `Dorian Sketch`：8 小节 D 多利亚、104 BPM、四轨（Dorian Kit / Dorian Bass /
-Dorian Keys 可编辑（已解锁） / Dorian Lead 草稿），工程调式为 **D 多利亚**。
+v3 默认页面没有房间时是本地自动演奏（点击任意处即开声）；在「协作房间」里创建房间（`kind: "jam"`）或凭房间 ID + 邀请码加入。默认工程说明（`/daw.html`）：`Dorian Sketch` —— 8 小节 D 多利亚、104 BPM、四轨（Dorian Kit / Dorian Bass / Dorian Keys 可编辑（已解锁） / Dorian Lead 草稿）。
 
 ---
 
@@ -91,6 +91,11 @@ Dorian Keys 可编辑（已解锁） / Dorian Lead 草稿），工程调式为 *
 - **随机乐句（v2.17，#40）**：画谱板工具栏「随机」改为「风格」（旋律/贝斯线/分解和弦/长音铺底/爵士乐句/布鲁斯乐句；鼓轨=鼓点）+「密度」（稀疏/适中/密集）+ 随机按钮；
   生成按乐器音域/中心、调式稳定/特征/终止度数、乐句语法（动机→应答→变奏→收束、休止、重音）进行，4/4 下旋律/爵士/布鲁斯优先拼接原创种子 cell（`features/drawboard/phrases.ts`），
   鼓轨按 `Project.rhythm` 风格复用 `BEAT_STYLES` groove；同日节拍风格新增 `jazz`（ride 八分 + 轻 kick/rim，默认 swing 0.55，反拍八分摆动），节拍风格共 10 种。
+- **Modal 16 实时即兴音序器（v3.0）**：默认入口 `/` 改为协作 16 步音序器（10 旋律 / 8 和弦 / 7 贝斯音色目录中的全部 modal-16 音色 + 5 种合成鼓）；
+  每轨在 `SequencerState.seats` 里有一个座位，成员 `jam:join` 后独占该轨的步进/音高/音色/电平/密度/LP/混响/延迟/展开/静音/随机，`jam:leave` 或断线自动释放；
+  未占用轨由服务器每小节时钟调用 `advanceSequencerBar` 自动生成/漂移（pattern drift、harmonic drift、冻结）；房主可调全局与随机自动轨；
+  客户端 `/` 首次手势即自动演奏（本地模式由浏览器内同一 bar 时钟演化），协议新增 `jam:*`（`PROTOCOL_VERSION` 仍为 1），`POST /rooms` 接受 `kind: "daw" | "jam"`（缺省 daw）；
+  原 v2 工作台完整保留在 `/daw.html`，旧 `/?song=v1…` 自动转发。实现见 `shared/src/sequencer.ts`、`server/src/jam.ts`、`client/src/features/jam/`、`client/src/audio/jam*.ts`。
 - **Modal 16 参考版（v2.18，#42）**：音色与听感设计参考 [modal-16](https://github.com/madmonk13/modal-16)（MIT，已在 `THIRD_PARTY_NOTICES.md` 登记）；
   新增 8 种合成音色（vibes / rhodes / wurly / kalimba / bells / mellotron / warm-pad / electric-bass，FM/AM/三角波 + modal-16 包络/滤波/音量）；
   主控链改为低通 8.2k → 轻 tanh 饱和 → 房间混响（3.2s / 14%）→ 磁带抖动（0.55Hz）→ 压缩（-16dB 4:1）→ 0.82 增益 → 安全限幅（引擎与离线共用 `audio/master.ts`）；
@@ -112,6 +117,8 @@ Dorian Keys 可编辑（已解锁） / Dorian Lead 草稿），工程调式为 *
 | 播放按会话独立 | 每个客户端持有自己的 `PlaybackSnapshot` 与传输状态；`play:request/pause/resume/stop` 只回发起者，不广播给其他成员 |
 | 一轨一音色 | 音色在通道条，画布内没有乐器选择 |
 | solo/mute | 引擎算全局可听性，mute 优先于 solo |
+| v3 房间（jam） | `kind: "jam"` 的房间使用独立 `sequencer` 状态；`jam:join` 占座后才能编辑该轨（房主可对任意轨发静音）；未占用轨由服务器 bar 时钟自动生成/漂移；`jam:state` 全量广播，客户端乐观更新、失败回滚 |
+| v3 默认页 | `/` 为 Modal 16 实时音序器；`/daw.html` 保留 v2 工作台与分享；`PROTOCOL_VERSION` 仍为 1 |
 
 ---
 
@@ -122,7 +129,20 @@ shared/src/
   model.ts         Project / Track / Clip / Note / ClipStroke，commit / snapshot
   scale.ts         MusicalKey、音阶集合、吸附、标签与选择值解析
   validation.ts    validateProject / validateClip / validateNote（含 key、strokes）
-  protocol.ts      WS 消息类型（project:update 带可选 key）
+  sequencer.ts     v3 实时音序器：SequencerState、生成/漂移/随机、patch、校验、座位权限（modal-16 生成规则）
+  protocol.ts      WS 消息类型（project:update 带可选 key；jam:join/leave/track/global/randomize/state）
+
+client/src/features/jam/
+  JamWorkbench.tsx    房间入口/连接壳（本地模式 + 创建/加入 jam 房间）
+  SequencerPage.tsx   16 步 × 8 轨页面、全局/轨道控制、键盘演奏、自动开声
+  SequencerTrackRow.tsx / JamSlider.tsx / jam-meta.ts / jam.css
+  local-jam-room.ts   本地 solo 房间（浏览器内 bar 时钟自动演化）
+  websocket-jam-room.ts  WebSocket 房间客户端（乐观更新 + 失败回滚）
+
+client/src/audio/
+  jam-voices.ts   modal-16 全部音色 + 5 种合成鼓（复用 kit/master）
+  jam.ts          JamEngine：16 步 lookahead、逐轨效果、顿音
+  master.ts       主控链 + setFx（lo-fi / wobble / vinyl）
 
 client/src/features/drawboard/
   DrawBoard.ts      状态、手势、撤销、校验、生命周期
@@ -137,10 +157,11 @@ client/src/features/arrangement/
   websocket-room.ts    F 组房间的客户端实现
   Transport.tsx        主传输 + 调式选择
 
-client/src/audio/     engine / scheduler / synth / sampler / effects / channel / offline
-server/src/           rooms / commands / server / http（内存房间）
-client/test/          drawboard / audition / pianoroll / audio / demo-room / scheduler
-server/test/          collaboration / m3-collab
+client/src/audio/     engine / scheduler / synth / sampler / effects / channel / offline / jam / jam-voices / master
+client/src/features/jam/  v3 Modal 16 实时音序器（默认入口）
+server/src/           rooms / commands / jam / server / http（内存房间；jam 房间 bar 时钟）
+client/test/          drawboard / audition / pianoroll / audio / demo-room / scheduler / harmony / jam-room / jam-audio
+server/test/          collaboration / m3-collab / jam
 ```
 
 ---

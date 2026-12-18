@@ -1,9 +1,12 @@
 # 需求规格 v2 · 画谱编辑器（DrawBoard）
 
+> **v3.0 更新（2026-12-18）**：默认入口改为「MODAL·16 JAM」实时即兴音序器（见 FR-18）；
+> 原 v2 画谱工作台完整保留在 `/daw.html`，历史 `?song=v1…` 分享链接会自动转发过去。
+
 | 项 | 内容 |
 | --- | --- |
-| 版本 | v2.1（工程调式） |
-| 日期 | 2026-12-13 |
+| 版本 | v2.1（工程调式）+ v3.0（实时即兴音序器入口） |
+| 日期 | 2026-12-18 |
 | 状态 | 待评审 / 本期执行依据 |
 | 取代 | v1（钢琴窗 + 排列页 + 房间协作基线） |
 | 留档 | v1 全部版本见 [`docs/archive/README.md`](./archive/README.md) |
@@ -199,6 +202,17 @@ v1 已完成 DAW 工作台、音频引擎、WebSocket 房间与钢琴窗编辑�
 - **全局 swing**：`swingTickOffset` 让所有音符轨的播放与离线渲染随 `Project.rhythm` 的 swing 摆动（存储 tick 仍网格对齐；自动鼓组不重复摆动）。
 - **验收**：示例工程推断出 Dm7–Dm7–G7–G7–Am7–Em7–Dm7–Dm7；带和弦上下文生成时强拍全部落在和弦音/安全张力音且 avoid 音为 0；v2.15–v2.17 的节拍、分享、协作与测试不回归。
 
+### FR-18 v3 Modal 16 实时即兴音序器（默认入口）
+- **入口**：`/` 为「MODAL·16 JAM」实时音序器；原 v2 DAW 工作台完整保留在 `/daw.html`，`/?song=v1…` 分享链接自动转发到 `/daw.html?song=…`。
+- **16 步 × 8 轨**：melody / chords / bass（音高）+ kick / snare / hihat / clap / openhat（合成鼓）。每个音高轨有 16 步与音阶音高选择（和弦轨选择根音后自动叠三度、五度）、乐器与电平/密度/LP/混响/延迟/立体声展开；鼓轨有 16 步开关、电平/密度；鼓总线有混响/延迟/低通。
+- **初始即演奏**：新建房间或本地打开时，全部轨已由共享 `createSequencerState` 生成 modal-16 初始 pattern（默认 78 BPM、C Dorian、VIBES/PAD/ELECTRIC；pattern drift 8 小节、harmonic drift 16 小节、进行 i-bVII），首次点击/按键即可出声；本地模式在浏览器内用同一条 bar 时钟自动演化。
+- **加入某个轨以操控**：`SequencerState.seats` 保存每轨占用人；编辑者/表演者可 `jam:join` 占用空闲轨，占用后该轨的步进、音高、音色、电平、密度、效果、静音与随机都由占用人负责；`jam:leave` 或断线自动释放，空出的轨回到自动生成。只读成员（viewer）只能收听和本地播放/顿音；房主可调全局（BPM/主音/调式/漂移进行/冻结/FX/鼓总线/随机自动轨），并可对任意轨发静音。
+- **自动生成进行**：服务器每小节（`60/bpm×4` 秒，仅当房间有人时）调用 `advanceSequencerBar`：未占用轨按 `patternBars` 做 modal-16 式变异、按 `harmonicBars` 推进行进并重配旋律/和声/贝斯音高；占用轨与 `frozen` 时跳过；`jam:state` 广播权威快照（客户端乐观更新，失败回滚）。
+- **音频**：`audio/jam-voices.ts` 覆盖 modal-16 全部 25 种音色（10 旋律 / 8 和弦 / 7 贝斯）与 5 种合成鼓；`audio/jam.ts` 为 16 步 lookahead 调度、每轨低通/合唱/混响/延迟、鼓总线、主控 `setFx`（lo-fi / wobble / vinyl）与本地 1×/2× 顿音；状态变化即时生效。
+- **交互**：当前步高亮（按 4 步分拍）；空格播放/停止；数字 1–9 静音（1 melody、2 chords、3 bass、4 整组鼓、5–9 鼓分轨），Shift+数字独奏（房主），0 全部取消静音（房主）；Z/X 本地顿音；点击任意处自动开始音频。
+- **契约**：新增 `shared/src/sequencer.ts`（`SequencerState`、轨道/全局 patch、生成/演化/随机/校验/权限）与协议消息 `jam:join/leave/track/global/randomize/state`；`session:joined` 新增可选 `roomKind`、`sequencer`；`POST /rooms` 接受 `kind: "daw" | "jam"`（缺省 daw）；`PROTOCOL_VERSION` 仍为 1；DAW 的 `Project/Track/Clip` 契约不变；无新增运行时依赖。
+- **验收**：新建/打开即听到自动生成的循环；加入/离开轨正确、他人占用被拒、viewer 被拒、断线自动释放；未占用轨随时间演化而占用轨不被覆盖；占用人修改步进/音色/参数会同步到房间内所有人；旧 `/daw.html`（时间轴、画谱板、分享、房间）不回归；`pnpm typecheck`、`pnpm test`、`pnpm build` 全绿。
+
 ## 7. 非功能需求
 
 | 编号 | 要求 |
@@ -354,3 +368,4 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
 | v2.16 | 2026-12-18 | 新增 FR-15，本地工作台支持通过 URL 分享、校验和还原选中片段 |
 | v2.17 | 2026-12-18 | 新增 FR-16：随机乐句生成（乐器画像 + 调式色彩 + 乐句结构 + 原创种子乐句库）；画谱板工具栏改为「风格/密度」下拉 + 随机（不再一键盲抽）；鼓轨 groove 复用节拍表；节拍风格新增 `jazz`（8 分反拍 swing 0.55） |
 | v2.18 | 2026-12-18 | 新增 FR-17：参考 modal-16（MIT）的 8 种音色、主控听感链（低通/饱和/混响/磁带抖动/压缩）、示例工程换装与存档迁移；从其他轨推断每小节和弦并让随机生成按和弦重配（贝斯跟根音、arp 用当前和弦、pad 为 voicing）；全局 swing 作用于所有音符轨播放/离线渲染 |
+| v3.0 | 2026-12-18 | 新增 FR-18：默认入口改为「MODAL·16 JAM」实时即兴音序器（16 步 × 8 轨、全部 modal-16 音色与效果、初始即演奏、每轨座位加入操控、未占用轨由房间 bar 时钟自动生成/漂移、乐观同步与失败回滚）；原 DAW 工作台移到 `/daw.html`，旧分享链接自动转发；新增 `sequencer` 共享模型与 `jam:*` 协议消息（版本仍为 1） |

@@ -1,27 +1,36 @@
 # @iart/client
 
-前端工程。包含 C 组的 DAW 编排工作台、D 组的钢琴窗、E 组的音频引擎与采样/合成音源。三部分已在本分支合并运行。
+前端工程。默认入口是 v3「MODAL·16 JAM」实时即兴音序器；原 C 组 DAW 编排工作台、D 组画谱板/钢琴窗、E 组音频引擎与采样/合成音源完整保留在 `/daw.html`。
 
 ## 运行
 
 ```bash
 pnpm install
 pnpm dev
-# http://127.0.0.1:5173
+# http://127.0.0.1:5173  （Modal 16 实时音序器；/daw.html 为 v2 画谱工作台）
 ```
 
-`pnpm dev` 会先构建 `@iart/shared`，再启动 Vite。首次点击「播放」才会创建 `AudioContext`（浏览器自动播放策略要求用户手势）。
+`pnpm dev` 会先构建 `@iart/shared`，再启动 Vite。首次点击或按键才会创建 `AudioContext`（浏览器自动播放策略要求用户手势）；音序器页首次手势后自动开始演奏。
 
-联调房间时，另开一个终端运行 `pnpm dev:server`，再从工作台顶部展开「协作房间」。创建房间后可用房间 ID 和编辑或只读邀请码在另一个浏览器加入。[后端接口与本地联调](../server/README.md)
+联调房间时，另开一个终端运行 `pnpm dev:server`，再从页面顶部展开「协作房间」。创建/加入房间后可用房间 ID 和编辑或只读邀请码在另一个浏览器加入。[后端接口与本地联调](../server/README.md)
 
 | 页面 | 地址 | 用途 |
 | --- | --- | --- |
-| DAW 工作台 | `/` | 编排界面 + 画谱板（默认）+ 音频引擎 |
+| Modal 16 实时音序器（默认） | `/` | 16 步 × 8 轨协作即兴：自动生成、加入操控、房间 jam |
+| DAW 工作台（v2） | `/daw.html` | 原编排界面 + 画谱板 + 分享链接；旧 `?song=v1…` 自动跳转到这里 |
 | 画谱板自测 | `/drawboard.html` | D 组独立编辑器：五工具、显示切换、鼓区、随机 |
 | 画谱板压测 | `/drawboard-perf.html` | 200 音符脚本拖动，输出 p50/p95/max 与 fps |
-| v1 钢琴窗 | `/?editor=pianoroll` | 回退到旧编辑器，验证注入可切换 |
+| v1 钢琴窗 | `/daw.html?editor=pianoroll` | 回退到旧编辑器，验证注入可切换 |
 | 音频自测 | `/audio-demo.html` | E 组自测页：音色、M/S、FX、离线渲染 |
 | 钢琴窗自测 | `/pianoroll.html` | D 组 v1 画布自测页 |
+
+## Modal 16 实时即兴音序器（v3.0）
+
+- 入口 `src/main.tsx` → `features/jam/JamWorkbench.tsx`。本地模式使用 `features/jam/local-jam-room.ts`（浏览器内 bar 时钟自动演化）；协作模式通过 `/api/collab/rooms` 创建 `kind: "jam"` 的房间并连 `/ws`，`features/jam/websocket-jam-room.ts` 负责乐观更新与回滚。
+- 页面 `features/jam/SequencerPage.tsx`：16 步 × 8 轨（melody / chords / bass / kick / snare / hihat / clap / openhat）。每轨可「加入操控」，加入后编辑步进、音高/根音、音色、电平/密度、LP/混响/延迟/展开、静音与随机；未加入的轨由房间自动生成/漂移。房主额外控制 BPM、主音/调式、pattern/harmonic drift、进行、冻结、全局 FX（wobble / lofi / vinyl）、鼓总线与「随机自动轨」。
+- 交互：空格播放/停止；1–3 静音 melody/chords/bass，4 整组鼓，5–9 鼓分轨；Shift+数字独奏（房主），0 全部取消静音（房主）；Z/X 本地 1×/2× 顿音；当前步高亮。
+- 音频 `audio/jam.ts`（`createJamEngine`）：16 步 lookahead 循环、每轨低通/合唱/混响/延迟、鼓总线、主控 `setFx`、本地顿音；`audio/jam-voices.ts` 覆盖全部 modal-16 音色（10 旋律 / 8 和弦 / 7 贝斯）与 5 种合成鼓，复用 v2.18 的 `kit.ts`/`master.ts`。`audio/master.ts` 新增 `setFx`（lo-fi 低通、wobble 深度、vinyl 噪声）。
+- 契约：状态在 `shared/src/sequencer.ts`（`SequencerState`、patch/生成/漂移/随机/校验/权限），协议消息 `jam:join/leave/track/global/randomize/state`，`session:joined` 带 `roomKind` 与 `sequencer`；`POST /rooms` 接受 `kind`（缺省 `daw`）。
 
 ## DAW 工作台
 

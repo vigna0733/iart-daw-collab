@@ -1,0 +1,115 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { canControlJamTrack, validateSequencerState } from "@iart/shared";
+import { LocalJamRoom } from "../src/features/jam/local-jam-room";
+
+function seeded(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+}
+
+function room(seed = 9): LocalJamRoom {
+  return new LocalJamRoom({ name: "Local Jam", userName: "Tester", random: seeded(seed) });
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("local jam room", () => {
+  it("starts with an immediately playable, valid state and no claimed lanes", () => {
+    const r = room();
+    const state = r.getState();
+    expect(validateSequencerState(state)).toEqual({ ok: true, errors: [] });
+    expect(state.name).toBe("Local Jam");
+    expect(r.getConnection().status).toBe("ready");
+    expect(r.getMembers()).toHaveLength(1);
+    expect(r.getMembers()[0]?.user.name).toBe("Tester");
+    expect(r.self.id).toBe(r.ownerId);
+    for (const seat of Object.values(state.seats)) {
+      expect(seat).toBeNull();
+    }
+  });
+
+  it("requires joining a lane before editing it; the host can still mute any lane", async () => {
+    const r = room();
+    await expect(r.updateTrack("melody", { level: 0.2 })).rejects.toThrow();
+    await r.joinTrack("melody");
+    expect(canControlJamTrack(r.getState(), "melody", r.self.id)).toBe(true);
+    await r.updateTrack("melody", { level: 0.2 });
+    expect(r.getState().tracks.melody.level).toBe(0.2);
+    expect(r.getState().revision).toBeGreaterThan(1);
+
+    // Host mute-only patch on a lane someone else holds / nobody holds.
+    await r.updateTrack("chords", { muted: true });
+    expect(r.getState().tracks.chords.muted).toBe(true);
+    await expect(r.updateTrack("chords", { level: 0.3 })).rejects.toThrow();
+
+    await r.leaveTrack("melody");
+    await expect(r.updateTrack("melody", { level: 0.4 })).rejects.toThrow();
+    await expect(r.leaveTrack("melody")).rejects.toThrow();
+  });
+
+  it("regenerates lanes according to the randomize scope", async () => {
+    const r = room();
+    await r.joinTrack("melody");
+    const before = r.getState();
+    await r.randomize("auto");
+    const afterAuto = r.getState();
+    expect(afterAuto.patterns.melody).toEqual(before.patterns.melody);
+    expect(afterAuto.patterns.chords).not.toEqual(before.patterns.chords);
+    expect(afterAuto.patterns.kick).not.toEqual(before.patterns.kick);
+
+    await r.randomize("melody");
+    expect(r.getState().patterns.melody).not.toEqual(afterAuto.patterns.melody);
+    await r.randomize("all");
+    expect(r.getState().patterns.melody).not.toEqual(afterAuto.patterns.melody);
+  });
+
+  it("evolves unclaimed lanes on the bar clock and freezes claimed lanes", async () => {
+    const r = room(3);
+    await r.updateGlobal({ bpm: 160, drift: { patternBars: 1, harmonicBars: 1 } });
+    await r.joinTrack("melody");
+    const melody = r.getState().patterns.melody;
+    const chords = r.getState().patterns.chords;
+    const before = r.getState();
+    r.advanceBarForTest();
+    const after = r.getState();
+    expect(after.bar).toBe(before.bar + 1);
+    expect(after.revision).toBe(before.revision + 1);
+    expect(after.patterns.melody).toEqual(melody);
+    expect(after.patterns.chords).not.toEqual(chords);
+    expect(after.drift.harmonicPosition).toBe(1);
+    expect(validateSequencerState(after)).toEqual({ ok: true, errors: [] });
+
+    await r.updateGlobal({ drift: { frozen: true } });
+    const frozen = r.getState();
+    r.advanceBarForTest();
+    expect(r.getState().patterns).toEqual(frozen.patterns);
+    expect(r.getState().drift.harmonicPosition).toBe(frozen.drift.harmonicPosition);
+  });
+
+  it("runs its own bar timer while open and reschedules on BPM change", async () => {
+    vi.useFakeTimers();
+    const r = room(4);
+    await r.updateGlobal({ bpm: 160, drift: { patternBars: 1, harmonicBars: 1 } });
+    const before = r.getState();
+    r.open();
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(r.getState().bar).toBe(before.bar);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(r.getState().bar).toBe(before.bar + 1);
+    expect(r.getState().revision).toBeGreaterThan(before.revision);
+    // Closing stops the clock.
+    r.close();
+    const stopped = r.getState();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(r.getState().bar).toBe(stopped.bar);
+    r.open();
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(r.getState().bar).toBe(stopped.bar + 1);
+    r.close();
+  });
+});

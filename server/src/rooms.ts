@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { createProject, type Project, type RoomPlayback, type ServerMessage, type SessionRole, type TrackDraft, type UserProfile } from "@iart/shared";
+import { createProject, createSequencerState, type Project, type RoomPlayback, type SequencerState, type ServerMessage, type SessionRole, type TrackDraft, type UserProfile } from "@iart/shared";
+
+export type RoomKind = "daw" | "jam";
 
 export interface Session {
   token: string;
@@ -10,6 +12,10 @@ export interface Session {
 
 export interface Room {
   ownerId: string;
+  /** "daw" = v2 document workbench room, "jam" = v3 live sequencer room. */
+  kind: RoomKind;
+  /** Present only for "jam" rooms (authoritative live sequencer state). */
+  sequencer?: SequencerState;
   project: Project;
   editorInvite: string;
   viewerInvite: string;
@@ -36,9 +42,10 @@ export function issueSession(room: Room, user: UserProfile, role: SessionRole) {
   return { projectId: room.project.id, token, user, role };
 }
 
-export function createRoom(name: string, owner: UserProfile): Room {
+export function createRoom(name: string, owner: UserProfile, kind: RoomKind = "daw"): Room {
   return {
     ownerId: owner.id,
+    kind,
     // Zero-barrier default: a pentatonic key means the first thing anyone draws
     // sounds consonant, and a light pop beat accompanies the first committed
     // notes. The owner can change or clear both via project:update.
@@ -48,6 +55,9 @@ export function createRoom(name: string, owner: UserProfile): Room {
       key: { root: 0, mode: "pentatonic" },
       rhythm: { style: "pop", busy: false, fills: true, swing: 0 }
     }),
+    // v3 live jam rooms are playable the moment they are created: every lane
+    // gets an initial modal-16 pattern and unclaimed lanes keep evolving.
+    sequencer: kind === "jam" ? createSequencerState({ name, random: Math.random }) : undefined,
     editorInvite: credential(),
     viewerInvite: credential(),
     sessions: new Map(),

@@ -49,7 +49,7 @@
 ## 参考与致谢
 
 - **[Draw a song](https://prakashcollective.com/draw-a-song/)（Prakash Collective）**：我们参考了它「画线即写音符」的交互与公开可听的合成音色（12 种配方 + 合成鼓组），在 `client/src/audio/kit.ts` 中用 Web Audio 接口重新实现；没有复制该站的脚本、样式或音频资源。
-- **[modal-16](https://github.com/madmonk13/modal-16)（Jeff Ulicny，MIT）**：v2.18 的「Modal 16 音色」（颤音琴、FM 电钢琴/沃利策/卡林巴、AM 风格钟铃/磁带长笛、暖垫、电贝斯）、主控链（低通、轻饱和、房间混响、磁带抖动、压缩器、增益）与和声/听感设计（模式内和弦、八度音区分离、力度范围、稀疏图案）参考了它的公开实现；我们在 Web Audio 中重新实现为自写代码（`client/src/audio/kit.ts`、`client/src/audio/master.ts`、`client/src/features/drawboard/harmony.ts`），并保留其版权与许可声明如下：
+- **[modal-16](https://github.com/madmonk13/modal-16)（Jeff Ulicny，MIT）**：v2.18 的「Modal 16 音色」（颤音琴、FM 电钢琴/沃利策/卡林巴、AM 风格钟铃/磁带长笛、暖垫、电贝斯）、主控链（低通、轻饱和、房间混响、磁带抖动、压缩器、增益）与和声/听感设计（模式内和弦、八度音区分离、力度范围、稀疏图案）参考了它的公开实现；v3.0 的实时音序器（16 步 × 8 轨布局、全部 25 种音色与 5 种合成鼓、逐轨效果与鼓总线、pattern/harmonic drift、随机与和弦/音符选择交互、本地顿音与 lo-fi/wobble/vinyl 主控效果）也参考了它的公开实现。我们在 Web Audio 中重新实现为自写代码（`client/src/audio/kit.ts`、`client/src/audio/master.ts`、`client/src/audio/jam-voices.ts`、`client/src/audio/jam.ts`、`shared/src/sequencer.ts`、`client/src/features/drawboard/harmony.ts` 等），并保留其版权与许可声明如下：
 
   ```
   MIT License

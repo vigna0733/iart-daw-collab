@@ -5,7 +5,7 @@ import {
 } from "@iart/shared";
 import { label, record, RequestError, requireInput, type Room, type Session } from "./rooms.js";
 
-type Command = Exclude<ClientMessage, { type: "session:join" | "ping" | "presence:update" | "live:control" }>;
+type Command = Exclude<ClientMessage, { type: "session:join" | "ping" | "presence:update" | "live:control" | "jam:join" | "jam:leave" | "jam:track" | "jam:global" | "jam:randomize" }>;
 type Reply = { event: ServerMessage; broadcast: boolean };
 
 function validate(result: ValidationResult) {
