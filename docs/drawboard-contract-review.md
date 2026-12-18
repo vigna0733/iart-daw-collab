@@ -55,7 +55,7 @@
 | `server/src/commands.ts` | `project:update` 应用/清除 key，广播回 `project:updated` | 仍限房主（原有 `FORBIDDEN` 语义） |
 | `client/features/arrangement/contracts.ts` | `Timing` 增加 `key?: MusicalKey \| null` | 编辑器插槽 `PianoRollProps` 未动；v1 钢琴窗忽略该字段 |
 | `client/features/arrangement/Transport.tsx` | 传输栏新增「调式」下拉（自由 + 4 调式 × 12 主音） | 只有 `canEditTiming` 可改 |
-| `client/demo/{project,room,storage}.ts` | 种子写 `F 布鲁斯`；`setTiming` 应用 key；storage 升到 v5 并给旧数据补 key | 旧 v4/v2/v1 数据自动迁移 |
+| `client/demo/{project,room,storage}.ts` | 种子写 `D 多利亚`（8 小节）；`setTiming` 应用 key；storage 升到 v6 | 旧 v1–v5 演示数据在读入时清除（清空工作区） |
 | `client/features/drawboard/*` | 吸附改为读 `Project.key`，默认开启；工程内不再有独立的音阶下拉 | 编辑者仍可临时关掉吸附 |
 
 设计要点：

@@ -10,6 +10,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
   });
 });
 
@@ -30,10 +31,10 @@ describe('arrangement demo and shared model', () => {
     expect(first.tracks).toHaveLength(3);
   });
 
-  it('seeds the jazz demo with a project key and lets the owner change or clear it', async () => {
+  it('seeds the demo in D Dorian with a project key and lets the owner change or clear it', async () => {
     const room = createDemoRoom();
     const initial = room.getProject();
-    expect(initial.key).toEqual({ root: 5, mode: 'blues' });
+    expect(initial.key).toEqual({ root: 2, mode: 'dorian' });
 
     const timing = { bpm: initial.bpm, timeSignature: initial.timeSignature, ppq: initial.ppq, grid: initial.grid };
     await room.setTiming({ ...timing, key: { root: 0, mode: 'major' } });
@@ -74,22 +75,16 @@ describe('arrangement demo and shared model', () => {
     expect(room.getProject().tracks.find((track) => track.id === 'pad')?.draft?.baseRevision).toBe(0);
   });
 
-  it('upgrades saved v2 data with legacy instruments and fills effects', () => {
+  it('clears old demo workspaces and seeds the D Dorian example', () => {
     const seed = createSeed();
-    const legacy = {
-      ...seed,
-      project: {
-        ...seed.project,
-        tracks: seed.project.tracks.map((track) => ({
-          ...track,
-          instrument: { kind: 'synth', preset: track.id },
-          effects: undefined
-        }))
-      }
-    };
-    storage.set('iart:night-signals:arrangement-v2', JSON.stringify(legacy));
+    const old = { ...seed, project: { ...seed.project, key: { root: 5, mode: 'blues' } } };
+    storage.set('iart:night-signals:arrangement-v5', JSON.stringify(old));
+    storage.set('iart:night-signals:arrangement-v4', JSON.stringify(old));
+    storage.set('iart:night-signals:arrangement-v2', JSON.stringify(old));
+    storage.set('iart:night-signals:arrangement-v1', JSON.stringify({ id: 'night-signals' }));
 
     const project = createDemoRoom().getProject();
+    expect(project.key).toEqual({ root: 2, mode: 'dorian' });
     expect(project.tracks.find((track) => track.id === 'drums')?.instrument).toEqual({
       kind: 'sampler',
       preset: 'drums-cc0'
@@ -99,31 +94,30 @@ describe('arrangement demo and shared model', () => {
       preset: 'piano'
     });
     expect(project.tracks.every((track) => track.effects !== undefined)).toBe(true);
-    expect(storage.has('iart:night-signals:arrangement-v5')).toBe(true);
+    // The retired F blues saves are gone.
+    expect([...storage.keys()]).toEqual([]);
   });
 
-  it('migrates an older draft and committed revision without moving their notes', () => {
-    const note = { id: 'old-note', pitch: 60, start: 240, length: 240, velocity: 0.5 };
-    const clip = { id: 'old-clip', name: 'Old clip', start: 0, length: 1920, notes: [note] };
-    storage.set('iart:night-signals:arrangement-v1', JSON.stringify({
-      id: 'night-signals', name: 'Older project', bars: 8,
-      timing: { bpm: 120, numerator: 4, denominator: 4, grid: 8 },
-      tracks: [{ id: 'old-track', name: 'Older track', canEdit: true, instrument: 'keys', color: 'lilac',
-        settings: { volume: 0.6, pan: 0, muted: false, solo: true }, published: { revision: 3, clips: [clip] },
-        draft: [{ ...clip, notes: [{ ...note, pitch: 62 }] }],
-      }],
-    }));
-
-    const project = createDemoRoom().getProject();
-    const track = project.tracks[0];
-    expect(track).toBeDefined();
-    expect(project.grid).toBe(16);
-    expect(track?.revision).toBe(3);
-    expect(track?.color).toBe('lilac');
-    expect(track?.mixer.soloed).toBe(true);
-    expect(track?.content.clips[0]?.notes[0]).toEqual({ id: 'old-note', pitch: 60, start: 240, duration: 240, velocity: 64 });
-    expect(track?.draft?.baseRevision).toBe(3);
-    expect(track?.draft?.content.clips[0]?.notes[0]?.pitch).toBe(62);
-    expect(storage.has('iart:night-signals:arrangement-v5')).toBe(true);
+  it('keeps every seeded note inside D Dorian', () => {
+    const project = createSeed().project;
+    const key = project.key;
+    expect(key).toEqual({ root: 2, mode: 'dorian' });
+    const dorian = new Set([0, 2, 3, 5, 7, 9, 10]);
+    for (const track of project.tracks) {
+      // Drums use kit keys (36/38/42/46/47), not scale degrees.
+      if (track.id === 'drums') continue;
+      for (const clip of track.content.clips) {
+        for (const note of clip.notes) {
+          expect(dorian.has(((note.pitch - (key?.root ?? 0)) % 12 + 12) % 12), `${track.id} pitch ${note.pitch}`).toBe(true);
+        }
+      }
+    }
+    for (const draft of createSeed().drafts) {
+      for (const clip of draft.content.clips) {
+        for (const note of clip.notes) {
+          expect(dorian.has(((note.pitch - 2) % 12 + 12) % 12), `draft pitch ${note.pitch}`).toBe(true);
+        }
+      }
+    }
   });
 });

@@ -30,8 +30,8 @@ pnpm dev:server   # 协作后端 8787（房间功能需要）
 | 钢琴窗自测 | `/pianoroll.html` | v1 画布编辑器独立页 |
 | 音频自测 | `/audio-demo.html` | 合成器/采样、M/S、FX、换音色 |
 
-默认工程 `Blue Hour`：12 小节 F blues、132 BPM、四轨（Brush Kit / Walking Bass /
-Comp Piano 只读 / Blue Vibes 草稿），工程调式为 **F 布鲁斯**。
+默认工程 `Dorian Sketch`：8 小节 D 多利亚、104 BPM、四轨（Dorian Kit / Dorian Bass /
+Dorian Keys 只读 / Dorian Lead 草稿），工程调式为 **D 多利亚**。
 
 ---
 
