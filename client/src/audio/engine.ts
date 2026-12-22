@@ -12,6 +12,7 @@ import {
   type TrackEffects,
   type TrackId
 } from "@iart/shared";
+import { resumeAudioContext } from "./audio-compat.js";
 import { computeAudibility, TrackChannel } from "./channel.js";
 import { createInstrument } from "./instruments.js";
 import { createMasterChain, type MasterChain } from "./master.js";
@@ -112,9 +113,7 @@ export class WebAudioEngine implements AudioEngine {
 
   async unlock(): Promise<void> {
     const ctx = this.ensureContext();
-    if (ctx.state !== "running") {
-      await ctx.resume();
-    }
+    await resumeAudioContext(ctx);
   }
 
   loadSnapshot(snapshot: PlaybackSnapshot): void {
@@ -140,9 +139,7 @@ export class WebAudioEngine implements AudioEngine {
     const request = ++this.playRequest;
 
     const ctx = this.ensureContext();
-    if (ctx.state !== "running") {
-      await ctx.resume();
-    }
+    await resumeAudioContext(ctx);
     await this.whenChannelsReady();
     if (request !== this.playRequest) {
       return;

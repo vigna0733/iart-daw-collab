@@ -1,6 +1,29 @@
-import type { SequencerState } from "@iart/shared";
+import type { SequencerMelodicTrackId, SequencerState } from "@iart/shared";
 
 export type JamStutterMode = "1x" | "2x";
+
+/** AudioContext state as seen by the UI (Safari may report "interrupted"). */
+export type JamAudioState = "off" | "running" | "suspended" | "interrupted" | "closed";
+
+/** Local-only master FX overlay used by the sensor sidechain. */
+export interface JamLiveFx {
+  lofi?: number;
+  wobble?: number;
+  vinyl?: number;
+}
+
+/** One live overlay note produced by the sensor; never written to room state. */
+export interface JamSensorNote {
+  readonly track: SequencerMelodicTrackId;
+  readonly note: number;
+  /** 0..1 (converted to MIDI velocity by the engine). */
+  readonly velocity: number;
+  /** Length in 16th steps (defaults to 2 when omitted). */
+  readonly durationSteps?: number;
+}
+
+/** Called by the engine's look-ahead scheduler at every step boundary. */
+export type JamSensorNoteProvider = (step: number, bpm: number) => JamSensorNote | null;
 
 /**
  * Audio engine for the v3 live jam sequencer. It loops a 16-step
@@ -22,5 +45,17 @@ export interface JamEngine {
   setStutter(mode: JamStutterMode | null): void;
   /** Step highlight callback (0–15) for the UI playhead. */
   setStepListener(listener: ((step: number) => void) | null): void;
+  /** Current AudioContext state; "off" before the first unlock. */
+  getAudioState?(): JamAudioState;
+  /**
+   * Local-only master FX override (sensor sidechain). Merged over the shared
+   * `state.fx` while set; pass null to restore the shared values.
+   */
+  setLiveFx?(fx: JamLiveFx | null): void;
+  /**
+   * Registers a per-step live-note provider (sensor overlay). Notes triggered
+   * this way are not stored in `SequencerState.patterns`.
+   */
+  setSensorNoteProvider?(provider: JamSensorNoteProvider | null): void;
   dispose(): void;
 }

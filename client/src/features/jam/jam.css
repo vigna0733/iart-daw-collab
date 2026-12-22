@@ -241,6 +241,16 @@ body {
   background: linear-gradient(180deg, #1b1c20 0%, #151619 100%);
   box-shadow: var(--jam-shadow);
 }
+/* Brand + identity group. Desktop: an invisible flex group with the same gap
+   as .jam-header (visually identical to the old direct children). Mobile
+   (≤760px): becomes its own compact card so the transport row can be a
+   sticky sibling of it inside .jam-page (v3.4). */
+.jam-masthead {
+  display: flex;
+  align-items: center;
+  gap: 12px 22px;
+  min-width: 0;
+}
 .jam-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .jam-brand-mark {
   display: grid;
@@ -347,6 +357,8 @@ body {
 }
 .jam-step-readout strong { color: var(--jam-accent); font-weight: 700; }
 .jam-transport-hint { color: var(--jam-quiet); font-size: 11px; white-space: nowrap; }
+/* Keyboard hint on desktop; the touch wording only shows on mobile / coarse pointers. */
+.jam-transport-hint--touch { display: none; }
 
 .jam-banner {
   display: flex;
@@ -399,6 +411,10 @@ body {
   border-radius: 18px;
   background: var(--jam-surface);
 }
+/* Desktop: the body wrapper disappears (its children become flex items of the
+   panel) and the disclosure row is hidden — panels are always open. */
+.jam-panel-body { display: contents; }
+.jam-panel-toggle { display: none; }
 .jam-panel-head {
   display: flex;
   align-items: center;
@@ -1005,6 +1021,8 @@ body {
   letter-spacing: .01em;
 }
 .jam-lane.is-controlling .jam-roll-hint { color: var(--jam-muted); }
+.jam-roll-hint-desktop { display: inline; }
+.jam-roll-hint-touch { display: none; }
 
 /* ------------------------------------------------------------- drums group */
 
@@ -1040,6 +1058,7 @@ body {
   white-space: nowrap;
 }
 .jam-drums-note { color: var(--jam-quiet); font-size: 11px; white-space: nowrap; }
+.jam-drums-touch { display: none; }
 .jam-drum-bus {
   display: flex;
   flex-wrap: wrap;
@@ -1075,6 +1094,16 @@ body {
 }
 .jam-hint { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .jam-hint-lead { color: var(--jam-accent); font-weight: 600; white-space: nowrap; }
+/* Desktop keyboard legend; mobile swaps in the compact touch hint. */
+.jam-hints-desktop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.jam-hints-touch { display: none; }
 .jam-hints kbd {
   display: inline-block;
   min-width: 20px;
@@ -1125,35 +1154,315 @@ body {
   .jam-song { max-width: 60vw; }
 }
 
+/* ---- v3.4 mobile (≤760px): collapsible global panels, sticky transport, ----
+   touch-sized targets. Everything below is scoped so the desktop (1440px)
+   layout above stays pixel-identical: the disclosure buttons / masthead
+   wrapper / panel-body wrapper are display:none or display:contents there. */
+
 @media (max-width: 760px) {
-  .jam-workbench { padding: 10px 8px 28px; gap: 10px; }
-  .jam-header { padding: 12px; border-radius: 16px; gap: 10px 14px; }
-  .jam-transport { margin-left: 0; width: 100%; }
-  .jam-play { flex: 1 1 auto; }
-  .jam-transport-hint { white-space: normal; }
-  .jam-global { grid-template-columns: 1fr; }
-  .jam-lane { padding: 9px 9px 10px 12px; border-radius: 15px; }
-  .jam-lane-actions { margin-left: 0; }
-  .jam-slider { max-width: none; }
-  .jam-instrument-field { flex: 1 1 160px; }
-  .jam-drums { padding: 8px 7px 10px; border-radius: 18px; }
-  .jam-drum-bus { width: 100%; }
-  .jam-drum-bus .jam-slider { flex: 1 1 140px; max-width: none; }
-  .jam-room-forms form { flex: 1 1 100%; }
-  .jam-room-bar input { width: 100px; }
+  .jam-workbench {
+    --jam-pad-left: calc(8px + env(safe-area-inset-left, 0px));
+    --jam-pad-right: calc(8px + env(safe-area-inset-right, 0px));
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) var(--jam-pad-right)
+      calc(24px + env(safe-area-inset-bottom, 0px)) var(--jam-pad-left);
+    gap: 8px;
+  }
+  .jam-page { gap: 8px; }
+
+  /* ---- room bar / room entry ------------------------------------------ */
+  .jam-room-bar {
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 14px;
+    font-size: 11px;
+  }
+  .jam-room-status {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11.5px;
+  }
+  .jam-room-bar label {
+    flex: 1 1 100%;
+    gap: 8px;
+    min-width: 0;
+    font-size: 11px;
+  }
+  .jam-room-bar input {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 12px;
+    font-size: 11px;
+    letter-spacing: .01em;
+  }
+  .jam-room-bar .jam-btn { flex: 0 0 auto; }
+  .jam-room-bar .jam-error { flex: 1 1 100%; }
+  .jam-room-entry { border-radius: 14px; }
+  .jam-room-entry > summary {
+    display: list-item;
+    min-height: 44px;
+    padding: 10px 12px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    white-space: normal;
+  }
+  .jam-room-forms { flex-direction: column; gap: 12px; padding: 10px; }
+  .jam-room-forms form { flex: none; width: 100%; gap: 8px; }
+  .jam-room-forms label { flex: 1 1 100%; min-width: 0; gap: 4px; font-size: 11px; }
+  .jam-room-forms input {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    border-radius: 12px;
+    font-size: 13px;
+  }
+  .jam-room-forms .jam-btn { flex: 1 1 100%; }
+  .jam-connecting { min-height: 160px; border-radius: 14px; }
+
+  /* ---- touch targets: regular buttons are 44px tall -------------------- */
+  .jam-btn { height: 44px; padding: 0 14px; font-size: 13px; }
+  .jam-mini-btn { height: 44px; padding: 0 12px; font-size: 12px; }
+  .jam-mute-btn { width: 44px; padding: 0; font-size: 13px; }
+  /* Tap controls should not double-tap zoom; hold-to-stutter keeps none. */
+  .jam-btn:not(.jam-hold-btn),
+  .jam-panel-toggle,
+  .jam-step--drum,
+  .jam-play { touch-action: manipulation; }
+
+  /* ---- masthead card + sticky transport -------------------------------- */
+  .jam-header { display: contents; }
+  .jam-masthead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    min-width: 0;
+    padding: 7px 10px;
+    border: 1px solid var(--jam-line);
+    border-radius: 14px;
+    background: linear-gradient(180deg, #1b1c20 0%, #151619 100%);
+  }
+  .jam-brand { gap: 8px; }
+  .jam-brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    font-size: 12px;
+    box-shadow: 0 0 18px rgba(255, 210, 63, .22);
+  }
+  .jam-title { font-size: 15px; }
+  .jam-song { margin-top: 1px; max-width: 56vw; font-size: 11px; }
+  .jam-identity { gap: 4px 7px; font-size: 10.5px; }
+  .jam-self { padding: 1px 8px; }
+  .jam-role { font-size: 10.5px; }
+
+  /* Sticky transport: spans the full viewport width (negative margins cancel
+     the workbench gutter), covers the status-bar safe area with its own
+     padding, and stays above lanes / playhead highlights. */
+  .jam-transport {
+    position: -webkit-sticky;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    margin: 0 calc(-1 * var(--jam-pad-right)) 0 calc(-1 * var(--jam-pad-left));
+    padding: calc(5px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px))
+      6px calc(10px + env(safe-area-inset-left, 0px));
+    gap: 4px 8px;
+    background: rgba(15, 16, 18, .9);
+    -webkit-backdrop-filter: blur(16px) saturate(1.25);
+    backdrop-filter: blur(16px) saturate(1.25);
+    border-bottom: 1px solid var(--jam-line);
+    box-shadow: 0 14px 26px -22px rgba(0, 0, 0, .95);
+  }
+  .jam-play {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+  .jam-step-readout { flex: 0 0 auto; font-size: 10.5px; letter-spacing: .04em; }
+  .jam-transport-hint { font-size: 10.5px; }
+  .jam-transport-hint--desktop { display: none; }
+  .jam-transport-hint--touch {
+    display: inline;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  /* ---- collapsible global panels --------------------------------------- */
+  .jam-global { grid-template-columns: 1fr; gap: 8px; }
+  .jam-panel { padding: 0; gap: 0; border-radius: 15px; }
+  .jam-panel-head { display: none; }
+  .jam-panel-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 15px;
+    background: transparent;
+    color: var(--jam-ink);
+    text-align: left;
+    cursor: pointer;
+  }
+  .jam-panel-toggle-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+  .jam-panel-toggle-title {
+    color: var(--jam-ink);
+    font: 700 11px var(--jam-mono);
+    letter-spacing: .14em;
+    white-space: nowrap;
+  }
+  .jam-panel-summary {
+    color: var(--jam-muted);
+    font-size: 12px;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+  }
+  .jam-panel-chevron {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--jam-line-strong);
+    border-radius: 50%;
+    color: var(--jam-muted);
+    font-size: 11px;
+    line-height: 1;
+    transition: transform .2s var(--jam-ease), color .2s var(--jam-ease),
+      border-color .2s var(--jam-ease);
+  }
+  .jam-panel:not(.is-collapsed) .jam-panel-chevron {
+    transform: rotate(180deg);
+    border-color: rgba(255, 210, 63, .5);
+    color: var(--jam-accent);
+  }
+  .jam-panel-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 12px 12px;
+    border-top: 1px dashed var(--jam-line);
+  }
+  .jam-panel.is-collapsed .jam-panel-body { display: none; }
+  .jam-panel .jam-slider { flex: none; max-width: none; }
+  .jam-panel .jam-select-row { gap: 8px 10px; }
+  .jam-panel .jam-root-line,
+  .jam-panel .jam-drift-count { font-size: 11px; }
+  .jam-panel .jam-freeze-btn { align-self: stretch; }
+  .jam-panel .jam-random-row { margin-top: 0; padding-top: 10px; }
+  .jam-panel .jam-stutter { margin-top: 0; padding-top: 10px; }
+  .jam-panel .jam-random-row .jam-btn { flex: 1 1 auto; }
+  .jam-stutter-label,
+  .jam-stutter-hint { font-size: 11px; }
+
+  /* ---- selects & sliders ------------------------------------------------ */
+  .jam-select-field { gap: 8px; font-size: 12px; }
+  .jam-select-field select { height: 44px; border-radius: 12px; font-size: 13px; }
+  .jam-slider { min-height: 44px; max-width: none; }
+  .jam-slider-label { min-width: 42px; font-size: 9.5px; letter-spacing: .02em; }
+  .jam-slider input[type="range"] {
+    height: 44px;
+    min-width: 0;
+    background-size: 100% 6px;
+  }
+  .jam-slider input[type="range"]::-webkit-slider-runnable-track { height: 6px; }
+  .jam-slider input[type="range"]::-webkit-slider-thumb {
+    width: 18px;
+    height: 18px;
+    margin-top: -6px;
+    border-width: 3px;
+  }
+  .jam-slider input[type="range"]::-moz-range-track { height: 6px; }
+  .jam-slider input[type="range"]::-moz-range-progress { height: 6px; }
+  .jam-slider input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; }
+  .jam-slider-value { min-width: 24px; font-size: 10.5px; }
+
+  /* ---- lane cards -------------------------------------------------------- */
+  .jam-lanes { gap: 8px; }
+  .jam-lane { gap: 6px; padding: 8px 9px 10px 12px; border-radius: 15px; }
+  .jam-lane-head { gap: 6px 8px; }
+  .jam-lane-id { flex: 1 1 auto; gap: 4px 6px; }
+  .jam-lane-index { min-width: 20px; height: 20px; border-radius: 6px; font-size: 10px; }
+  .jam-lane-name { font-size: 12px; letter-spacing: .1em; }
+  .jam-lane-seat { padding: 1px 8px; font-size: 10.5px; }
+  .jam-lane-drift { display: none; }
+  .jam-lane-actions { gap: 6px; }
+  .jam-lane-actions .jam-btn { height: 44px; }
+  .jam-seat-btn { padding: 0 14px; }
+  .jam-lane-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 2px 12px;
+  }
+  .jam-lane-controls--drum { gap: 2px 12px; }
+  .jam-lane-controls .jam-slider { min-width: 0; max-width: none; }
+  .jam-instrument-field { grid-column: 1 / -1; flex: none; min-width: 0; margin-top: 2px; }
+  .jam-instrument-field select { width: 100%; max-width: none; height: 44px; font-size: 13px; }
+  .jam-drums { padding: 8px 6px 10px; border-radius: 18px; gap: 8px; }
+  .jam-drums-head { gap: 6px 10px; padding: 2px; }
+  .jam-drums-note { display: none; }
+  .jam-drums-touch { display: inline; color: var(--jam-quiet); font-size: 10.5px; white-space: nowrap; }
+  .jam-drum-bus { width: 100%; gap: 4px 10px; padding: 6px 8px; }
+  .jam-drum-bus-title { flex: 1 1 100%; }
+  .jam-drum-bus .jam-slider { flex: 1 1 130px; min-width: 0; max-width: none; }
+
+  /* ---- step grids: horizontal scroll stays inside .jam-steps-wrap -------- */
+  .jam-steps-wrap { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .jam-roll { --roll-row-h: 22px; --roll-head-h: 36px; }
+  .jam-roll-hint { margin: -1px 1px 0; font-size: 10px; line-height: 1.5; }
+  .jam-roll-hint-desktop { display: none; }
+  .jam-roll-hint-touch { display: inline; }
+  .jam-steps--drum { min-width: 680px; }
+  .jam-step--drum { height: 44px; }
+
+  /* ---- footer: compact touch hint instead of the keyboard legend -------- */
+  .jam-hints { display: block; padding: 8px 10px; border-radius: 12px; font-size: 10.5px; line-height: 1.55; }
+  .jam-hints-desktop { display: none; }
+  .jam-hints-touch { display: block; }
+
+  .jam-toast { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); font-size: 12.5px; }
 }
 
 @media (max-width: 480px) {
-  .jam-title { font-size: 16px; }
+  .jam-play { padding: 0 12px; font-size: 13.5px; }
+  .jam-role { display: none; }
+  .jam-lane-actions .jam-mini-btn { padding: 0 10px; }
+  .jam-panel-toggle { padding: 8px 10px; }
+  .jam-panel-body { padding: 10px 10px 12px; }
   .jam-song { max-width: 54vw; }
-  .jam-brand-mark { width: 38px; height: 38px; border-radius: 12px; font-size: 13px; }
-  .jam-identity { font-size: 11px; }
-  .jam-play { width: 100%; }
-  .jam-step-readout { display: none; }
-  .jam-seat-btn { padding: 0 10px; }
-  .jam-panel { padding: 10px 10px 12px; border-radius: 15px; }
-  .jam-hints { gap: 4px 10px; }
-  .jam-hint { white-space: normal; }
+}
+
+@media (max-width: 359px) {
+  .jam-lane-controls { grid-template-columns: 1fr; }
+}
+
+/* Touch tablets wider than the mobile breakpoint: swap keyboard wording for the
+   touch wording without changing the desktop layout. */
+@media (hover: none) and (pointer: coarse) {
+  .jam-transport-hint--desktop { display: none; }
+  .jam-transport-hint--touch { display: inline; }
+  .jam-roll-hint-desktop { display: none; }
+  .jam-roll-hint-touch { display: inline; }
+  .jam-hints-desktop { display: none; }
+  .jam-hints-touch { display: block; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1166,5 +1475,6 @@ body {
   .jam-btn,
   .jam-step,
   .jam-roll-cell,
-  .jam-roll-headcell { transition: none; }
+  .jam-roll-headcell,
+  .jam-panel-chevron { transition: none; }
 }

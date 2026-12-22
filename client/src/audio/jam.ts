@@ -35,8 +35,18 @@ import {
   type SequencerStep,
   type SequencerTrackId
 } from "@iart/shared";
+import {
+  createStereoPannerCompat,
+  resumeAudioContext
+} from "./audio-compat.js";
 import { planSequencerPatternSync } from "./jam-patterns.js";
-import type { JamEngine, JamStutterMode } from "./jam-types.js";
+import type {
+  JamAudioState,
+  JamEngine,
+  JamLiveFx,
+  JamSensorNoteProvider,
+  JamStutterMode
+} from "./jam-types.js";
 import {
   createJamDrum,
   createJamInstrument,
@@ -217,12 +227,12 @@ function createChorusStage(
     depthGain.gain.value = direction * modulation;
     lfo.connect(depthGain);
     depthGain.connect(delay.delayTime);
-    const panner = ctx.createStereoPanner();
-    panner.pan.value = direction;
+    const panner = createStereoPannerCompat(ctx);
+    panner.setPan(direction);
     input.connect(delay);
-    delay.connect(panner);
-    panner.connect(wetGain);
-    nodes.push(delay, depthGain, panner);
+    delay.connect(panner.node);
+    panner.node.connect(wetGain);
+    nodes.push(delay, depthGain, panner.node);
   }
   wetGain.connect(output);
 
@@ -509,9 +519,13 @@ function buildGraph(
   return { ctx, master, nodes, sources, melodic, drums, drumBus };
 }
 
-function applyStateToGraph(graph: JamGraph, state: SequencerState): void {
+function applyStateToGraph(
+  graph: JamGraph,
+  state: SequencerState,
+  liveFx: JamLiveFx | null = null
+): void {
   const at = graph.ctx.currentTime;
-  graph.master.setFx(state.fx);
+  graph.master.setFx(liveFx ? { ...state.fx, ...liveFx } : state.fx);
 
   for (const layer of SEQUENCER_MELODIC_TRACKS) {
     const lane = graph.melodic[layer];
@@ -676,6 +690,9 @@ export function createJamEngine(): JamEngine {
   // boundaries like modal-16; seated lanes apply edits immediately.
   let livePatterns: SequencerPatterns | null = null;
   let pendingPatterns: Partial<Record<SequencerTrackId, SequencerStep[]>> = {};
+  // Local-only FX overlay for the sensor sidechain; never pushed to rooms.
+  let liveFx: JamLiveFx | null = null;
+  let sensorNoteProvider: JamSensorNoteProvider | null = null;
   let playing = false;
   let timer: ReturnType<typeof setInterval> | null = null;
   let nextStepTime = 0;
@@ -774,6 +791,32 @@ export function createJamEngine(): JamEngine {
       // and the main sequence only advances its playhead.
       if (stutterMode === null) {
         triggerStep(activeGraph, state, patterns, index, when);
+        // Sensor overlay: live-only note on the selected melodic lane, sampled
+        // in the same look-ahead pass and never written to SequencerState.
+        if (sensorNoteProvider) {
+          try {
+            const liveNote = sensorNoteProvider(index, state.bpm);
+            if (liveNote) {
+              const laneState = state.tracks[liveNote.track];
+              const velocity = Math.round(clamp01(liveNote.velocity) * 127);
+              const lane = activeGraph.melodic[liveNote.track];
+              if (laneState && !laneState.muted && lane && velocity > 0) {
+                const steps =
+                  liveNote.durationSteps !== undefined && liveNote.durationSteps > 0
+                    ? liveNote.durationSteps
+                    : 2;
+                lane.instrument.noteOn(
+                  liveNote.note,
+                  velocity,
+                  when,
+                  jamStepSeconds(state.bpm) * steps
+                );
+              }
+            }
+          } catch {
+            // A faulty sensor provider must never break the step scheduler.
+          }
+        }
       }
       scheduleStepListener(ctx, index, when);
       nextStepIndex = (index + 1) % SEQUENCER_STEPS;
@@ -853,7 +896,7 @@ export function createJamEngine(): JamEngine {
       try {
         const master = createMasterChain(context, context.destination);
         nextGraph = buildGraph(context, master, initialState);
-        applyStateToGraph(nextGraph, initialState);
+        applyStateToGraph(nextGraph, initialState, liveFx);
       } catch (error) {
         try {
           void context.close().catch(() => {
@@ -867,9 +910,7 @@ export function createJamEngine(): JamEngine {
       graph = nextGraph;
     }
     const context = graph.ctx;
-    if (context.state !== "running") {
-      await context.resume();
-    }
+    await resumeAudioContext(context);
   };
 
   const play = async (): Promise<void> => {
@@ -901,7 +942,7 @@ export function createJamEngine(): JamEngine {
   const setState = (state: SequencerState): void => {
     latestState = state;
     if (graph) {
-      applyStateToGraph(graph, state);
+      applyStateToGraph(graph, state, liveFx);
     }
     if (!playing || livePatterns === null) {
       resetLivePatterns(state);
@@ -946,7 +987,27 @@ export function createJamEngine(): JamEngine {
     stepListener = listener;
   };
 
+  const getAudioState = (): JamAudioState => {
+    if (!graph) {
+      return "off";
+    }
+    return graph.ctx.state as JamAudioState;
+  };
+
+  const setLiveFx = (fx: JamLiveFx | null): void => {
+    liveFx = fx;
+    if (graph && latestState) {
+      graph.master.setFx(liveFx ? { ...latestState.fx, ...liveFx } : latestState.fx);
+    }
+  };
+
+  const setSensorNoteProvider = (provider: JamSensorNoteProvider | null): void => {
+    sensorNoteProvider = provider;
+  };
+
   const dispose = (): void => {
+    sensorNoteProvider = null;
+    liveFx = null;
     stop();
     const activeGraph = graph;
     graph = null;
@@ -974,6 +1035,9 @@ export function createJamEngine(): JamEngine {
     setState,
     setStutter,
     setStepListener,
+    getAudioState,
+    setLiveFx,
+    setSensorNoteProvider,
     dispose
   };
 }

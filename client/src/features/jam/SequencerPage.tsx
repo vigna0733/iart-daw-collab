@@ -15,8 +15,13 @@ import type {
   SequencerTrackId,
   SequencerTrackPatch
 } from "@iart/shared";
-import type { JamEngine, JamStutterMode } from "../../audio/jam-types";
+import type {
+  JamAudioState,
+  JamEngine,
+  JamStutterMode
+} from "../../audio/jam-types";
 import type { JamConnectionState, JamRoom } from "./jam-room";
+import { SensorPanel } from "./SensorPanel";
 import { JamSlider } from "./JamSlider";
 import {
   DIGIT_LANES,
@@ -61,6 +66,49 @@ const CONNECTION_LABELS: Record<JamConnectionState["status"], string> = {
   reconnecting: "重连中",
   failed: "连接失败"
 };
+
+/* ------------------------------------------------ mobile panel disclosure */
+
+type PanelId = "transport" | "drift" | "fx";
+
+const PANEL_TITLES: Record<PanelId, string> = {
+  transport: "TRANSPORT 走带",
+  drift: "DRIFT 演化",
+  fx: "FX 效果"
+};
+
+interface PanelToggleProps {
+  panel: PanelId;
+  summary: string;
+  open: boolean;
+  onToggle(panel: PanelId): void;
+}
+
+/**
+ * Mobile-only disclosure row for a global panel (hidden on desktop, where the
+ * panels are always open). Shows the panel title, a compact value summary and
+ * a chevron; the body stays mounted so sliders/selects keep their state.
+ */
+function PanelToggle({ panel, summary, open, onToggle }: PanelToggleProps) {
+  return (
+    <button
+      type="button"
+      className="jam-panel-toggle"
+      aria-expanded={open}
+      aria-controls={`jam-panel-${panel}-body`}
+      data-panel={panel}
+      onClick={() => onToggle(panel)}
+    >
+      <span className="jam-panel-toggle-text">
+        <span className="jam-panel-toggle-title">{PANEL_TITLES[panel]}</span>
+        <span className="jam-panel-summary">{summary}</span>
+      </span>
+      <span className="jam-panel-chevron" aria-hidden="true">
+        ▾
+      </span>
+    </button>
+  );
+}
 
 interface ThrottleEntry {
   timer: number | null;
@@ -178,14 +226,27 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
 
   const [playing, setPlaying] = useState<boolean>(() => engine.isPlaying());
   const [currentStep, setCurrentStep] = useState<number>(-1);
+  const [audioState, setAudioState] = useState<JamAudioState>(
+    () => engine.getAudioState?.() ?? "off"
+  );
   const [notice, setNotice] = useState<string>("");
   const [stutterMode, setStutterMode] = useState<JamStutterMode | null>(null);
   // Presence updates notify the room without changing state/connection; this
   // tick keeps seat-holder names fresh even when nothing else changed.
   const [, setPresenceTick] = useState(0);
+  // Mobile-only disclosure state for the three global panels (desktop CSS keeps
+  // every panel open and ignores `is-collapsed`). Defaults at ≤760px:
+  // transport open, drift collapsed, FX collapsed.
+  const [openPanels, setOpenPanels] = useState<Record<PanelId, boolean>>({
+    transport: true,
+    drift: false,
+    fx: false
+  });
+  const togglePanel = useCallback((panel: PanelId) => {
+    setOpenPanels((previous) => ({ ...previous, [panel]: !previous[panel] }));
+  }, []);
 
   const stoppedByUserRef = useRef(false);
-  const startingRef = useRef(false);
   const noticeTimerRef = useRef<number | null>(null);
   const stutterKeyRef = useRef<string | null>(null);
   const stutterKeyboardRef = useRef<JamStutterMode | null>(null);
@@ -203,19 +264,24 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
   /* ------------------------------------------------------------ transport */
 
   const startPlayback = useCallback(async (): Promise<void> => {
-    if (startingRef.current) return;
-    startingRef.current = true;
+    // Deliberately no "starting" guard: mobile browsers may fire pointerdown,
+    // touchend and click in one tap, and only one of them may count as a user
+    // gesture for AudioContext.resume(). Concurrent engine.play() calls are
+    // safe (they share unlock() and the first to finish starts the loop); a
+    // failed earlier attempt must not block a later gesture from succeeding.
     try {
       await engine.play();
-      stoppedByUserRef.current = false;
-      setPlaying(true);
-      // `engine.play()` resets its stutter state, so re-apply a held stutter.
-      const held = stutterKeyboardRef.current ?? stutterPointerRef.current;
-      if (held !== null) engine.setStutter(held);
+      if (engine.isPlaying()) {
+        stoppedByUserRef.current = false;
+        setPlaying(true);
+        // `engine.play()` resets its stutter state, so re-apply a held stutter.
+        const held = stutterKeyboardRef.current ?? stutterPointerRef.current;
+        if (held !== null) engine.setStutter(held);
+      }
     } catch (error: unknown) {
-      reportError(`无法开始演奏：${errorMessage(error)}`);
-    } finally {
-      startingRef.current = false;
+      if (!engine.isPlaying()) {
+        reportError(`无法开始演奏：${errorMessage(error)}`);
+      }
     }
   }, [engine, reportError]);
 
@@ -225,6 +291,16 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
     setPlaying(false);
     setCurrentStep(-1);
   }, [engine]);
+
+  const resumeAudioFromGesture = useCallback(async (): Promise<void> => {
+    try {
+      await engine.unlock();
+      setAudioState(engine.getAudioState?.() ?? "off");
+    } catch (error: unknown) {
+      setAudioState(engine.getAudioState?.() ?? "off");
+      reportError(`音频恢复失败：${errorMessage(error)}`);
+    }
+  }, [engine, reportError]);
 
   const togglePlayback = useCallback(() => {
     if (playing) stopPlayback();
@@ -524,26 +600,96 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
 
   // First user gesture starts the loop (unless the user explicitly stopped it).
   // The transport button is excluded: it starts/stops from its own click handler.
+  // Touch uses touchend/click because several mobile browsers (notably iOS
+  // Safari) only unlock Web Audio from those gestures, not from pointerdown.
   useEffect(() => {
     if (playing || stoppedByUserRef.current) return;
     const onGesture = (event: Event) => {
       if (stoppedByUserRef.current) return;
       if (
-        event.type === "pointerdown" &&
         event.target instanceof Element &&
         event.target.closest("[data-jam-play]") !== null
       ) {
         return;
       }
+      if (event.type === "pointerdown") {
+        const pointer = event as PointerEvent;
+        if (pointer.pointerType === "touch" || pointer.pointerType === "pen") {
+          return;
+        }
+      }
       void startPlayback();
     };
     document.addEventListener("pointerdown", onGesture, true);
+    document.addEventListener("touchend", onGesture, true);
+    document.addEventListener("click", onGesture, true);
     document.addEventListener("keydown", onGesture, true);
     return () => {
       document.removeEventListener("pointerdown", onGesture, true);
+      document.removeEventListener("touchend", onGesture, true);
+      document.removeEventListener("click", onGesture, true);
       document.removeEventListener("keydown", onGesture, true);
     };
   }, [playing, startPlayback]);
+
+  // Track AudioContext state so the UI can offer an explicit resume action
+  // after iOS interruptions / screen lock / background throttling.
+  useEffect(() => {
+    const update = () => {
+      const next = engine.getAudioState?.() ?? "off";
+      setAudioState((previous) => (previous === next ? previous : next));
+    };
+    update();
+    const timer = window.setInterval(update, 500);
+    return () => window.clearInterval(timer);
+  }, [engine]);
+
+  // While playing, any touch/click/key press also tries to resume a suspended
+  // context (iOS may keep it interrupted until the next gesture).
+  useEffect(() => {
+    if (!playing) return;
+    const onGesture = (event: Event) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-jam-play]") !== null
+      ) {
+        return;
+      }
+      const stateBefore = engine.getAudioState?.();
+      if (stateBefore === undefined || stateBefore === "running") return;
+      void engine.unlock().catch(() => {
+        // Still blocked; the recovery banner offers an explicit retry button.
+      });
+    };
+    document.addEventListener("touchend", onGesture, true);
+    document.addEventListener("click", onGesture, true);
+    document.addEventListener("keydown", onGesture, true);
+    return () => {
+      document.removeEventListener("touchend", onGesture, true);
+      document.removeEventListener("click", onGesture, true);
+      document.removeEventListener("keydown", onGesture, true);
+    };
+  }, [playing, engine]);
+
+  // Returning to the tab / window: resume audio automatically if possible
+  // (Android allows a programmatic resume; iOS will fall back to the banner).
+  useEffect(() => {
+    if (!playing) return;
+    const tryResume = () => {
+      if (document.visibilityState === "hidden") return;
+      const stateNow = engine.getAudioState?.();
+      if (stateNow === undefined || stateNow === "running") return;
+      void engine.unlock().catch(() => {
+        // Needs a gesture on some browsers; handled by the banner/button.
+      });
+    };
+    document.addEventListener("visibilitychange", tryResume);
+    window.addEventListener("focus", tryResume);
+    return () => {
+      document.removeEventListener("visibilitychange", tryResume);
+      window.removeEventListener("focus", tryResume);
+    };
+  }, [playing, engine]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -618,33 +764,43 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
     ? null
     : barsUntil(state.bar, state.drift.harmonicBars);
 
+  // Compact value summaries for the mobile panel disclosure rows.
+  const rootName = NOTE_NAMES[rootPc] ?? "C";
+  const transportSummary = `${state.bpm} BPM · ${NOTE_NAMES[state.key] ?? "C"} · ${SCALE_LABELS[state.scale]}`;
+  const driftSummary = state.drift.frozen
+    ? `❄ 已冻结 · ${PROGRESSION_LABELS[state.drift.progression]}`
+    : `图案 ${state.drift.patternBars > 0 ? `每 ${state.drift.patternBars} 小节` : "关"} · ${PROGRESSION_LABELS[state.drift.progression]}`;
+  const fxSummary = `Wobble ${Math.round(state.fx.wobble * 100)}% · Lofi ${Math.round(state.fx.lofi * 100)}% · Vinyl ${Math.round(state.fx.vinyl * 100)}%`;
+
   return (
     <div className="jam-page">
       <header className="jam-header">
-        <div className="jam-brand">
-          <span className="jam-brand-mark" aria-hidden="true">
-            16
-          </span>
-          <div className="jam-brand-text">
-            <h1 className="jam-title">MODAL·16 JAM</h1>
-            <p className="jam-song" title={state.name}>
-              {state.name}
-            </p>
+        <div className="jam-masthead">
+          <div className="jam-brand">
+            <span className="jam-brand-mark" aria-hidden="true">
+              16
+            </span>
+            <div className="jam-brand-text">
+              <h1 className="jam-title">MODAL·16 JAM</h1>
+              <p className="jam-song" title={state.name}>
+                {state.name}
+              </p>
+            </div>
           </div>
-        </div>
-        <div className="jam-identity">
-          <span
-            className="jam-conn"
-            data-status={connection.status}
-            title={connection.message ?? "房间连接状态"}
-          >
-            <i aria-hidden="true" />
-            {CONNECTION_LABELS[connection.status]}
-          </span>
-          <span className="jam-self" title={`会话角色：${roleLabel}`}>
-            {selfName} · {isHost ? "房主" : "成员"}
-          </span>
-          <span className="jam-role">{roleLabel}</span>
+          <div className="jam-identity">
+            <span
+              className="jam-conn"
+              data-status={connection.status}
+              title={connection.message ?? "房间连接状态"}
+            >
+              <i aria-hidden="true" />
+              {CONNECTION_LABELS[connection.status]}
+            </span>
+            <span className="jam-self" title={`会话角色：${roleLabel}`}>
+              {selfName} · {isHost ? "房主" : "成员"}
+            </span>
+            <span className="jam-role">{roleLabel}</span>
+          </div>
         </div>
         <div className="jam-transport">
           <button
@@ -662,15 +818,38 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
           <span className="jam-step-readout" aria-hidden="true">
             STEP <strong>{stepReadout}</strong> · BAR {state.bar}
           </span>
-          <span className="jam-transport-hint">
+          <span className="jam-transport-hint jam-transport-hint--desktop">
             {playing
               ? "空格播放/停止 · Z/X 卡顿"
               : stoppedByUserRef.current
                 ? "空格或点击 ▶ 开始演奏"
                 : "点击任意处开始演奏 · 空格播放/停止"}
           </span>
+          <span className="jam-transport-hint jam-transport-hint--touch">
+            {playing
+              ? "演奏中 · 点按 ■ 停止"
+              : stoppedByUserRef.current
+                ? "点按 ▶ 继续演奏"
+                : "点按任意处开始演奏"}
+          </span>
         </div>
       </header>
+
+      {audioState === "suspended" || audioState === "interrupted" ? (
+        <div className="jam-audio-hint" role="status">
+          <span>
+            音频被浏览器暂停：轻触页面或点「继续声音」恢复；手机请检查静音开关与音量。
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              void resumeAudioFromGesture();
+            }}
+          >
+            继续声音
+          </button>
+        </div>
+      ) : null}
 
       {connection.status === "reconnecting" || connection.status === "failed" ? (
         <div className="jam-banner" role="status">
@@ -691,255 +870,302 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
       ) : null}
 
       <section className="jam-global" aria-label="全局控制">
-        <div className="jam-panel">
+        <div
+          className={`jam-panel${openPanels.transport ? "" : " is-collapsed"}`}
+          data-jam-panel="transport"
+        >
+          <PanelToggle
+            panel="transport"
+            summary={transportSummary}
+            open={openPanels.transport}
+            onToggle={togglePanel}
+          />
           <div className="jam-panel-head">
             <h2 className="jam-panel-title">TRANSPORT 走带</h2>
             <span className="jam-panel-note">
               {state.bpm} BPM · {SCALE_LABELS[state.scale]}
             </span>
           </div>
-          <JamSlider
-            label="BPM"
-            value={state.bpm}
-            min={50}
-            max={160}
-            step={1}
-            display={String(state.bpm)}
-            ariaLabel="BPM 速度"
-            title={isHost ? "速度 50–160 BPM" : HOST_ONLY_TITLE}
-            disabled={!isHost}
-            onChange={(value) => queueGlobalValue("bpm", value)}
-            onCommit={() => flushGlobalValue("bpm")}
-          />
-          <div className="jam-select-row">
-            <label className="jam-select-field">
-              <span>Key 主音</span>
-              <select
-                value={state.key}
-                disabled={!isHost}
-                title={isHost ? "调式主音（Key）" : HOST_ONLY_TITLE}
-                aria-label="主音 Key"
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  if (Number.isInteger(value) && value >= 0 && value <= 11) {
-                    sendGlobal({ key: value }, "调整主音");
-                  }
-                }}
-              >
-                {NOTE_NAMES.map((name, index) => (
-                  <option key={name} value={index}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="jam-select-field">
-              <span>Scale 音阶</span>
-              <select
-                value={state.scale}
-                disabled={!isHost}
-                title={isHost ? "音阶（Scale）" : HOST_ONLY_TITLE}
-                aria-label="音阶 Scale"
-                onChange={(event) => {
-                  const next = SEQUENCER_SCALES.find((scale) => scale === event.target.value);
-                  if (next) sendGlobal({ scale: next }, "调整音阶");
-                }}
-              >
-                {SEQUENCER_SCALES.map((scale) => (
-                  <option key={scale} value={scale}>
-                    {SCALE_LABELS[scale]}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <div className="jam-panel-body" id="jam-panel-transport-body">
+            <JamSlider
+              label="BPM"
+              value={state.bpm}
+              min={50}
+              max={160}
+              step={1}
+              display={String(state.bpm)}
+              ariaLabel="BPM 速度"
+              title={isHost ? "速度 50–160 BPM" : HOST_ONLY_TITLE}
+              disabled={!isHost}
+              onChange={(value) => queueGlobalValue("bpm", value)}
+              onCommit={() => flushGlobalValue("bpm")}
+            />
+            <div className="jam-select-row">
+              <label className="jam-select-field">
+                <span>Key 主音</span>
+                <select
+                  value={state.key}
+                  disabled={!isHost}
+                  title={isHost ? "调式主音（Key）" : HOST_ONLY_TITLE}
+                  aria-label="主音 Key"
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (Number.isInteger(value) && value >= 0 && value <= 11) {
+                      sendGlobal({ key: value }, "调整主音");
+                    }
+                  }}
+                >
+                  {NOTE_NAMES.map((name, index) => (
+                    <option key={name} value={index}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="jam-select-field">
+                <span>Scale 音阶</span>
+                <select
+                  value={state.scale}
+                  disabled={!isHost}
+                  title={isHost ? "音阶（Scale）" : HOST_ONLY_TITLE}
+                  aria-label="音阶 Scale"
+                  onChange={(event) => {
+                    const next = SEQUENCER_SCALES.find((scale) => scale === event.target.value);
+                    if (next) sendGlobal({ scale: next }, "调整音阶");
+                  }}
+                >
+                  {SEQUENCER_SCALES.map((scale) => (
+                    <option key={scale} value={scale}>
+                      {SCALE_LABELS[scale]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p className="jam-root-line">
+              当前根音 <strong>{rootName}</strong> · 主音{" "}
+              {NOTE_NAMES[state.key] ?? "C"} ·{" "}
+              {isHost ? "你是房主，可调全局控制" : "全局控制仅房主可调"}
+            </p>
           </div>
-          <p className="jam-root-line">
-            当前根音 <strong>{NOTE_NAMES[rootPc] ?? "C"}</strong> · 主音{" "}
-            {NOTE_NAMES[state.key] ?? "C"} · {isHost ? "你是房主，可调全局控制" : "全局控制仅房主可调"}
-          </p>
         </div>
 
-        <div className="jam-panel">
+        <div
+          className={`jam-panel${openPanels.drift ? "" : " is-collapsed"}`}
+          data-jam-panel="drift"
+        >
+          <PanelToggle
+            panel="drift"
+            summary={driftSummary}
+            open={openPanels.drift}
+            onToggle={togglePanel}
+          />
           <div className="jam-panel-head">
             <h2 className="jam-panel-title">DRIFT 演化</h2>
             <span className="jam-panel-note">{state.drift.frozen ? "已冻结" : "自动演化"}</span>
           </div>
-          <button
-            type="button"
-            className={`jam-btn jam-freeze-btn${state.drift.frozen ? " is-frozen" : ""}`}
-            disabled={!isHost}
-            aria-label={state.drift.frozen ? "恢复未认领音轨的自动演化" : "冻结未认领音轨的自动演化"}
-            title={
-              isHost
-                ? state.drift.frozen
-                  ? "恢复自动演化"
-                  : "冻结未认领音轨的自动演化"
-                : HOST_ONLY_TITLE
-            }
-            onClick={(event) => {
-              if (event.detail > 0) event.currentTarget.blur();
-              sendGlobal(
-                { drift: { frozen: !state.drift.frozen } },
-                state.drift.frozen ? "恢复演化" : "冻结演化"
-              );
-            }}
-          >
-            {state.drift.frozen ? "◈ 演化" : "❄ 冻结"}
-          </button>
-          <div className="jam-select-row">
+          <div className="jam-panel-body" id="jam-panel-drift-body">
+            <button
+              type="button"
+              className={`jam-btn jam-freeze-btn${state.drift.frozen ? " is-frozen" : ""}`}
+              disabled={!isHost}
+              aria-label={state.drift.frozen ? "恢复未认领音轨的自动演化" : "冻结未认领音轨的自动演化"}
+              title={
+                isHost
+                  ? state.drift.frozen
+                    ? "恢复自动演化"
+                    : "冻结未认领音轨的自动演化"
+                  : HOST_ONLY_TITLE
+              }
+              onClick={(event) => {
+                if (event.detail > 0) event.currentTarget.blur();
+                sendGlobal(
+                  { drift: { frozen: !state.drift.frozen } },
+                  state.drift.frozen ? "恢复演化" : "冻结演化"
+                );
+              }}
+            >
+              {state.drift.frozen ? "◈ 演化" : "❄ 冻结"}
+            </button>
+            <div className="jam-select-row">
+              <label className="jam-select-field">
+                <span>图案频率</span>
+                <select
+                  value={state.drift.patternBars}
+                  disabled={!isHost}
+                  title={isHost ? "未认领音轨的图案演化频率" : HOST_ONLY_TITLE}
+                  aria-label="图案演化频率"
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (Number.isInteger(value)) {
+                      sendGlobal({ drift: { patternBars: value } }, "调整图案演化频率");
+                    }
+                  }}
+                >
+                  {patternOptions.map((bars) => (
+                    <option key={bars} value={bars}>
+                      {bars === 0 ? "关" : `每 ${bars} 小节`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="jam-select-field">
+                <span>和声频率</span>
+                <select
+                  value={state.drift.harmonicBars}
+                  disabled={!isHost}
+                  title={isHost ? "未认领音轨的和声演化频率" : HOST_ONLY_TITLE}
+                  aria-label="和声演化频率"
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (Number.isInteger(value)) {
+                      sendGlobal({ drift: { harmonicBars: value } }, "调整和声演化频率");
+                    }
+                  }}
+                >
+                  {harmonicOptions.map((bars) => (
+                    <option key={bars} value={bars}>
+                      {bars === 0 ? "关" : `每 ${bars} 小节`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
             <label className="jam-select-field">
-              <span>图案频率</span>
+              <span>和声进行</span>
               <select
-                value={state.drift.patternBars}
+                value={state.drift.progression}
                 disabled={!isHost}
-                title={isHost ? "未认领音轨的图案演化频率" : HOST_ONLY_TITLE}
-                aria-label="图案演化频率"
+                title={isHost ? "和声进行的根音走向" : HOST_ONLY_TITLE}
+                aria-label="和声进行"
                 onChange={(event) => {
-                  const value = Number(event.target.value);
-                  if (Number.isInteger(value)) sendGlobal({ drift: { patternBars: value } }, "调整图案演化频率");
+                  const next = HARMONIC_PROGRESSION_IDS.find((id) => id === event.target.value);
+                  if (next) sendGlobal({ drift: { progression: next } }, "切换和声进行");
                 }}
               >
-                {patternOptions.map((bars) => (
-                  <option key={bars} value={bars}>
-                    {bars === 0 ? "关" : `每 ${bars} 小节`}
+                {HARMONIC_PROGRESSION_IDS.map((id) => (
+                  <option key={id} value={id}>
+                    {PROGRESSION_LABELS[id]}
                   </option>
                 ))}
               </select>
             </label>
-            <label className="jam-select-field">
-              <span>和声频率</span>
-              <select
-                value={state.drift.harmonicBars}
+            <p className="jam-drift-count">
+              {state.drift.frozen
+                ? "演化已冻结：未认领的音轨保持当前模式。"
+                : `图案演化：${barsToPattern === null ? "关闭" : `${barsToPattern} 小节后`} · 和声演化：${
+                    barsToHarmonic === null ? "关闭" : `${barsToHarmonic} 小节后`
+                  }`}
+            </p>
+            <div className="jam-random-row">
+              <button
+                type="button"
+                className="jam-btn jam-random-primary"
                 disabled={!isHost}
-                title={isHost ? "未认领音轨的和声演化频率" : HOST_ONLY_TITLE}
-                aria-label="和声演化频率"
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  if (Number.isInteger(value)) sendGlobal({ drift: { harmonicBars: value } }, "调整和声演化频率");
+                title={isHost ? "为所有未认领的音轨重新生成模式" : HOST_ONLY_TITLE}
+                onClick={(event) => {
+                  if (event.detail > 0) event.currentTarget.blur();
+                  randomizeAuto();
                 }}
               >
-                {harmonicOptions.map((bars) => (
-                  <option key={bars} value={bars}>
-                    {bars === 0 ? "关" : `每 ${bars} 小节`}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <label className="jam-select-field">
-            <span>和声进行</span>
-            <select
-              value={state.drift.progression}
-              disabled={!isHost}
-              title={isHost ? "和声进行的根音走向" : HOST_ONLY_TITLE}
-              aria-label="和声进行"
-              onChange={(event) => {
-                const next = HARMONIC_PROGRESSION_IDS.find((id) => id === event.target.value);
-                if (next) sendGlobal({ drift: { progression: next } }, "切换和声进行");
-              }}
-            >
-              {HARMONIC_PROGRESSION_IDS.map((id) => (
-                <option key={id} value={id}>
-                  {PROGRESSION_LABELS[id]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="jam-drift-count">
-            {state.drift.frozen
-              ? "演化已冻结：未认领的音轨保持当前模式。"
-              : `图案演化：${barsToPattern === null ? "关闭" : `${barsToPattern} 小节后`} · 和声演化：${
-                  barsToHarmonic === null ? "关闭" : `${barsToHarmonic} 小节后`
-                }`}
-          </p>
-          <div className="jam-random-row">
-            <button
-              type="button"
-              className="jam-btn jam-random-primary"
-              disabled={!isHost}
-              title={isHost ? "为所有未认领的音轨重新生成模式" : HOST_ONLY_TITLE}
-              onClick={(event) => {
-                if (event.detail > 0) event.currentTarget.blur();
-                randomizeAuto();
-              }}
-            >
-              ⟳ 随机自动轨
-            </button>
-            <button
-              type="button"
-              className="jam-btn jam-mini-btn"
-              disabled={!isHost}
-              title={isHost ? "重新生成全部音轨（会覆盖成员操控的音轨）" : HOST_ONLY_TITLE}
-              onClick={(event) => {
-                if (event.detail > 0) event.currentTarget.blur();
-                randomizeAll();
-              }}
-            >
-              随机全部…
-            </button>
+                ⟳ 随机自动轨
+              </button>
+              <button
+                type="button"
+                className="jam-btn jam-mini-btn"
+                disabled={!isHost}
+                title={isHost ? "重新生成全部音轨（会覆盖成员操控的音轨）" : HOST_ONLY_TITLE}
+                onClick={(event) => {
+                  if (event.detail > 0) event.currentTarget.blur();
+                  randomizeAll();
+                }}
+              >
+                随机全部…
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className="jam-panel">
+        <div
+          className={`jam-panel${openPanels.fx ? "" : " is-collapsed"}`}
+          data-jam-panel="fx"
+        >
+          <PanelToggle
+            panel="fx"
+            summary={fxSummary}
+            open={openPanels.fx}
+            onToggle={togglePanel}
+          />
           <div className="jam-panel-head">
             <h2 className="jam-panel-title">FX 效果</h2>
             <span className="jam-panel-note">仅房主可调全局效果</span>
           </div>
-          <JamSlider
-            label="Wobble"
-            value={Math.round(state.fx.wobble * 100)}
-            display={`${Math.round(state.fx.wobble * 100)}%`}
-            ariaLabel="Tape Wobble 磁带抖动"
-            title={isHost ? "Tape Wobble 磁带抖动（0–100%）" : HOST_ONLY_TITLE}
-            disabled={!isHost}
-            onChange={(value) => queueGlobalValue("wobble", value / 100)}
-            onCommit={() => flushGlobalValue("wobble")}
-          />
-          <JamSlider
-            label="Lofi"
-            value={Math.round(state.fx.lofi * 100)}
-            display={`${Math.round(state.fx.lofi * 100)}%`}
-            ariaLabel="Lofi 低通"
-            title={isHost ? "Lofi 低通（0–100%）" : HOST_ONLY_TITLE}
-            disabled={!isHost}
-            onChange={(value) => queueGlobalValue("lofi", value / 100)}
-            onCommit={() => flushGlobalValue("lofi")}
-          />
-          <JamSlider
-            label="Vinyl"
-            value={Math.round(state.fx.vinyl * 100)}
-            display={`${Math.round(state.fx.vinyl * 100)}%`}
-            ariaLabel="Vinyl 噪声"
-            title={isHost ? "Vinyl 噪声（0–100%）" : HOST_ONLY_TITLE}
-            disabled={!isHost}
-            onChange={(value) => queueGlobalValue("vinyl", value / 100)}
-            onCommit={() => flushGlobalValue("vinyl")}
-          />
-          <div className="jam-stutter" role="group" aria-label="卡顿 Stutter（按住生效）">
-            <span className="jam-stutter-label">Stutter 卡顿</span>
-            {STUTTER_MODES.map(({ mode, label, key }) => (
-              <button
-                key={mode}
-                type="button"
-                className={`jam-btn jam-hold-btn${stutterMode === mode ? " is-held" : ""}`}
-                aria-label={`按住 ${mode === "1x" ? "1 倍" : "2 倍"}卡顿（${key} 键）`}
-                title={`按住：${mode === "1x" ? "单步循环 1×" : "双倍速循环 2×"}（${key} 键）`}
-                onPointerDown={(event) => {
-                  event.preventDefault();
-                  handleStutterDown(mode);
-                }}
-                onPointerUp={() => handleStutterUp(mode)}
-                onPointerLeave={() => handleStutterUp(mode)}
-                onPointerCancel={() => handleStutterUp(mode)}
-                onContextMenu={(event) => event.preventDefault()}
-              >
-                {label}
-              </button>
-            ))}
-            <span className="jam-stutter-hint">按住生效 · 松开停止</span>
+          <div className="jam-panel-body" id="jam-panel-fx-body">
+            <JamSlider
+              label="Wobble"
+              value={Math.round(state.fx.wobble * 100)}
+              display={`${Math.round(state.fx.wobble * 100)}%`}
+              ariaLabel="Tape Wobble 磁带抖动"
+              title={isHost ? "Tape Wobble 磁带抖动（0–100%）" : HOST_ONLY_TITLE}
+              disabled={!isHost}
+              onChange={(value) => queueGlobalValue("wobble", value / 100)}
+              onCommit={() => flushGlobalValue("wobble")}
+            />
+            <JamSlider
+              label="Lofi"
+              value={Math.round(state.fx.lofi * 100)}
+              display={`${Math.round(state.fx.lofi * 100)}%`}
+              ariaLabel="Lofi 低通"
+              title={isHost ? "Lofi 低通（0–100%）" : HOST_ONLY_TITLE}
+              disabled={!isHost}
+              onChange={(value) => queueGlobalValue("lofi", value / 100)}
+              onCommit={() => flushGlobalValue("lofi")}
+            />
+            <JamSlider
+              label="Vinyl"
+              value={Math.round(state.fx.vinyl * 100)}
+              display={`${Math.round(state.fx.vinyl * 100)}%`}
+              ariaLabel="Vinyl 噪声"
+              title={isHost ? "Vinyl 噪声（0–100%）" : HOST_ONLY_TITLE}
+              disabled={!isHost}
+              onChange={(value) => queueGlobalValue("vinyl", value / 100)}
+              onCommit={() => flushGlobalValue("vinyl")}
+            />
+            <div className="jam-stutter" role="group" aria-label="卡顿 Stutter（按住生效）">
+              <span className="jam-stutter-label">Stutter 卡顿</span>
+              {STUTTER_MODES.map(({ mode, label, key }) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={`jam-btn jam-hold-btn${stutterMode === mode ? " is-held" : ""}`}
+                  aria-label={`按住 ${mode === "1x" ? "1 倍" : "2 倍"}卡顿（${key} 键）`}
+                  title={`按住：${mode === "1x" ? "单步循环 1×" : "双倍速循环 2×"}（${key} 键）`}
+                  onPointerDown={(event) => {
+                    event.preventDefault();
+                    handleStutterDown(mode);
+                  }}
+                  onPointerUp={() => handleStutterUp(mode)}
+                  onPointerLeave={() => handleStutterUp(mode)}
+                  onPointerCancel={() => handleStutterUp(mode)}
+                  onContextMenu={(event) => event.preventDefault()}
+                >
+                  {label}
+                </button>
+              ))}
+              <span className="jam-stutter-hint">按住生效 · 松开停止</span>
+            </div>
           </div>
         </div>
       </section>
+
+      <SensorPanel
+        room={room}
+        engine={engine}
+        state={state}
+        playing={playing}
+        startPlayback={startPlayback}
+        reportError={reportError}
+      />
 
       <div className="jam-lanes">
         {SEQUENCER_MELODIC_TRACKS.map((track) => (
@@ -968,6 +1194,7 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
               </span>
               <h2>DRUMS 鼓组</h2>
               <span className="jam-drums-note">5 条鼓轨 · 各自可加入操控</span>
+              <span className="jam-drums-touch">左右滑动步进格查看 16 步</span>
             </div>
             <div className="jam-drum-bus" role="group" aria-label="鼓组总线效果">
               <span className="jam-drum-bus-title">鼓组总线</span>
@@ -1020,28 +1247,36 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
         </section>
       </div>
 
-      <footer className="jam-hints" aria-label="快捷键">
-        <span className="jam-hint-lead">点击任意处开始演奏 · 空格播放/停止</span>
-        <span className="jam-hint">
-          <kbd>1</kbd>–<kbd>3</kbd> 静音 旋律 / 和弦 / 贝斯
+      <footer className="jam-hints" aria-label="操作提示">
+        <div className="jam-hints-desktop">
+          <span className="jam-hint-lead">点击任意处开始演奏 · 空格播放/停止</span>
+          <span className="jam-hint">
+            <kbd>1</kbd>–<kbd>3</kbd> 静音 旋律 / 和弦 / 贝斯
+          </span>
+          <span className="jam-hint">
+            <kbd>4</kbd> 鼓组静音
+          </span>
+          <span className="jam-hint">
+            <kbd>5</kbd>–<kbd>9</kbd> 单条鼓轨静音
+          </span>
+          <span className="jam-hint">
+            <kbd>Shift</kbd>+数字 独奏（房主）
+          </span>
+          <span className="jam-hint">
+            <kbd>0</kbd> 取消全部静音（房主）
+          </span>
+          <span className="jam-hint">
+            <kbd>Z</kbd> / <kbd>X</kbd> 按住卡顿 1× / 2×
+          </span>
+          <span className="jam-hint">静音键需先加入操控，或由房主操作</span>
+          <span className="jam-hint">加入操控后可在音高网格上点按落音 · 按住拖动绘制</span>
+        </div>
+        <span className="jam-hints-touch">
+          点按 ▶ 开始演奏 · 点按面板标题展开/收起 · 加入操控后在音高格点按落音、按住拖动绘制 · 步进格可左右滑动查看
+          <span className="jam-mobile-audio-note">
+            手机无声？请关闭静音开关/调高音量，轻触页面或点播放重试。
+          </span>
         </span>
-        <span className="jam-hint">
-          <kbd>4</kbd> 鼓组静音
-        </span>
-        <span className="jam-hint">
-          <kbd>5</kbd>–<kbd>9</kbd> 单条鼓轨静音
-        </span>
-        <span className="jam-hint">
-          <kbd>Shift</kbd>+数字 独奏（房主）
-        </span>
-        <span className="jam-hint">
-          <kbd>0</kbd> 取消全部静音（房主）
-        </span>
-        <span className="jam-hint">
-          <kbd>Z</kbd> / <kbd>X</kbd> 按住卡顿 1× / 2×
-        </span>
-        <span className="jam-hint">静音键需先加入操控，或由房主操作</span>
-        <span className="jam-hint">加入操控后可在音高网格上点按落音 · 按住拖动绘制</span>
       </footer>
     </div>
   );

@@ -5,11 +5,13 @@
 > **v3.1 更新（2026-12-18）**：旋律/和弦/贝斯的步进选择改为受调式约束的步进钢琴窗（点选 + 手绘，见 FR-19），音色细节按音序器演奏微调。
 > **v3.2 更新（2026-12-18）**：自动演化改为播放中的小节线落点（与 modal-16 时序对齐，修复听感过随机，见 FR-20）；25 种音色按 Tone.js/modal-16 合成细节重做，鼓组改为经典 808/909 化配方（底鼓去掉激光扫频）。
 > **v3.3 更新（2026-12-18）**：和声/调式变化时，操控中的音高轨保留节奏、力度与调内音，仅把调外音符按正常生成算法替换为调内音（见 FR-21）。
+> **v3.4 更新（2026-12-22）**：手机界面适配（≤760px 纵向堆叠 + 可折叠全局面板 + 走带吸顶 + 触控/安全区）与移动端音频解锁/恢复/兼容修复（见 FR-22）。
+> **v3.5 更新（2026-12-22）**：新增「体感指挥」实时叠加演奏：步进跟随总轨时钟，上下挥采样当前音符、左右挥控制侧链（默认 Lo-fi）、快速甩动依次切音色，不写入步进（见 FR-23）。
 
 | 项 | 内容 |
 | --- | --- |
-| 版本 | v2.1（工程调式）+ v3.0（实时即兴音序器入口）+ v3.1（步进钢琴窗手绘与音色微调）+ v3.2（小节线演化与音色/鼓组重做）+ v3.3（操控轨调外音修复） |
-| 日期 | 2026-12-18 |
+| 版本 | v2.1（工程调式）+ v3.0（实时即兴音序器入口）+ v3.1（步进钢琴窗手绘与音色微调）+ v3.2（小节线演化与音色/鼓组重做）+ v3.3（操控轨调外音修复）+ v3.4（移动端 UI 与音频）+ v3.5（体感指挥实时叠加） |
+| 日期 | 2026-12-22 |
 | 状态 | 待评审 / 本期执行依据 |
 | 取代 | v1（钢琴窗 + 排列页 + 房间协作基线） |
 | 留档 | v1 全部版本见 [`docs/archive/README.md`](./archive/README.md) |
@@ -262,6 +264,26 @@ v1 已完成 DAW 工作台、音频引擎、WebSocket 房间与钢琴窗编辑�
   - 引擎同步：已占轨的修复随共享状态即时生效（与成员手绘一致）；未占轨的重掷仍按 FR-20 延后到下一小节。
 - **验收**：shared 单测覆盖「保留调内音/空步/非激活步/active/vel、替换调外音（melody 池、bass 前五池、chord 池＋pickChord）、Key/Scale 切换、RANDOM auto 重置根音」；`LocalJamRoom` 与 `server` 自动演化测试更新为「操控轨调内音保留、调外音替换」；浏览器实测加入 MELODY 后把 Key 切到 F、Scale 切到 Phrygian：活跃步 `[10,11,13]` 保留、`is-out-of-mode` 行数为 0、无控制台错误；`pnpm typecheck` / `pnpm test` / `pnpm build` 全绿。
 
+### FR-22 移动端 UI 适配与移动端音频修复（v3.4）
+- **范围**：`/` 的 MODAL·16 JAM 工作台（`SequencerPage` / `JamWorkbench` / `SequencerTrackRow` / `StepPianoRoll` / `jam.css` / `index.html`）及共享音频兼容层（`audio-compat.ts`、`channel.ts`、`engine.ts`、`jam.ts`）。
+- **手机布局（≤760px，用户选定的 B 方案：保留纵向堆叠、折叠全局面板）**：
+  - 不做标签分页；Transport / Drift / FX 三个全局面板可折叠，标题行 ≥44px 并显示关键值摘要；手机上默认走带展开、演化与 FX 折叠；桌面 ≥761px 全部展开、无折叠标题且外观不变；滑杆/下拉等控件保持挂载不丢失状态。
+  - 走带在手机吸顶（深色背景、`safe-area-inset-top`、不遮挡内容）；房间栏紧凑换行；音轨卡保留 8 条纵向堆叠，头部操作可换行、控件触控友好；步进钢琴窗在 `.jam-steps-wrap` 内横向滚动并显示手机提示（左右滑动/按住拖动绘制），触屏隐藏键盘快捷键图例；按钮/下拉/滑杆触控区 ≥44px 或等效；360/390/430 宽与横屏无页面级横向溢出，`viewport-fit=cover` 保留缩放。
+- **移动端音频修复**：
+  - `audio-compat.ts`：`createStereoPannerCompat` 在缺少 `createStereoPanner` 的旧内核降级为单声道 `GainNode`（不因构图失败导致整页无声）；`warmUpAudioContext` 在解锁路径播放 1 帧静音 buffer；`resumeAudioContext` 在超时（默认 1.8 s）后校验 `AudioContext.state`，仍非 `running` 时抛出中文提示「浏览器阻止了音频播放，请再点一次播放按钮重试。」
+  - 手势与恢复：首次自动启动除桌面 `pointerdown` 外支持 `touchend`/`click`/`keydown`（触摸 pointerdown 不抢先解锁，工具栏播放键仍走自身 click；`startPlayback` 允许多个并发解锁尝试，避免一次未获手势批准的等待阻塞随后的有效点击/触摸，失败提示仅在引擎仍未播放时显示）；播放中任意触摸/点击以及 `visibilitychange`/`focus` 重新调用 `engine.unlock()` 恢复 `suspended`/`interrupted` 上下文；`JamEngine.getAudioState()` 供 UI 轮询，暂停状态显示「继续声音」条，手机显示静音开关/音量提示；`/daw.html` 的 `AudioEngine.unlock()/play()` 复用同一恢复逻辑并受益于 panner 降级。
+  - 兼容约束：不新增运行时依赖；`PROTOCOL_VERSION` 与 DAW `Project/Track/Clip` 契约保持不变。
+- **验收**：新增 `jam-mobile-audio` 单测（原生/降级 panner、warm-up/resume 成功/超时/拒绝、engine 新 API）；headless Edge 390×844 移动视口实测无页面级横向溢出、全局面板默认折叠与展开、走带吸顶、触控目标与步进钢琴窗横向滚动/触摸绘制、`/daw.html` 仍正常；浏览器删除 `AudioContext.prototype.createStereoPanner` 后仍可启动播放且无控制台错误；`pnpm typecheck` / `pnpm test` / `pnpm build` 全绿。
+
+### FR-23 体感指挥实时叠加演奏（v3.5）
+- **范围与权限**：仅对当前成员**已加入操控**的音高轨（MELODY / CHORDS / BASS）生效；多个已操控音高轨时在面板选择目标轨（体感开启期间锁定）；开启时若走带未播放会自动启动播放；体感演奏**只叠加实时音符、不写入 `SequencerState.patterns`**，不改变任何步进/和弦/贝斯 pattern，也不写房间历史。未加入音高轨时禁用并提示先加入操控。
+- **时钟与触发**：步进始终跟随总轨 16 步时钟——`JamEngine.setSensorNoteProvider` 在每个 lookahead 调度步（与 pattern 同拍、暂停/顿音时不采样）调用 provider，最多触发一个目标轨实时音符（时值 2 步、力度 0.82）；provider 在步进时读取传感器快照，最近 260 ms 内有上下挥动（β 方向角速度 ≥28°/s 或平滑垂直线性加速度 ≥1.4 m/s²）才触发，静止即休止；关闭体感后立即清空 provider。
+- **音高轴（上下挥/倾斜）**：`SensorGestureTracker` 融合 55% 方向倾斜（β 相对校准中性的角度 / 38°）与 45% 泄漏积分的垂直线性加速度信号；首次方向事件自动取中性，面板「校准中性」可重置；快甩后 160 ms 抑制触发；输出 -1..1 经 `sensorNoteForLane` 映射到当前 `currentJamRoot(state)`、`state.scale`、`SEQUENCER_OCTAVES[targetTrack]` 的调式池（中点为池中点、两端为池首尾），保证只在调内与目标轨八度池内。若方向权限不可用但运动可用，则仅由运动分量控制。
+- **侧链轴（左右挥/倾斜）**：融合 55% γ 倾斜与 45% 水平加速度；`sensorSidechainValue(base, sidechain)` 在以当前共享 `state.fx[target]` 为基值的增量上夹在 0..1；默认目标 **Lo-fi**，可选 Wobble / Vinyl；通过 `JamEngine.setLiveFx` 仅作用于本机主控效果（覆盖共享 FX 的本地值），不广播、不写入 `state.fx`；关闭体感/卸载时清除本地覆盖，恢复共享 FX。
+- **快速甩动切音色**：仅在体感开启时检测；旋转速率模长 ≥520°/s 或线性加速度模长 ≥26 m/s² 判定快甩，700 ms 冷却；在目标轨音色目录（MELODY / CHORDS / BASS 各自目录顺序）中循环到下一个，通过 `room.updateTrack(targetTrack, { instrument })` 更新共享音色并同步 UI；非新建/只读/房间拒绝时用提示条报告错误。
+- **设备与提示**：`sensor-device.ts` 在点击手势内同步调用 `DeviceOrientationEvent.requestPermission()` 与 `DeviceMotionEvent.requestPermission()`（iOS 13+）；授权拒绝、API 不支持、非 HTTPS 环境或 1.6 s 内无任何传感器事件时给出中文说明（不影响页面其它功能）；传感器 API 通常需要安全上下文（HTTPS 或 localhost），因此纯 HTTP 局域网访问时体感可能不可用。面板实时显示当前采样音符（音名与调式级数）、活动/休止状态、音高与侧链仪表及侧链百分比，提供目标轨/侧链目标/校准中性/开关按钮。
+- **验收**：新增 `jam-sensor` 单测（角度回绕、调式池与侧链映射、自动/手动校准、活动锁存与 260 ms 释放、左右侧链不影响音符门、上下加速度改变音高并衰减回中、重力回退/全零加速度回退、快甩阈值与 700 ms 冷却/160 ms 抑制）；`jam-mobile-audio` 覆盖 engine `getAudioState`/`setLiveFx`/`setSensorNoteProvider` 挂钩；浏览器合成 `deviceorientation`/`devicemotion` 事件验证面板读数、目标轨音色依序切换（VIBES→BELLS→MLTRON、冷却内忽略）、校准、开关清理，且开启前后步进/pattern 完全一致（不落盘）；另在清空 MELODY pattern 并静音其余 7 轨后实测：静止 0.9 s 振荡器增量 0，挥动约 1.2 s 增量 24（实时叠加确实发声）且 MELODY pattern 仍为空；`pnpm typecheck` / `pnpm test` / `pnpm build` 全绿。
+
 ## 7. 非功能需求
 
 | 编号 | 要求 |
@@ -421,3 +443,5 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
 | v3.1 | 2026-12-18 | 新增 FR-19：旋律/和弦/贝斯步进由下拉选择改为受调式约束的「步进钢琴窗」（点选 + 手绘，与音序器 16 步对齐，按 Density 抽稀落点，和弦根音自动叠三度五度，调外已存音符仍显示）；音色微调：MonoSynth 类音色单音化 + Fretless/Acid 滑音、电贝斯改用 modal-16 MonoSynth 配方、更适配音序器节奏的 jam 钢琴音色与电平配平 |
 | v3.2 | 2026-12-18 | 新增 FR-20：自动演化只在播放中按小节线生效（引擎把未占轨 pattern 变化排队到下一小节、本地房间仅播放时走 bar 时钟、RANDOM 自动轨同拍落点、和声位置始终推进），修复听感比 modal-16 过随机；25 种音色按 Tone.js/modal-16 合成细节重做（部分波 PeriodicWave、fat 堆叠、−24 dB 级联滤波、真 FM/AM、11 分音钢琴），鼓组改经典 808/909 化配方（底鼓低频鼓体 + 短促音高下潜 + 敲击/饱和，去掉 4 kHz 激光扫频） |
 | v3.3 | 2026-12-18 | 新增 FR-21：和声/调式变化后，操控中的音高轨保留节奏/力度/调内音，仅将不在新调式与八度池的音符按正常生成算法替换（melody 随机调内音、bass 前五低音池、chords pickChord 重建；空步保持为空）；覆盖 harmonic drift、Key/Scale/和声进行/位置切换与 RANDOM auto 重置和声 |
+| v3.4 | 2026-12-22 | 新增 FR-22：移动端界面适配（≤760px 保留纵向堆叠，走带/演化/FX 全局面板可折叠，走带吸顶，房间栏/音轨/步进钢琴窗触控与安全区，桌面不变）；移动端音频修复（手势内同步解锁 + touchend/click、静音 buffer 预热、resume 超时与状态校验、触摸/回到前台自动恢复、缺 createStereoPanner 时单声道降级、暂停恢复条与静音提示） |
+| v3.5 | 2026-12-22 | 新增 FR-23：体感指挥实时叠加演奏——仅对已操控音高轨实时叠加不落盘；步进跟随总轨 16 步时钟；上下挥/倾斜在当前调式与轨道八度池采样音符，左右挥/倾斜控制本地侧链（默认 Lo-fi，可切 Wobble/Vinyl，不广播），快速甩动按目录依次切换音色；开启自动校准确认权限与错误提示 |

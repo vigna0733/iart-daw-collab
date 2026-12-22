@@ -315,11 +315,20 @@ export function MelodicTrackRow({
         />
       </div>
       <p className="jam-roll-hint">
-        {controlling
-          ? track === "chords"
-            ? `点按选和弦根音 · 拖动写和弦进行 · 再点根音取消 · 当前落笔 ${strideLabel} 音符`
-            : `点按落音 · 按住拖动绘制 · 再点当前音取消 · 落笔间隔跟随 Density（1/4 · 1/8 · 1/16 音符）· 当前 ${strideLabel} 音符`
-          : "加入操控后可手绘/点选"}
+        <span className="jam-roll-hint-desktop">
+          {controlling
+            ? track === "chords"
+              ? `点按选和弦根音 · 拖动写和弦进行 · 再点根音取消 · 当前落笔 ${strideLabel} 音符`
+              : `点按落音 · 按住拖动绘制 · 再点当前音取消 · 落笔间隔跟随 Density（1/4 · 1/8 · 1/16 音符）· 当前 ${strideLabel} 音符`
+            : "加入操控后可手绘/点选"}
+        </span>
+        <span className="jam-roll-hint-touch">
+          {controlling
+            ? track === "chords"
+              ? "左右滑动查看 16 步 · 按住格子拖动写和弦 · 再点根音取消"
+              : "左右滑动查看 16 步 · 按住格子拖动绘制 · 再点取消"
+            : "左右滑动查看 16 步 · 加入操控后可手绘/点选"}
+        </span>
       </p>
     </article>
   );
