@@ -1,0 +1,346 @@
+/* v3.5 "体感指挥" sensor panel. Dark/yellow palette matching jam.css. */
+
+.jam-sensor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: #f2f2ee;
+}
+
+.jam-sensor-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.jam-sensor-title {
+  min-width: 0;
+}
+
+.jam-sensor .jam-panel-title {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: #ffd23f;
+}
+
+.jam-sensor .jam-panel-note {
+  margin: 3px 0 0;
+  font-size: 11px;
+  color: #a5a8ad;
+}
+
+.jam-sensor-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #f2f2ee;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.jam-sensor-btn:hover:not(:disabled) {
+  border-color: rgba(255, 210, 63, 0.6);
+}
+
+.jam-sensor-btn:focus-visible {
+  outline: 2px solid #ffd23f;
+  outline-offset: 2px;
+}
+
+.jam-sensor-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.jam-sensor-toggle.is-active {
+  border-color: rgba(255, 210, 63, 0.75);
+  background: #ffd23f;
+  color: #141414;
+}
+
+.jam-sensor-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.jam-sensor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.jam-sensor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 130px;
+  flex: 1 1 150px;
+  font-size: 11px;
+  color: #a5a8ad;
+}
+
+.jam-sensor-field select {
+  min-height: 36px;
+  width: 100%;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: #17181b;
+  color: #f2f2ee;
+  font: inherit;
+  font-size: 12px;
+}
+
+.jam-sensor-field select:disabled {
+  opacity: 0.55;
+}
+
+.jam-sensor-calibrate {
+  flex: 0 0 auto;
+}
+
+.jam-sensor-live {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.jam-sensor-readout {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 190px;
+}
+
+.jam-sensor-label {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: #a5a8ad;
+}
+
+.jam-sensor-pitch-name {
+  font-size: 20px;
+  line-height: 1;
+  color: #ffd23f;
+  font-variant-numeric: tabular-nums;
+}
+
+.jam-sensor-degree {
+  font-size: 11px;
+  color: #cfd2d6;
+}
+
+.jam-sensor-activity {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 10px;
+  color: #a5a8ad;
+}
+
+.jam-sensor-activity.is-active {
+  border-color: rgba(114, 240, 154, 0.6);
+  color: #72f09a;
+}
+
+.jam-sensor-meters {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.jam-sensor-meter {
+  display: grid;
+  grid-template-columns: 92px minmax(80px, 1fr) 38px;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  color: #a5a8ad;
+}
+
+.jam-sensor-meter-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jam-sensor-meter-track {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.jam-sensor-meter-zero {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.jam-sensor-meter-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: #ffd23f;
+  transition: left 60ms linear, width 60ms linear;
+}
+
+.jam-sensor-meter-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #cfd2d6;
+}
+
+.jam-sensor-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.55;
+  color: #a5a8ad;
+}
+
+.jam-sensor-error {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #ff8f8f;
+}
+
+.jam-sensor-note,
+.jam-sensor-notice {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #ffd23f;
+}
+
+.jam-sensor-notice {
+  color: #72f09a;
+}
+
+/* Mobile audio recovery banner / hint (v3.4). */
+.jam-audio-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 210, 63, 0.42);
+  border-radius: 10px;
+  background: rgba(255, 210, 63, 0.08);
+  color: #ffd23f;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.jam-audio-hint button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 210, 63, 0.65);
+  border-radius: 999px;
+  background: #ffd23f;
+  color: #141414;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.jam-mobile-audio-note {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .jam-audio-hint {
+    font-size: 12px;
+  }
+
+  .jam-audio-hint button {
+    min-height: 44px;
+    padding: 0 16px;
+  }
+
+  .jam-mobile-audio-note {
+    display: inline;
+  }
+
+  .jam-sensor {
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .jam-sensor-head {
+    align-items: center;
+  }
+
+  .jam-sensor-btn {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 13px;
+  }
+
+  .jam-sensor-field {
+    flex: 1 1 100%;
+  }
+
+  .jam-sensor-field select {
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  .jam-sensor-calibrate {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .jam-sensor-live {
+    padding: 10px;
+  }
+
+  .jam-sensor-readout {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .jam-sensor-meters {
+    flex-basis: 100%;
+  }
+
+  .jam-sensor-meter {
+    grid-template-columns: 88px minmax(60px, 1fr) 38px;
+    font-size: 11px;
+  }
+
+  .jam-sensor-meter-track {
+    height: 8px;
+  }
+
+  .jam-sensor-hint {
+    font-size: 12px;
+    line-height: 1.6;
+  }
+}

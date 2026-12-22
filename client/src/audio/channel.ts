@@ -1,4 +1,8 @@
 import type { MixerState, TrackEffects } from "@iart/shared";
+import {
+  createStereoPannerCompat,
+  type StereoPannerCompat
+} from "./audio-compat.js";
 import { TrackEffectsChain } from "./effects.js";
 import type { InstrumentAdapter, TrackMix } from "./types.js";
 
@@ -44,7 +48,7 @@ export function computeAudibility(
  */
 export class TrackChannel {
   readonly gain: GainNode;
-  readonly panner: StereoPannerNode;
+  readonly panner: StereoPannerCompat;
   readonly instrument: InstrumentAdapter;
   readonly effects: TrackEffectsChain;
 
@@ -68,16 +72,16 @@ export class TrackChannel {
     this.audible = !mixer.muted;
 
     this.gain = ctx.createGain();
-    this.panner = ctx.createStereoPanner();
-    this.gain.connect(this.panner);
-    this.panner.connect(destination);
+    this.panner = createStereoPannerCompat(ctx);
+    this.gain.connect(this.panner.node);
+    this.panner.node.connect(destination);
 
     this.effects = new TrackEffectsChain(ctx, effects);
     this.effects.output.connect(this.gain);
 
     const now = ctx.currentTime;
     this.gain.gain.setValueAtTime(this.effectiveVolume(), now);
-    this.panner.pan.setValueAtTime(this.pan, now);
+    this.panner.setPan(this.pan, now);
 
     // The instrument feeds the effects insert, not the master directly.
     this.instrument = createInstrument(this.effects.input);
@@ -124,7 +128,7 @@ export class TrackChannel {
       this.soloed = mix.soloed;
     }
     this.applyGain(when);
-    this.panner.pan.setTargetAtTime(
+    this.panner.setPan(
       this.pan,
       Math.max(when, this.ctx.currentTime),
       MIX_SMOOTHING_SECONDS
@@ -151,7 +155,7 @@ export class TrackChannel {
     this.effects.dispose();
     try {
       this.gain.disconnect();
-      this.panner.disconnect();
+      this.panner.node.disconnect();
     } catch {
       // Already disconnected.
     }
