@@ -1,6 +1,6 @@
 # v2 收尾待办与完善清单
 
-> 基线：`main` = `7c73434`，`pnpm test` 282 passed（shared 81 + client 183 + server 18），`pnpm typecheck` / `pnpm build` 通过
+> 基线：`main` = `b27a165`，`pnpm test` 288 passed（shared 81 + client 189 + server 18），`pnpm typecheck` / `pnpm build` 通过
 > 总览 issue：[#24 v2 roadmap](https://github.com/vigna0733/iart-daw-collab/issues/24)
 > 相关：[需求规格](requirements.md) · [进度与交接](status.md) · [任务线](v2-taskline.md) · [契约审阅单](drawboard-contract-review.md)
 
@@ -74,6 +74,7 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）；v
 - 操控轨调外音修复（v3.3）：和声/调式变化后，已占音高轨保留节奏/力度/调内音，调外音符按正常生成算法替换（melody 随机池、bass 前五池、chords pickChord；空步保持为空）；覆盖 harmonic drift、Key/Scale/和声进行/位置与 RANDOM auto 回卷 —— 已实现并有测试（#50 / PR #51）。
 - 移动端 UI 与音频修复（v3.4）：手机 ≤760px 保留纵向堆叠 + 可折叠全局面板 + 吸顶走带 + 触控/安全区适配（桌面不变）；手势内解锁/静音预热/resume 超时校验、触摸与回到前台自动恢复、缺 createStereoPanner 时单声道降级、暂停「继续声音」条与静音提示 —— 已实现并有测试/浏览器验证（#52 / PR #53）。
 - 体感指挥实时叠加（v3.5）：对已操控音高轨实时叠加不落盘；步进跟随总轨时钟；上下挥/倾斜选调内音符、左右挥/倾斜控本地侧链（默认 Lo-fi，可切 Wobble/Vinyl）、快甩按目录循环切音色；权限/校准/读数/错误提示 —— 已实现并有测试/浏览器验证（#52 / PR #53）。
+- 移动端音频加固与诊断（v3.6）：创建 AudioContext 后先预热/resume 再构图；lookahead 240 ms + 迟到步跳过；移动 UA 混响 IR 封顶 1.8 s（和弦 9→1.8 s、主控 3.2→1.8 s）；走带「试音」660 Hz 直通 + 状态/采样率/延迟报告；启动失败详情条与重试；自动起播不抢占控件点击；HTTP 下体感直接说明安全环境要求而非误报不支持 —— 已实现并有测试/浏览器验证（#54 / PR #55）。
 - M3 协作红线：只读同形、草稿不进快照、`REVISION_CONFLICT`、重连恢复 —— 自动化 + 人工双端均通过。
 
 ## 剩余分工（按组，对应 `docs/agent-prompt.md` 的接力提示词）

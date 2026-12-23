@@ -1,7 +1,7 @@
 # 项目进度与交接说明（v2）
 
-> 快照：`main` = `7c73434`（PR #53 合并后）
-> 测试：**282 passed**（shared 81 + client 183 + server 18）
+> 快照：`main` = `b27a165`（PR #55 合并后）
+> 测试：**288 passed**（shared 81 + client 189 + server 18）
 > 构建：`pnpm typecheck` 0 error，`pnpm build` 通过
 
 这是 v2「画谱编辑器」的进度与交接说明，取代 v1 的同类文档。完整规格见
@@ -101,6 +101,7 @@ v3 默认页面没有房间时是本地自动演奏（点击任意处即开声�
 - **操控轨调外音修复（v3.3，#50）**：`shared/src/sequencer.ts` 的 `repairOffModeMelodicNotes` 在根音/调式变化时（`advanceSequencerBar` 和声漂移、`driftSequencerHarmonic`、`patchSequencerGlobal` 的 Key/Scale/和声进行/位置、`regenerateSequencerPatterns` 的 RANDOM auto/all 回卷和声）对已占音高轨保留 `active`、`vel`、清空步与调内音，仅替换调外音：melody 正常随机池、bass 前五低音池、chords `pickChord` 整步重建；未占轨仍全量重掷，单轨 RANDOM 不触发修复。`StepPianoRoll` 不再为操控轨显示调外行。
 - **移动端 UI 与音频修复（v3.4，#52）**：≤760px 保留纵向堆叠，Transport/Drift/FX 全局面板可折叠（走带默认展开、演化/FX 默认折叠，桌面始终展开）；走带吸顶 + safe-area、房间栏/音轨头/触控目标 ≥44px、步进钢琴窗触控滚动与提示、隐藏键盘图例。`audio/audio-compat.ts` 提供 `createStereoPannerCompat`（旧移动内核降级单声道）、`warmUpAudioContext`（静音 buffer 预热）与 `resumeAudioContext`（1.8 s 超时/状态校验/中文提示）；首次手势支持桌面 pointerdown + touchend/click/keydown，`startPlayback` 并发解锁不互相阻塞，播放中触摸/点击与 `visibilitychange`/`focus` 自动恢复；`engine.getAudioState()` 驱动「继续声音」条与手机静音提示；`/daw.html` 共用恢复逻辑与 panner 降级。
 - **体感指挥实时叠加（v3.5，#52）**：`features/jam/sensor.ts`（`SensorGestureTracker`：β/γ 倾斜 + 线性加速度融合、校准中性、260 ms 活动锁存、快甩 520°/s 或 26 m/s²、700 ms 冷却；`sensorNoteForLane`、`sensorSidechainValue`）、`sensor-device.ts`（iOS 权限 + 事件监听）与 `SensorPanel.tsx`；仅对当前已操控音高轨生效、只叠加实时演奏不写 `SequencerState.patterns`；`JamEngine.setSensorNoteProvider` 在每个 lookahead 调度步触发 2 步长音符（静止即休止），左右控制本地侧链（默认 Lo-fi / Wobble / Vinyl，`setLiveFx` 不广播），快甩按目录循环下一音色并 `room.updateTrack({ instrument })` 同步；关闭/离开操控轨/卸载清理 provider、监听与本地 FX。
+- **移动端音频加固与诊断（v3.6，#54）**：`audio-compat.ts` 新增 `primeAudioContext`（创建 context 后先静音预热并同步 `resume()` 再构图）与 `awaitAudioContextRunning`、移动 UA 混响秒数封顶 `capReverbSecondsForMobile`（上限 1.8 s；桌面/离线不变）；`audio/jam.ts` 的 `unlock()` 先 prime 再构图，lookahead 120→240 ms 并由 `audio/jam-clock.ts` 的 `recoverLateStepClock` 跳过迟到整步避免补发爆发；`master.ts` 与各轨卷积混响共用封顶；走带新增「试音」按钮（`JamEngine.probeAudio()` 直通 660 Hz + 状态/采样率/延迟 toast）、启动失败 `audioError` 详情条与重试；自动起播不再抢占按钮/下拉/输入/步进格（只空白处或 ▶）；HTTP 非安全环境点击体感改为立即提示需要 HTTPS/localhost（`adb reverse` / Chrome 受信任来源），不再误报不支持。
 - **Modal 16 参考版（v2.18，#42）**：音色与听感设计参考 [modal-16](https://github.com/madmonk13/modal-16)（MIT，已在 `THIRD_PARTY_NOTICES.md` 登记）；
   新增 8 种合成音色（vibes / rhodes / wurly / kalimba / bells / mellotron / warm-pad / electric-bass，FM/AM/三角波 + modal-16 包络/滤波/音量）；
   主控链改为低通 8.2k → 轻 tanh 饱和 → 房间混响（3.2s / 14%）→ 磁带抖动（0.55Hz）→ 压缩（-16dB 4:1）→ 0.82 增益 → 安全限幅（引擎与离线共用 `audio/master.ts`）；
