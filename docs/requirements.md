@@ -7,10 +7,11 @@
 > **v3.3 更新（2026-12-18）**：和声/调式变化时，操控中的音高轨保留节奏、力度与调内音，仅把调外音符按正常生成算法替换为调内音（见 FR-21）。
 > **v3.4 更新（2026-12-22）**：手机界面适配（≤760px 纵向堆叠 + 可折叠全局面板 + 走带吸顶 + 触控/安全区）与移动端音频解锁/恢复/兼容修复（见 FR-22）。
 > **v3.5 更新（2026-12-22）**：新增「体感指挥」实时叠加演奏：步进跟随总轨时钟，上下挥采样当前音符、左右挥控制侧链（默认 Lo-fi）、快速甩动依次切音色，不写入步进（见 FR-23）。
+> **v3.6 更新（2026-12-22）**：移动端音频加固与诊断 —— 手势内先 resume 再构图、lookahead 240 ms + 迟到步跳过、手机端混响 IR 上限 1.8 s、走带「试音」按钮与启动失败详情条、自动起播不抢占控件点击；HTTP 下体感直接提示安全环境要求（见 FR-24）。
 
 | 项 | 内容 |
 | --- | --- |
-| 版本 | v2.1（工程调式）+ v3.0（实时即兴音序器入口）+ v3.1（步进钢琴窗手绘与音色微调）+ v3.2（小节线演化与音色/鼓组重做）+ v3.3（操控轨调外音修复）+ v3.4（移动端 UI 与音频）+ v3.5（体感指挥实时叠加） |
+| 版本 | v2.1（工程调式）+ v3.0（实时即兴音序器入口）+ v3.1（步进钢琴窗手绘与音色微调）+ v3.2（小节线演化与音色/鼓组重做）+ v3.3（操控轨调外音修复）+ v3.4（移动端 UI 与音频）+ v3.5（体感指挥实时叠加）+ v3.6（移动端音频加固与诊断） |
 | 日期 | 2026-12-22 |
 | 状态 | 待评审 / 本期执行依据 |
 | 取代 | v1（钢琴窗 + 排列页 + 房间协作基线） |
@@ -281,8 +282,22 @@ v1 已完成 DAW 工作台、音频引擎、WebSocket 房间与钢琴窗编辑�
 - **音高轴（上下挥/倾斜）**：`SensorGestureTracker` 融合 55% 方向倾斜（β 相对校准中性的角度 / 38°）与 45% 泄漏积分的垂直线性加速度信号；首次方向事件自动取中性，面板「校准中性」可重置；快甩后 160 ms 抑制触发；输出 -1..1 经 `sensorNoteForLane` 映射到当前 `currentJamRoot(state)`、`state.scale`、`SEQUENCER_OCTAVES[targetTrack]` 的调式池（中点为池中点、两端为池首尾），保证只在调内与目标轨八度池内。若方向权限不可用但运动可用，则仅由运动分量控制。
 - **侧链轴（左右挥/倾斜）**：融合 55% γ 倾斜与 45% 水平加速度；`sensorSidechainValue(base, sidechain)` 在以当前共享 `state.fx[target]` 为基值的增量上夹在 0..1；默认目标 **Lo-fi**，可选 Wobble / Vinyl；通过 `JamEngine.setLiveFx` 仅作用于本机主控效果（覆盖共享 FX 的本地值），不广播、不写入 `state.fx`；关闭体感/卸载时清除本地覆盖，恢复共享 FX。
 - **快速甩动切音色**：仅在体感开启时检测；旋转速率模长 ≥520°/s 或线性加速度模长 ≥26 m/s² 判定快甩，700 ms 冷却；在目标轨音色目录（MELODY / CHORDS / BASS 各自目录顺序）中循环到下一个，通过 `room.updateTrack(targetTrack, { instrument })` 更新共享音色并同步 UI；非新建/只读/房间拒绝时用提示条报告错误。
-- **设备与提示**：`sensor-device.ts` 在点击手势内同步调用 `DeviceOrientationEvent.requestPermission()` 与 `DeviceMotionEvent.requestPermission()`（iOS 13+）；授权拒绝、API 不支持、非 HTTPS 环境或 1.6 s 内无任何传感器事件时给出中文说明（不影响页面其它功能）；传感器 API 通常需要安全上下文（HTTPS 或 localhost），因此纯 HTTP 局域网访问时体感可能不可用。面板实时显示当前采样音符（音名与调式级数）、活动/休止状态、音高与侧链仪表及侧链百分比，提供目标轨/侧链目标/校准中性/开关按钮。
+- **设备与提示**：`sensor-device.ts` 在点击手势内同步调用 `DeviceOrientationEvent.requestPermission()` 与 `DeviceMotionEvent.requestPermission()`（iOS 13+）；开启前检查 `window.isSecureContext`——HTTP 局域网地址直接提示需要 HTTPS 或 localhost（可用 `adb reverse tcp:5173 tcp:5173` 后手机访问 `http://localhost:5173/`，或在安卓 Chrome 把该地址加入 `chrome://flags/#unsafely-treat-insecure-origin-as-secure` 的受信任来源），不再误报“浏览器不支持传感器”；微信/夸克等 WebView 一般不会在 HTTP 或任何情况提供体感 API。授权拒绝、API 不支持或 1.6 s 内无传感器事件时给出中文说明（不影响页面其它功能）。面板实时显示当前采样音符（音名与调式级数）、活动/休止状态、音高与侧链仪表及侧链百分比，提供目标轨/侧链目标/校准中性/开关按钮。
 - **验收**：新增 `jam-sensor` 单测（角度回绕、调式池与侧链映射、自动/手动校准、活动锁存与 260 ms 释放、左右侧链不影响音符门、上下加速度改变音高并衰减回中、重力回退/全零加速度回退、快甩阈值与 700 ms 冷却/160 ms 抑制）；`jam-mobile-audio` 覆盖 engine `getAudioState`/`setLiveFx`/`setSensorNoteProvider` 挂钩；浏览器合成 `deviceorientation`/`devicemotion` 事件验证面板读数、目标轨音色依序切换（VIBES→BELLS→MLTRON、冷却内忽略）、校准、开关清理，且开启前后步进/pattern 完全一致（不落盘）；另在清空 MELODY pattern 并静音其余 7 轨后实测：静止 0.9 s 振荡器增量 0，挥动约 1.2 s 增量 24（实时叠加确实发声）且 MELODY pattern 仍为空；`pnpm typecheck` / `pnpm test` / `pnpm build` 全绿。
+
+### FR-24 移动端音频加固与诊断（v3.6）
+- **问题**：真机反馈「安卓 Chrome 完全无声；微信/夸克有声音但卡顿；三者体感都显示不支持」。前者需排除手势解锁/自动播放与站点静音并给出可诊断信息；中者来自手机 WebView 的实时音频渲染/调度压力（9 秒和弦卷积混响、仅 120 ms lookahead、主线程停顿后补发一串过期音符）；后者是手机浏览器安全上下文限制（HTTP 来源不提供 DeviceOrientation/DeviceMotion），应明确说明而非误报不支持。
+- **解锁顺序**：`audio-compat.ts` 的 `primeAudioContext(ctx)` 在 `new AudioContext()` 后立即同步 `warmUpAudioContext` 并调用 `ctx.resume()`，返回 resume promise；`audio/jam.ts` 的 `unlock()` 在构建 master/各轨/混响图之前先 prime，构图完成后再用 `awaitAudioContextRunning(ctx, earlyResume)` 校验，失败仍抛出中文重试错误。已有图的 `unlock` 与 `probeAudio` 继续走 `resumeAudioContext`。
+- **卡顿修复**：
+  - `LOOKAHEAD_SECONDS` 从 0.12 s 提到 **0.24 s**（scheduler 间隔仍 25 ms），给手机主线程停顿留余量。
+  - 新增 `audio/jam-clock.ts` `recoverLateStepClock(nextStepTime, nextStepIndex, now, stepSeconds, stepCount, tolerance = min(0.12, stepSeconds/2))`：迟到超过容差时按整步向前跳并同步步进索引，只允许最多一步略晚触发，不再把积压的过期步一次性补发；替换原「落后 4 步才跳」逻辑。
+  - 手机 UA（`isMobileUserAgent`：Android/iPhone/iPad/iPod/Mobile）下 `capReverbSecondsForMobile` 将卷积混响 IR 长度封顶 `MOBILE_MAX_REVERB_SECONDS = 1.8 s`（`jam.ts` 各轨混响及 `master.ts` 主控混响；和弦 9 s→1.8 s、主控 3.2 s→1.8 s），桌面 UA 与 Node 测试不变。
+- **诊断与交互**：
+  - 走带新增「试音」按钮（`data-jam-probe`，桌面 32px / 手机 44px）：`JamEngine.probeAudio()` 解锁后用独立 660 Hz 正弦（0.28 s 衰减、0.2 增益）直连 `context.destination`，绕过乐器/主控链，返回 `{state, sampleRate, baseLatency?, outputLatency?, graphReady}`；UI 用 toast 显示「已播放试音（660 Hz）：44100 Hz · 基础延迟 … · 输出延迟 …」或失败状态，便于区分“浏览器/音量没打开”与“合成图无声”。
+  - 启动/恢复失败把错误详情保存在 `audioError`，音频提示条显示「音频未启动：…」+「重试」；状态变为 `running` 后自动清除；恢复成功清除。
+  - 自动起播手势只在非交互区域（空白、卡片、标题等）或键盘触发；按钮/下拉/输入/标签/`[role=button]`/可编辑区域与步进格不再被自动起播抢占，避免 pointerdown 启动后布局变化把 mouseup/click 的落点移走；提示语相应改为「点按 ▶ 或空白处开始演奏」。
+- **体感提示**：`SensorPanel.enableSensor()` 在 `window.isSecureContext === false` 时立即给出 HTTP 局域网说明与 `adb reverse` / Chrome 受信任来源方案（不请求权限、不误报不支持）；已授权后的权限拒绝/API 缺失/1.6 s 无数据提示保持。
+- **验收**：`jam-clock` 单测覆盖准时/轻度迟到不跳、长停顿跳整步保相位、环绕索引与自定义容差；`jam-mobile-audio` 增加 prime/await（suspended→running、已 running、阻塞超时）与移动 UA 封顶测试；`jam-audio` 原 25 音色/鼓组/主控常量不变；浏览器（headless Edge，手机 UA 44100 Hz）实测「试音」不启动走带、AudioContext running、toast 报告采样率/延迟，移动 UA 下最大 `createBuffer` 长度从桌面 396900（9 s）降为 88200（2 s 噪声床；混响 IR ≤ 1.8 s），桌面 1440 宽仍为 396900 且布局不变；`context.suspend()` 后出现「继续声音」并可恢复；HTTP 局域网（`isSecureContext=false`）点击体感显示新的安全环境说明；`pnpm typecheck` / `pnpm test`（288 = shared 81 + client 189 + server 18）/ `pnpm build` 全绿。
 
 ## 7. 非功能需求
 
@@ -445,3 +460,4 @@ client/src/features/arrangement/audio-adapter.ts     # previewNote 限频
 | v3.3 | 2026-12-18 | 新增 FR-21：和声/调式变化后，操控中的音高轨保留节奏/力度/调内音，仅将不在新调式与八度池的音符按正常生成算法替换（melody 随机调内音、bass 前五低音池、chords pickChord 重建；空步保持为空）；覆盖 harmonic drift、Key/Scale/和声进行/位置切换与 RANDOM auto 重置和声 |
 | v3.4 | 2026-12-22 | 新增 FR-22：移动端界面适配（≤760px 保留纵向堆叠，走带/演化/FX 全局面板可折叠，走带吸顶，房间栏/音轨/步进钢琴窗触控与安全区，桌面不变）；移动端音频修复（手势内同步解锁 + touchend/click、静音 buffer 预热、resume 超时与状态校验、触摸/回到前台自动恢复、缺 createStereoPanner 时单声道降级、暂停恢复条与静音提示） |
 | v3.5 | 2026-12-22 | 新增 FR-23：体感指挥实时叠加演奏——仅对已操控音高轨实时叠加不落盘；步进跟随总轨 16 步时钟；上下挥/倾斜在当前调式与轨道八度池采样音符，左右挥/倾斜控制本地侧链（默认 Lo-fi，可切 Wobble/Vinyl，不广播），快速甩动按目录依次切换音色；开启自动校准确认权限与错误提示 |
+| v3.6 | 2026-12-22 | 新增 FR-24：移动端音频加固与诊断——`AudioContext` 在手势内先 prime/resume 再构图；lookahead 240 ms + `recoverLateStepClock` 跳过过期步；手机 UA 混响 IR 封顶 1.8 s；走带「试音」直通 660 Hz + 状态/采样率/延迟 toast；启动失败详情条与「重试」；自动起播不抢占控件点击；HTTP 局域网点击体感直接说明安全环境要求（`adb reverse`/Chrome 受信任来源），不再误报不支持 |

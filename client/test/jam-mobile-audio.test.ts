@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  MOBILE_MAX_REVERB_SECONDS,
+  awaitAudioContextRunning,
+  capReverbSecondsForMobile,
   createStereoPannerCompat,
+  isMobileUserAgent,
+  primeAudioContext,
   resumeAudioContext,
   warmUpAudioContext
 } from "../src/audio/audio-compat";
@@ -103,9 +108,47 @@ describe("mobile Web Audio compatibility", () => {
     );
   });
 
-  it("exposes audio-state, live FX and sensor overlay hooks on the jam engine", () => {
+  it("primes audio inside the gesture before awaiting the graph-ready state", async () => {
+    const unlocked = fakeContext({ state: "suspended", resumeTo: "running" });
+    const resumePromise = primeAudioContext(unlocked.ctx);
+    expect(resumePromise).toBeInstanceOf(Promise);
+    expect(unlocked.counters.warmUps).toBe(1);
+    expect(unlocked.counters.resumes).toBe(1);
+    await expect(awaitAudioContextRunning(unlocked.ctx, resumePromise, 20)).resolves.toBeUndefined();
+
+    const alreadyRunning = fakeContext({ state: "running" });
+    expect(primeAudioContext(alreadyRunning.ctx)).toBeNull();
+    expect(alreadyRunning.counters.resumes).toBe(0);
+
+    const blocked = fakeContext({ state: "suspended", resumeTo: "suspended" });
+    const blockedPromise = primeAudioContext(blocked.ctx);
+    await expect(
+      awaitAudioContextRunning(blocked.ctx, blockedPromise, 5)
+    ).rejects.toThrow("浏览器阻止了音频播放");
+  });
+
+  it("caps reverb impulse lengths only on mobile user agents", () => {
+    const androidChrome =
+      "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
+    const iphone =
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148";
+    const windows =
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36";
+    expect(isMobileUserAgent(androidChrome)).toBe(true);
+    expect(isMobileUserAgent(iphone)).toBe(true);
+    expect(isMobileUserAgent(windows)).toBe(false);
+
+    expect(MOBILE_MAX_REVERB_SECONDS).toBe(1.8);
+    expect(capReverbSecondsForMobile(9, true)).toBe(1.8);
+    expect(capReverbSecondsForMobile(9, false)).toBe(9);
+    expect(capReverbSecondsForMobile(1.2, true)).toBe(1.2);
+    expect(capReverbSecondsForMobile(Number.NaN, true)).toBe(1);
+  });
+
+  it("exposes audio-state, live FX, sensor overlay and probe hooks on the jam engine", () => {
     const engine = createJamEngine();
     expect(engine.getAudioState?.()).toBe("off");
+    expect(typeof engine.probeAudio).toBe("function");
     expect(() => engine.setLiveFx?.({ lofi: 0.4 })).not.toThrow();
     expect(() => engine.setLiveFx?.(null)).not.toThrow();
     expect(() => engine.setSensorNoteProvider?.(() => null)).not.toThrow();

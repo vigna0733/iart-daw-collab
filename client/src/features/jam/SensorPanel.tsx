@@ -344,6 +344,16 @@ export function SensorPanel({
       setSensorError("先加入一条音高轨的操控（MELODY / CHORDS / BASS）。");
       return;
     }
+    // DeviceOrientation/DeviceMotion are restricted to secure contexts on
+    // modern mobile browsers. On a plain HTTP LAN origin (WeChat, Quark,
+    // Android Chrome) the APIs are missing or silent, so tell the user exactly
+    // what is required instead of claiming the browser lacks sensors.
+    if (typeof window !== "undefined" && window.isSecureContext === false) {
+      setSensorError(
+        "当前是 HTTP 局域网地址：手机浏览器只在 HTTPS 或 localhost 下提供体感传感器。可用电脑执行 adb reverse tcp:5173 tcp:5173 后手机访问 http://localhost:5173/，或在安卓 Chrome 将该地址加入受信任来源后重试。"
+      );
+      return;
+    }
     setTargetTrack(lane);
     setEnabling(true);
     setSensorError(null);
@@ -370,6 +380,14 @@ export function SensorPanel({
       // Disabled or unmounted while the permission prompt was open.
       return;
     }
+    if (!access.secureContext) {
+      trackerRef.current = null;
+      setEnabling(false);
+      setSensorError(
+        "当前页面不是安全环境（需要 HTTPS 或 localhost），手机浏览器不会提供体感传感器。"
+      );
+      return;
+    }
     if (access.orientation === "denied" && access.motion === "denied") {
       trackerRef.current = null;
       setEnabling(false);
@@ -384,9 +402,6 @@ export function SensorPanel({
     }
 
     const notes: string[] = [];
-    if (!access.secureContext) {
-      notes.push("当前不是 HTTPS：多数手机浏览器不会提供体感数据");
-    }
     if (access.orientation === "denied") {
       notes.push("未授权方向传感器（倾斜控制不可用）");
     }
@@ -587,8 +602,8 @@ export function SensorPanel({
             </p>
           ) : (
             <p className="jam-sensor-hint">
-              上下挥/倾斜控制音高，左右控制侧链，快速甩动切换音色；体感需要设备授权（多数手机浏览器需
-              HTTPS），只叠加实时演奏、不改写步进。
+              上下挥/倾斜控制音高，左右控制侧链，快速甩动切换音色；只叠加实时演奏、不改写步进。
+              体感需要设备授权与安全环境（HTTPS 或 localhost）；HTTP 局域网下手机浏览器不会开放传感器。
             </p>
           )}
 
