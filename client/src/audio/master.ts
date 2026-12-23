@@ -10,6 +10,8 @@
  * playback and offline rendering share the same "warm tape" master.
  */
 
+import { capReverbSecondsForMobile } from "./audio-compat.js";
+
 const REVERB_SECONDS = 3.2;
 const REVERB_WET = 0.14;
 const LO_FREQUENCY = 8200;
@@ -104,7 +106,8 @@ function createIr(ctx: BaseAudioContext): AudioBuffer {
   if (cached) {
     return cached;
   }
-  const length = Math.max(1, Math.floor(ctx.sampleRate * REVERB_SECONDS));
+  const seconds = capReverbSecondsForMobile(REVERB_SECONDS);
+  const length = Math.max(1, Math.floor(ctx.sampleRate * seconds));
   const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
   let seed = 0x51f15e;
   const random = () => {

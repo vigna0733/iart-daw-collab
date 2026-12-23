@@ -25,6 +25,15 @@ export interface JamSensorNote {
 /** Called by the engine's look-ahead scheduler at every step boundary. */
 export type JamSensorNoteProvider = (step: number, bpm: number) => JamSensorNote | null;
 
+/** Result of the diagnostics "试音" probe (simple oscillator, bypassing the graph). */
+export interface JamAudioProbe {
+  state: JamAudioState;
+  sampleRate: number;
+  baseLatency?: number;
+  outputLatency?: number;
+  graphReady: boolean;
+}
+
 /**
  * Audio engine for the v3 live jam sequencer. It loops a 16-step
  * `SequencerState` with the modal-16 timbres and effects and exposes a small
@@ -57,5 +66,11 @@ export interface JamEngine {
    * this way are not stored in `SequencerState.patterns`.
    */
   setSensorNoteProvider?(provider: JamSensorNoteProvider | null): void;
+  /**
+   * Unlocks/resumes audio and plays a short 660 Hz test tone directly to the
+   * output (bypassing instrument graphs/FX) while reporting context details.
+   * Intended for mobile audio diagnostics ("试音" button).
+   */
+  probeAudio?(): Promise<JamAudioProbe>;
   dispose(): void;
 }

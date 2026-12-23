@@ -66,28 +66,51 @@ export function warmUpAudioContext(ctx: BaseAudioContext): void {
 }
 
 /**
- * Resumes a suspended/interrupted context and verifies it is actually running.
- * Throws a user-readable error when the browser still blocks audio (for
- * example when the call did not happen inside a touch/click gesture) so the UI
- * can ask the user to tap Play again.
+ * Starts a context inside the user gesture before any heavy graph construction:
+ * plays the silent warm-up buffer and invokes `resume()` synchronously. Returns
+ * the pending resume promise (or null when already running) so the caller can
+ * await `awaitAudioContextRunning` after building the audio graph.
  */
-export async function resumeAudioContext(
+export function primeAudioContext(ctx: AudioContext): Promise<void> | null {
+  warmUpAudioContext(ctx);
+  if ((ctx.state as string) === "running") {
+    return null;
+  }
+  if (typeof ctx.resume !== "function") {
+    return null;
+  }
+  try {
+    return Promise.resolve(ctx.resume()).catch(() => undefined);
+  } catch {
+    return Promise.resolve();
+  }
+}
+
+/**
+ * Waits for a previously primed/running context and verifies the state. Throws
+ * a user-readable error when the browser still blocks audio (for example when
+ * the call did not happen inside a touch/click gesture).
+ */
+export async function awaitAudioContextRunning(
   ctx: AudioContext,
+  resumePromise?: Promise<void> | null,
   timeoutMs = 1800
 ): Promise<void> {
   const currentState = (): string => ctx.state;
-  warmUpAudioContext(ctx);
   if (currentState() === "running") {
     return;
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    if (typeof ctx.resume === "function") {
-      const timeout = new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, timeoutMs);
-      });
-      await Promise.race([ctx.resume().catch(() => undefined), timeout]);
-    }
+    const waiting =
+      resumePromise ??
+      (typeof ctx.resume === "function"
+        ? Promise.resolve(ctx.resume()).catch(() => undefined)
+        : Promise.resolve());
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs);
+    });
+    await Promise.race([waiting, timeout]);
   } finally {
     if (timer !== undefined) {
       clearTimeout(timer);
@@ -96,4 +119,53 @@ export async function resumeAudioContext(
   if (currentState() !== "running") {
     throw new Error("浏览器阻止了音频播放，请再点一次播放按钮重试。");
   }
+}
+
+/**
+ * Resumes a suspended/interrupted context and verifies it is actually running.
+ * Throws a user-readable error when the browser still blocks audio so the UI
+ * can ask the user to tap Play again.
+ */
+export async function resumeAudioContext(
+  ctx: AudioContext,
+  timeoutMs = 1800
+): Promise<void> {
+  warmUpAudioContext(ctx);
+  if ((ctx.state as string) === "running") {
+    return;
+  }
+  const resumePromise =
+    typeof ctx.resume === "function"
+      ? Promise.resolve(ctx.resume()).catch(() => undefined)
+      : null;
+  await awaitAudioContextRunning(ctx, resumePromise, timeoutMs);
+}
+
+/**
+ * Mobile browsers (especially Android WebViews and older phones) struggle with
+ * long stereo convolution reverbs. Keep the reverb character but cap impulse
+ * lengths on phones so the audio render thread can keep up; desktop/offline
+ * rendering stays bit-for-bit unchanged.
+ */
+export const MOBILE_MAX_REVERB_SECONDS = 1.8;
+
+const MOBILE_USER_AGENT = /Android|iPhone|iPad|iPod|Mobile/i;
+
+export function isMobileUserAgent(userAgent: string): boolean {
+  return MOBILE_USER_AGENT.test(userAgent);
+}
+
+export function isMobileAudioEnvironment(): boolean {
+  if (typeof navigator === "undefined") {
+    return false;
+  }
+  return isMobileUserAgent(navigator.userAgent ?? "");
+}
+
+export function capReverbSecondsForMobile(
+  seconds: number,
+  mobile: boolean = isMobileAudioEnvironment()
+): number {
+  const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 1;
+  return mobile ? Math.min(safe, MOBILE_MAX_REVERB_SECONDS) : safe;
 }

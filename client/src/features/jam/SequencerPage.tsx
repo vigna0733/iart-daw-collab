@@ -229,6 +229,7 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
   const [audioState, setAudioState] = useState<JamAudioState>(
     () => engine.getAudioState?.() ?? "off"
   );
+  const [audioError, setAudioError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string>("");
   const [stutterMode, setStutterMode] = useState<JamStutterMode | null>(null);
   // Presence updates notify the room without changing state/connection; this
@@ -273,6 +274,7 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
       await engine.play();
       if (engine.isPlaying()) {
         stoppedByUserRef.current = false;
+        setAudioError(null);
         setPlaying(true);
         // `engine.play()` resets its stutter state, so re-apply a held stutter.
         const held = stutterKeyboardRef.current ?? stutterPointerRef.current;
@@ -280,7 +282,9 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
       }
     } catch (error: unknown) {
       if (!engine.isPlaying()) {
-        reportError(`无法开始演奏：${errorMessage(error)}`);
+        const message = errorMessage(error);
+        setAudioError(message);
+        reportError(`无法开始演奏：${message}`);
       }
     }
   }, [engine, reportError]);
@@ -296,9 +300,55 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
     try {
       await engine.unlock();
       setAudioState(engine.getAudioState?.() ?? "off");
+      setAudioError(null);
     } catch (error: unknown) {
+      const message = errorMessage(error);
       setAudioState(engine.getAudioState?.() ?? "off");
-      reportError(`音频恢复失败：${errorMessage(error)}`);
+      setAudioError(message);
+      reportError(`音频恢复失败：${message}`);
+    }
+  }, [engine, reportError]);
+
+  const retryAudio = useCallback((): void => {
+    if (engine.isPlaying()) {
+      void resumeAudioFromGesture();
+    } else {
+      void startPlayback();
+    }
+  }, [engine, resumeAudioFromGesture, startPlayback]);
+
+  const probeAudio = useCallback(async (): Promise<void> => {
+    if (!engine.probeAudio) {
+      reportError("当前音频引擎不支持试音");
+      return;
+    }
+    try {
+      const probe = await engine.probeAudio();
+      setAudioState(probe.state);
+      if (probe.state === "running") {
+        setAudioError(null);
+      }
+      const latencyParts: string[] = [];
+      if (probe.baseLatency !== undefined) {
+        latencyParts.push(`基础延迟 ${Math.round(probe.baseLatency * 1000)} ms`);
+      }
+      if (probe.outputLatency !== undefined) {
+        latencyParts.push(`输出延迟 ${Math.round(probe.outputLatency * 1000)} ms`);
+      }
+      const detail = [
+        `${probe.sampleRate} Hz`,
+        ...latencyParts
+      ].join(" · ");
+      reportError(
+        probe.state === "running"
+          ? `已播放试音（660 Hz）：${detail}。听不到请检查媒体音量/静音`
+          : `试音未发声：AudioContext=${probe.state}（${detail}）`
+      );
+    } catch (error: unknown) {
+      const message = errorMessage(error);
+      setAudioState(engine.getAudioState?.() ?? "off");
+      setAudioError(message);
+      reportError(`试音失败：${message}`);
     }
   }, [engine, reportError]);
 
@@ -606,11 +656,17 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
     if (playing || stoppedByUserRef.current) return;
     const onGesture = (event: Event) => {
       if (stoppedByUserRef.current) return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest("[data-jam-play]") !== null
-      ) {
-        return;
+      if (event.target instanceof Element) {
+        // Controls handle their own actions (join/edit/select/probe/retry/play);
+        // starting playback on their pointerdown would shift layout before
+        // mouseup/click and make the actual control miss the tap.
+        if (
+          event.target.closest(
+            "button, select, input, textarea, a[href], label, summary, [role='button'], [contenteditable='true']"
+          ) !== null
+        ) {
+          return;
+        }
       }
       if (event.type === "pointerdown") {
         const pointer = event as PointerEvent;
@@ -621,11 +677,13 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
       void startPlayback();
     };
     document.addEventListener("pointerdown", onGesture, true);
+    document.addEventListener("pointerup", onGesture, true);
     document.addEventListener("touchend", onGesture, true);
     document.addEventListener("click", onGesture, true);
     document.addEventListener("keydown", onGesture, true);
     return () => {
       document.removeEventListener("pointerdown", onGesture, true);
+      document.removeEventListener("pointerup", onGesture, true);
       document.removeEventListener("touchend", onGesture, true);
       document.removeEventListener("click", onGesture, true);
       document.removeEventListener("keydown", onGesture, true);
@@ -643,6 +701,12 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
     const timer = window.setInterval(update, 500);
     return () => window.clearInterval(timer);
   }, [engine]);
+
+  useEffect(() => {
+    if (audioState === "running") {
+      setAudioError(null);
+    }
+  }, [audioState]);
 
   // While playing, any touch/click/key press also tries to resume a suspended
   // context (iOS may keep it interrupted until the next gesture).
@@ -818,35 +882,51 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
           <span className="jam-step-readout" aria-hidden="true">
             STEP <strong>{stepReadout}</strong> · BAR {state.bar}
           </span>
+          <button
+            type="button"
+            data-jam-probe=""
+            className="jam-probe-btn"
+            title="播放 660 Hz 试音并显示音频状态"
+            aria-label="播放试音并显示音频状态"
+            onClick={(event) => {
+              if (event.detail > 0) event.currentTarget.blur();
+              void probeAudio();
+            }}
+          >
+            试音
+          </button>
           <span className="jam-transport-hint jam-transport-hint--desktop">
             {playing
               ? "空格播放/停止 · Z/X 卡顿"
               : stoppedByUserRef.current
                 ? "空格或点击 ▶ 开始演奏"
-                : "点击任意处开始演奏 · 空格播放/停止"}
+                : "点击空白处或 ▶ 开始演奏 · 空格播放/停止"}
           </span>
           <span className="jam-transport-hint jam-transport-hint--touch">
             {playing
               ? "演奏中 · 点按 ■ 停止"
               : stoppedByUserRef.current
                 ? "点按 ▶ 继续演奏"
-                : "点按任意处开始演奏"}
+                : "点按 ▶ 或空白处开始演奏"}
           </span>
         </div>
       </header>
 
-      {audioState === "suspended" || audioState === "interrupted" ? (
+      {audioState === "suspended" ||
+      audioState === "interrupted" ||
+      audioError !== null ? (
         <div className="jam-audio-hint" role="status">
           <span>
-            音频被浏览器暂停：轻触页面或点「继续声音」恢复；手机请检查静音开关与音量。
+            {audioError !== null
+              ? `音频未启动：${audioError}`
+              : "音频被浏览器暂停：轻触页面或点「继续声音」恢复；手机请检查静音开关与音量。"}
           </span>
           <button
             type="button"
-            onClick={() => {
-              void resumeAudioFromGesture();
-            }}
+            data-jam-audio-action=""
+            onClick={() => retryAudio()}
           >
-            继续声音
+            {audioError !== null ? "重试" : "继续声音"}
           </button>
         </div>
       ) : null}
@@ -1249,7 +1329,7 @@ export function SequencerPage({ room, engine }: SequencerPageProps) {
 
       <footer className="jam-hints" aria-label="操作提示">
         <div className="jam-hints-desktop">
-          <span className="jam-hint-lead">点击任意处开始演奏 · 空格播放/停止</span>
+          <span className="jam-hint-lead">点击空白处或 ▶ 开始演奏 · 空格播放/停止</span>
           <span className="jam-hint">
             <kbd>1</kbd>–<kbd>3</kbd> 静音 旋律 / 和弦 / 贝斯
           </span>

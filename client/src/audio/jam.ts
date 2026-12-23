@@ -36,11 +36,16 @@ import {
   type SequencerTrackId
 } from "@iart/shared";
 import {
+  awaitAudioContextRunning,
+  capReverbSecondsForMobile,
   createStereoPannerCompat,
+  primeAudioContext,
   resumeAudioContext
 } from "./audio-compat.js";
+import { recoverLateStepClock } from "./jam-clock.js";
 import { planSequencerPatternSync } from "./jam-patterns.js";
 import type {
+  JamAudioProbe,
   JamAudioState,
   JamEngine,
   JamLiveFx,
@@ -59,7 +64,10 @@ export type { JamEngine, JamStutterMode };
 
 /* --------------------------------------------------------------- constants */
 
-const LOOKAHEAD_SECONDS = 0.12;
+// 240 ms look-ahead absorbs main-thread stalls on mobile WebViews (React step
+// highlights, GC, browser chrome); the late-clock recovery below skips missed
+// steps instead of bursting them into the present.
+const LOOKAHEAD_SECONDS = 0.24;
 const SCHEDULER_INTERVAL_MS = 25;
 const START_DELAY_SECONDS = 0.08;
 const PARAM_SMOOTHING = 0.03;
@@ -114,16 +122,21 @@ const reverbBufferCache = new WeakMap<BaseAudioContext, Map<number, AudioBuffer>
 
 /** Deterministic decaying-noise impulse response, cached per context + length. */
 function getReverbBuffer(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+  // Phones get a shorter (still stereo) impulse so long convolutions such as
+  // the 9 s chords reverb do not starve the mobile audio render thread.
+  const safeSeconds = Math.max(
+    0.1,
+    Number.isFinite(seconds) ? capReverbSecondsForMobile(seconds) : 1
+  );
   let bySeconds = reverbBufferCache.get(ctx);
   if (!bySeconds) {
     bySeconds = new Map<number, AudioBuffer>();
     reverbBufferCache.set(ctx, bySeconds);
   }
-  const cached = bySeconds.get(seconds);
+  const cached = bySeconds.get(safeSeconds);
   if (cached) {
     return cached;
   }
-  const safeSeconds = Math.max(0.1, Number.isFinite(seconds) ? seconds : 1);
   const length = Math.max(1, Math.floor(ctx.sampleRate * safeSeconds));
   const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
   let seed = (0x9e3779b9 ^ Math.floor(safeSeconds * 1000)) >>> 0;
@@ -138,7 +151,7 @@ function getReverbBuffer(ctx: BaseAudioContext, seconds: number): AudioBuffer {
       data[index] = (random() * 2 - 1) * decay * 0.6;
     }
   }
-  bySeconds.set(seconds, buffer);
+  bySeconds.set(safeSeconds, buffer);
   return buffer;
 }
 
@@ -763,13 +776,20 @@ export function createJamEngine(): JamEngine {
     const now = ctx.currentTime;
     const horizon = now + LOOKAHEAD_SECONDS;
 
-    // If the tab was throttled and the grid fell far behind, skip whole steps
-    // instead of firing a burst of past-due notes.
+    // If the main thread stalled past the look-ahead window (mobile WebViews,
+    // background throttling), skip whole past-due steps instead of firing a
+    // burst; at most one step may trigger slightly late.
     const stepSeconds = jamStepSeconds(latestState.bpm);
-    if (nextStepTime < now - stepSeconds * 4) {
-      const skipped = Math.floor((now - nextStepTime) / stepSeconds);
-      nextStepTime += skipped * stepSeconds;
-      nextStepIndex = (nextStepIndex + skipped) % SEQUENCER_STEPS;
+    const recovered = recoverLateStepClock(
+      nextStepTime,
+      nextStepIndex,
+      now,
+      stepSeconds,
+      SEQUENCER_STEPS
+    );
+    if (recovered.skipped > 0) {
+      nextStepTime = recovered.nextStepTime;
+      nextStepIndex = recovered.nextStepIndex;
     }
 
     let guard = 0;
@@ -887,6 +907,10 @@ export function createJamEngine(): JamEngine {
         throw new Error("Web Audio API is not available in this browser");
       }
       const context = new Ctor();
+      // Resume inside the user gesture before the (expensive) graph + impulse
+      // buffer construction, so mobile autoplay policies see an immediate
+      // gesture-bound resume() rather than one delayed by synchronous setup.
+      const earlyResume = primeAudioContext(context);
       const initialState = latestState ?? createSequencerState();
       latestState = initialState;
       if (livePatterns === null) {
@@ -908,9 +932,10 @@ export function createJamEngine(): JamEngine {
         throw error instanceof Error ? error : new Error(String(error));
       }
       graph = nextGraph;
+      await awaitAudioContextRunning(context, earlyResume);
+      return;
     }
-    const context = graph.ctx;
-    await resumeAudioContext(context);
+    await resumeAudioContext(graph.ctx);
   };
 
   const play = async (): Promise<void> => {
@@ -1005,6 +1030,41 @@ export function createJamEngine(): JamEngine {
     sensorNoteProvider = provider;
   };
 
+  const probeAudio = async (): Promise<JamAudioProbe> => {
+    await unlock();
+    const activeGraph = graph;
+    if (!activeGraph) {
+      throw new Error("音频环境尚未就绪");
+    }
+    const context = activeGraph.ctx;
+    await resumeAudioContext(context);
+    // Direct, graph-independent 660 Hz beep so this tests the actual output
+    // path (and media volume) even if an instrument/FX chain is at fault.
+    const at = context.currentTime + 0.02;
+    const osc = context.createOscillator();
+    const gain = context.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(660, at);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.2, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.28);
+    osc.connect(gain);
+    gain.connect(context.destination);
+    osc.start(at);
+    osc.stop(at + 0.32);
+    const outputLatency = (context as AudioContext & { outputLatency?: number })
+      .outputLatency;
+    return {
+      state: context.state as JamAudioState,
+      sampleRate: context.sampleRate,
+      baseLatency:
+        typeof context.baseLatency === "number" ? context.baseLatency : undefined,
+      outputLatency:
+        typeof outputLatency === "number" ? outputLatency : undefined,
+      graphReady: true
+    };
+  };
+
   const dispose = (): void => {
     sensorNoteProvider = null;
     liveFx = null;
@@ -1038,6 +1098,7 @@ export function createJamEngine(): JamEngine {
     getAudioState,
     setLiveFx,
     setSensorNoteProvider,
+    probeAudio,
     dispose
   };
 }
