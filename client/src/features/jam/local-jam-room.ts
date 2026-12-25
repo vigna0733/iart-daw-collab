@@ -3,13 +3,16 @@ import {
   canControlJamGlobal,
   canControlJamTrack,
   canJoinJamTrack,
+  createJamPresetState,
   createSequencerState,
+  DEFAULT_JAM_PRESET_ID,
   isSequencerTrackId,
   jamBarSeconds,
   patchSequencerGlobal,
   patchSequencerTrack,
   randomizeSequencer,
   type PresenceState,
+  type JamPresetId,
   type SequencerGlobalPatch,
   type SequencerRandomizeScope,
   type SequencerState,
@@ -26,6 +29,8 @@ export interface LocalJamRoomOptions {
   name?: string;
   userName?: string;
   random?: () => number;
+  /** Factory preset to open with; `null` restores fully random generation. */
+  preset?: JamPresetId | null;
 }
 
 /**
@@ -50,7 +55,13 @@ export class LocalJamRoom implements JamRoom {
     this.self = { ...LOCAL_USER, name: options.userName?.trim() || LOCAL_USER.name };
     this.ownerId = this.self.id;
     this.random = options.random ?? Math.random;
-    this.state = createSequencerState({ name: options.name, random: this.random });
+    this.state =
+      options.preset === null
+        ? createSequencerState({ name: options.name, random: this.random })
+        : createJamPresetState(
+            options.preset ?? DEFAULT_JAM_PRESET_ID,
+            options.name
+          );
     this.members = [{ user: this.self, role: "editor", lastSeen: Date.now() }];
   }
 

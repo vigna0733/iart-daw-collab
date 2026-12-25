@@ -15,6 +15,8 @@ out/
 .env
 .env.*
 !.env.example
+.cert/
+client/public/iart-local-ca.crt
 
 # Logs
 logs/

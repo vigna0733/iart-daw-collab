@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
+import { isJamPresetId, type JamPresetId } from "@iart/shared";
 import { createJamEngine } from "../../audio/jam";
 import { LocalJamRoom } from "./local-jam-room";
 import { SequencerPage } from "./SequencerPage";
@@ -7,6 +8,11 @@ import { requestJamTicket, WebSocketJamRoom, type JamTicket } from "./websocket-
 import "./jam.css";
 
 const ticketKey = "iart-jam-ticket";
+
+function requestedPreset(): "random" | JamPresetId | undefined {
+  const value = new URLSearchParams(window.location.search).get("preset");
+  return value === "random" || isJamPresetId(value) ? value : undefined;
+}
 
 function readTicket(): JamTicket | undefined {
   try {
@@ -123,7 +129,14 @@ export function JamWorkbench() {
   const [ticket, setTicket] = useState<JamTicket | undefined>(() => readTicket());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const localRoom = useMemo(() => new LocalJamRoom(), []);
+  const preset = requestedPreset();
+  // Velvet Dusk opens by default; `?preset=midnight-chrome` selects the trap
+  // preset and `?preset=random` restores fully generative starting points.
+  const localRoom = useMemo(() => {
+    return new LocalJamRoom(
+      preset === "random" ? { preset: null } : preset ? { preset } : {}
+    );
+  }, [preset]);
   const engine = useMemo(() => createJamEngine(), []);
   const gateway = useMemo(
     () => (ticket ? new WebSocketJamRoom(ticket) : undefined),
@@ -143,7 +156,12 @@ export function JamWorkbench() {
     try {
       const joined =
         action === "create"
-          ? await requestJamTicket("/rooms", { name: field("name"), userName, kind: "jam" })
+          ? await requestJamTicket("/rooms", {
+              name: field("name"),
+              userName,
+              kind: "jam",
+              ...(preset ? { preset } : {})
+            })
           : await requestJamTicket(`/rooms/${encodeURIComponent(field("roomId"))}/join`, {
               invite: field("invite"),
               userName

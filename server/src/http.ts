@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createMember, createRoom, issueSession, label, record, RequestError, requireInput, type Room } from "./rooms.js";
+import { DEFAULT_JAM_PRESET_ID, isJamPresetId } from "@iart/shared";
+import { createMember, createRoom, issueSession, label, record, RequestError, requireInput, type JamPresetChoice, type Room } from "./rooms.js";
 
 function send(res: ServerResponse, status: number, body: object) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -26,8 +27,15 @@ export async function handleHttp(rooms: Map<string, Room>, req: IncomingMessage,
     if (req.method === "POST" && req.url === "/rooms") {
       const body = await json(req);
       requireInput(body.kind === undefined || body.kind === "daw" || body.kind === "jam", "kind must be daw or jam");
+      requireInput(
+        body.preset === undefined || body.preset === "random" || isJamPresetId(body.preset),
+        "preset must be a registered jam preset or random"
+      );
+      const kind = body.kind === "jam" ? "jam" : "daw";
+      const preset: JamPresetChoice =
+        body.preset === "random" || isJamPresetId(body.preset) ? body.preset : DEFAULT_JAM_PRESET_ID;
       const owner = createMember(label(body.userName, "userName"));
-      const room = createRoom(label(body.name, "name"), owner, body.kind === "jam" ? "jam" : "daw");
+      const room = createRoom(label(body.name, "name"), owner, kind, preset);
       rooms.set(room.project.id, room);
       return send(res, 201, { ...issueSession(room, owner, "editor"), editorInvite: room.editorInvite, viewerInvite: room.viewerInvite });
     }

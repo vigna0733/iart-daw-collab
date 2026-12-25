@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { createProject, createSequencerState, type Project, type RoomPlayback, type SequencerState, type ServerMessage, type SessionRole, type TrackDraft, type UserProfile } from "@iart/shared";
+import { DEFAULT_JAM_PRESET_ID, createJamPresetState, createProject, createSequencerState, type JamPresetId, type Project, type RoomPlayback, type SequencerState, type ServerMessage, type SessionRole, type TrackDraft, type UserProfile } from "@iart/shared";
 
 export type RoomKind = "daw" | "jam";
+export type JamPresetChoice = JamPresetId | "random";
 
 export interface Session {
   token: string;
@@ -42,7 +43,12 @@ export function issueSession(room: Room, user: UserProfile, role: SessionRole) {
   return { projectId: room.project.id, token, user, role };
 }
 
-export function createRoom(name: string, owner: UserProfile, kind: RoomKind = "daw"): Room {
+export function createRoom(
+  name: string,
+  owner: UserProfile,
+  kind: RoomKind = "daw",
+  jamPreset: JamPresetChoice = DEFAULT_JAM_PRESET_ID
+): Room {
   return {
     ownerId: owner.id,
     kind,
@@ -55,9 +61,15 @@ export function createRoom(name: string, owner: UserProfile, kind: RoomKind = "d
       key: { root: 0, mode: "pentatonic" },
       rhythm: { style: "pop", busy: false, fills: true, swing: 0 }
     }),
-    // v3 live jam rooms are playable the moment they are created: every lane
-    // gets an initial modal-16 pattern and unclaimed lanes keep evolving.
-    sequencer: kind === "jam" ? createSequencerState({ name, random: Math.random }) : undefined,
+    // v3 live jam rooms are playable the moment they are created with an
+    // authored preset (Velvet Dusk by default); `random` restores the old
+    // fully generative room, and unclaimed lanes keep evolving by bar clock.
+    sequencer:
+      kind === "jam"
+        ? jamPreset === "random"
+          ? createSequencerState({ name, random: Math.random })
+          : createJamPresetState(jamPreset, name)
+        : undefined,
     editorInvite: credential(),
     viewerInvite: credential(),
     sessions: new Map(),

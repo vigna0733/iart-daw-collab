@@ -14,6 +14,8 @@ pnpm --filter @iart/server test
 
 默认监听 `127.0.0.1:8787`。健康检查是 `GET /health`，WebSocket 地址为 `ws://127.0.0.1:8787/ws`。可以用 `IART_SERVER_HOST` 和 `IART_SERVER_PORT` 更改监听地址。房间、令牌、草稿和播放状态目前保存在内存，进程重启会重建状态。
 
+新建 `kind: "jam"` 的房间默认以工厂预设 **Velvet Dusk** 作为初始 `sequencer` 状态（状态名使用建房时填写的房间名）。`POST /rooms` 可带可选 `preset`：`"velvet-dusk"`、`"midnight-chrome"`、`"cobalt-drill"` 或 `"random"`（旧随机生成）；其它值返回 `400 VALIDATION_FAILED`。之后房主仍可修改全局参数或 `jam:randomize`，未认领轨道继续按小节时钟自动演化。详见 [预设说明](../docs/presets.md)。
+
 ## HTTP 接口
 
 | 路径 | 请求 | 返回 |

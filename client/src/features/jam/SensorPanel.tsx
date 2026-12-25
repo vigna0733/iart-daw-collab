@@ -350,7 +350,7 @@ export function SensorPanel({
     // what is required instead of claiming the browser lacks sensors.
     if (typeof window !== "undefined" && window.isSecureContext === false) {
       setSensorError(
-        "当前是 HTTP 局域网地址：手机浏览器只在 HTTPS 或 localhost 下提供体感传感器。可用电脑执行 adb reverse tcp:5173 tcp:5173 后手机访问 http://localhost:5173/，或在安卓 Chrome 将该地址加入受信任来源后重试。"
+        "当前页面不是安全上下文（HTTP）：手机浏览器只在 HTTPS 或 localhost 下提供体感传感器。请改用本机 HTTPS 入口 https://电脑局域网IP:5173/（并按 docs/lan-https.md 信任本地 CA）；也可执行 adb reverse tcp:5173 tcp:5173 后手机访问 http://localhost:5173/，或在安卓 Chrome 将该地址加入受信任来源。"
       );
       return;
     }

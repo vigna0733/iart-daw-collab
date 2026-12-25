@@ -77,17 +77,19 @@ M0–M3 已完成并验收（M3 = 协议层自动化 + 双浏览器人工）；v
 - 移动端音频加固与诊断（v3.6）：创建 AudioContext 后先预热/resume 再构图；lookahead 240 ms + 迟到步跳过；移动 UA 混响 IR 封顶 1.8 s（和弦 9→1.8 s、主控 3.2→1.8 s）；走带「试音」660 Hz 直通 + 状态/采样率/延迟报告；启动失败详情条与重试；自动起播不抢占控件点击；HTTP 下体感直接说明安全环境要求而非误报不支持 —— 已实现并有测试/浏览器验证（#54 / PR #55）。
 - M3 协作红线：只读同形、草稿不进快照、`REVISION_CONFLICT`、重连恢复 —— 自动化 + 人工双端均通过。
 
-## 剩余分工（按组，对应 `docs/agent-prompt.md` 的接力提示词）
+## 剩余分工（按组与成员，对应 `docs/agent-prompt.md` 的接力提示词）
 
-| 组 | 剩余 issue | 一句话目标 |
-| --- | --- | --- |
-| A | [#23](https://github.com/vigna0733/iart-daw-collab/issues/23) | 旧 issue 对齐 v2、维护 backlog、演示脚本 |
-| B + E | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16)、[#21](https://github.com/vigna0733/iart-daw-collab/issues/21)、[#33](https://github.com/vigna0733/iart-daw-collab/issues/33)、[#34](https://github.com/vigna0733/iart-daw-collab/issues/34) | WAV 导出；音源收尾；合成音色冒烟；SF2 资产去留 |
-| C | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16) | 工作台导出入口 |
-| D | [#14](https://github.com/vigna0733/iart-daw-collab/issues/14)、[#15](https://github.com/vigna0733/iart-daw-collab/issues/15)、[#22](https://github.com/vigna0733/iart-daw-collab/issues/22) | 真机验收、帧率实测、工具条拆分 |
-| F | [#18](https://github.com/vigna0733/iart-daw-collab/issues/18) | 房间持久化、`track:mix` 版本 |
-| G | [#19](https://github.com/vigna0733/iart-daw-collab/issues/19)、[#33](https://github.com/vigna0733/iart-daw-collab/issues/33) | PR #8 合入、真实房间 `live:control`、真机传感器 + 音频冒烟 |
-| H | [#13](https://github.com/vigna0733/iart-daw-collab/issues/13)、[#20](https://github.com/vigna0733/iart-daw-collab/issues/20)、[#33](https://github.com/vigna0733/iart-daw-collab/issues/33) | CI 门禁、Playwright E2E、告警/验收记录 |
+| 组 | 负责成员 | 分工占比 | 剩余 issue | 一句话目标 |
+| --- | --- | --- | --- | --- |
+| A | P5 叶唐仁杰 | 10% | [#23](https://github.com/vigna0733/iart-daw-collab/issues/23) | 旧 issue 对齐 v2、维护 backlog、演示脚本 |
+| B + E | P1 苒于博 | 25% | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16)、[#21](https://github.com/vigna0733/iart-daw-collab/issues/21)、[#33](https://github.com/vigna0733/iart-daw-collab/issues/33)、[#34](https://github.com/vigna0733/iart-daw-collab/issues/34) | WAV 导出；音源收尾；合成音色冒烟；SF2 资产去留 |
+| C | P2 吕一筱 | 10% | [#16](https://github.com/vigna0733/iart-daw-collab/issues/16) | 工作台导出入口 |
+| D | P3 王陈 | 10% | [#14](https://github.com/vigna0733/iart-daw-collab/issues/14)、[#15](https://github.com/vigna0733/iart-daw-collab/issues/15)、[#22](https://github.com/vigna0733/iart-daw-collab/issues/22) | 真机验收、帧率实测、工具条拆分 |
+| F | P4 王若冰 | 10% | [#18](https://github.com/vigna0733/iart-daw-collab/issues/18) | 房间持久化、`track:mix` 版本 |
+| G | P6 苒于博 | 10% | [#19](https://github.com/vigna0733/iart-daw-collab/issues/19)、[#33](https://github.com/vigna0733/iart-daw-collab/issues/33) | PR #8 合入、真实房间 `live:control`、真机传感器 + 音频冒烟 |
+| H | P7 钟尔卓 | 25% | [#13](https://github.com/vigna0733/iart-daw-collab/issues/13)、[#20](https://github.com/vigna0733/iart-daw-collab/issues/20)、[#33](https://github.com/vigna0733/iart-daw-collab/issues/33) | CI 门禁、Playwright E2E、告警/验收记录 |
+
+> 岗位占比合计 100%；按自然人汇总（P1、P6 合并）时苒于博为 35%。
 
 每条 issue 的验收标准、现状与依赖见表与 issue 正文；接力提示词按组放在
 [`docs/agent-prompt.md`](agent-prompt.md)，总览见 [#24](https://github.com/vigna0733/iart-daw-collab/issues/24)。

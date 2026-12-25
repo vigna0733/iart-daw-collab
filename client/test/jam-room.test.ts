@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  DEFAULT_JAM_PRESET_ID,
+  JAM_PRESETS,
   SEQUENCER_OCTAVES,
   canControlJamTrack,
   currentJamRoot,
@@ -25,11 +27,13 @@ afterEach(() => {
 });
 
 describe("local jam room", () => {
-  it("starts with an immediately playable, valid state and no claimed lanes", () => {
+  it("starts from the factory Velvet Dusk preset with no claimed lanes", () => {
     const r = room();
     const state = r.getState();
     expect(validateSequencerState(state)).toEqual({ ok: true, errors: [] });
     expect(state.name).toBe("Local Jam");
+    expect(state.bpm).toBe(JAM_PRESETS[DEFAULT_JAM_PRESET_ID].bpm);
+    expect(state.instruments.melody).toBe("RHODES");
     expect(r.getConnection().status).toBe("ready");
     expect(r.getMembers()).toHaveLength(1);
     expect(r.getMembers()[0]?.user.name).toBe("Tester");
@@ -37,6 +41,46 @@ describe("local jam room", () => {
     for (const seat of Object.values(state.seats)) {
       expect(seat).toBeNull();
     }
+  });
+
+  it("can opt back into fully random generation with preset: null", () => {
+    const randomRoom = new LocalJamRoom({
+      name: "Random Jam",
+      userName: "Tester",
+      random: seeded(7),
+      preset: null
+    });
+    const state = randomRoom.getState();
+    expect(validateSequencerState(state)).toEqual({ ok: true, errors: [] });
+    expect(state.bpm).toBe(78);
+    expect(state.name).toBe("Random Jam");
+  });
+
+  it("can open directly into the Midnight Chrome trap preset", () => {
+    const trap = new LocalJamRoom({ preset: "midnight-chrome", userName: "Tester" });
+    const state = trap.getState();
+    expect(validateSequencerState(state)).toEqual({ ok: true, errors: [] });
+    expect(state.name).toBe("Midnight Chrome");
+    expect(state.bpm).toBe(140);
+    expect(state.instruments).toEqual({
+      melody: "BELLS",
+      chords: "CHOIR",
+      bass: "SUB"
+    });
+  });
+
+  it("can open directly into the Cobalt Drill preset", () => {
+    const drill = new LocalJamRoom({ preset: "cobalt-drill", userName: "Tester" });
+    const state = drill.getState();
+    expect(validateSequencerState(state)).toEqual({ ok: true, errors: [] });
+    expect(state.name).toBe("Cobalt Drill");
+    expect(state.bpm).toBe(128);
+    expect(state.scale).toBe("phrygian");
+    expect(state.instruments).toEqual({
+      melody: "KALIMBA",
+      chords: "SWPAD",
+      bass: "FRETLESS"
+    });
   });
 
   it("requires joining a lane before editing it; the host can still mute any lane", async () => {

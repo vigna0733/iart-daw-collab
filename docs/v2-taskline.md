@@ -187,7 +187,7 @@ applyStroke(clip, cells, opts): { ok: true; clip: Clip } | { ok: false; errors }
 
 ## 4. 排期建议
 
-以「一个人（P1/P3 兼 D）+ 半个 H」计：
+以「一名 D 组主责 + 半个 H 组」计：
 
 | 日 | 上午 | 下午 |
 | --- | --- | --- |

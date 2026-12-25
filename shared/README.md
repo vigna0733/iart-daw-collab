@@ -22,6 +22,7 @@
 | 快照 | `PlaybackSnapshot` 只包含 revision > 0 的音轨，且深拷贝、不可变 |
 | 实时控制 | `live:control` 是临时消息，不进入工程历史 |
 | sequencer（v3.0） | 实时音序器房间（`kind: "jam"`）的权威状态：16 步 × 8 轨 pattern、每轨电平/密度/LP/混响/延迟/展开、鼓总线、乐器、全局 FX、漂移设置与每轨座位 `seats`；与 DAW 的 `Project/Track/Clip` 完全独立；`jam:*` 消息在版本 1 协议上追加，缺省房间仍为 `"daw"` |
+| factory preset（v3.7） | `JAM_PRESETS` / `createJamPresetState()` 定义手工编写的完整 `SequencerState`；`velvet-dusk`（84 BPM、D Dorian、`RHODES/PAD/ELECTRIC`）为默认，`midnight-chrome`（140 BPM、C Aeolian、`BELLS/CHOIR/SUB`）为暗色半拍 Trap，`cobalt-drill`（128 BPM、D Phrygian、`KALIMBA/SWPAD/FRETLESS`）为滑音低音 Drill；每次返回独立副本 |
 
 ## 模块
 
@@ -31,6 +32,7 @@ src/scale.ts       MusicalKey、音阶集合、吸附、标签与选择值解析
 src/time.ts        tick ↔ 秒 / 拍 / 小节，网格换算，吸附
 src/validation.ts  运行时校验（稳定错误码 + JSON path；含 INVALID_KEY / INVALID_STROKE）
 src/sequencer.ts   v3 实时音序器模型：SequencerState、scale/音符/和弦工具、modal-16 生成/漂移/随机、步进钢琴窗手绘 `applySequencerDraw` / `sequencerDrawStride`、patch、validateSequencerState、权限
+src/jam-presets.ts 工厂预设：JAM_PRESETS、createJamPresetState（Velvet Dusk / Midnight Chrome / Cobalt Drill 的手写 pattern、音色、混音与演化设置）
 src/protocol.ts    WS 客户端/服务端消息联合类型与守卫（project:update 带可选 key；jam:join/leave/track/global/randomize/state）
 ```
 

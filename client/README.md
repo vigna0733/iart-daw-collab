@@ -12,6 +12,8 @@ pnpm dev
 
 `pnpm dev` 会先构建 `@iart/shared`，再启动 Vite。首次点击或按键才会创建 `AudioContext`（浏览器自动播放策略要求用户手势）；音序器页首次手势后自动开始演奏。
 
+手机走局域网并需要体感传感器时，必须使用 HTTPS（或 localhost）：先运行 `pnpm lan:cert`，再在另一终端运行 `pnpm dev:lan:https`（需要 `pnpm dev:server` 提供 API/WSS 代理），详见 [局域网 HTTPS 与手机登录](../docs/lan-https.md)。`lan-https` 模式绑定 `0.0.0.0:5173` 并加载 `.cert/iart-lan.crt` + `.key`，普通 `pnpm dev` 不受影响。
+
 联调房间时，另开一个终端运行 `pnpm dev:server`，再从页面顶部展开「协作房间」。创建/加入房间后可用房间 ID 和编辑或只读邀请码在另一个浏览器加入。[后端接口与本地联调](../server/README.md)
 
 | 页面 | 地址 | 用途 |
@@ -27,6 +29,7 @@ pnpm dev
 ## Modal 16 实时即兴音序器（v3.0）
 
 - 入口 `src/main.tsx` → `features/jam/JamWorkbench.tsx`。本地模式使用 `features/jam/local-jam-room.ts`（浏览器内 bar 时钟自动演化）；协作模式通过 `/api/collab/rooms` 创建 `kind: "jam"` 的房间并连 `/ws`，`features/jam/websocket-jam-room.ts` 负责乐观更新与回滚。
+- 本地模式默认打开手工预设 **Velvet Dusk**（84 BPM D 多利亚，`RHODES` 电钢旋律 + `PAD` 暖垫 + `ELECTRIC` 贝斯）；`?preset=midnight-chrome` 切换 **Midnight Chrome**（140 BPM C Aeolian 半拍 Trap，`BELLS` + `CHOIR` + `SUB`）；`?preset=cobalt-drill` 切换 **Cobalt Drill**（128 BPM D Phrygian，`KALIMBA` + `SWPAD` + `FRETLESS` 滑音低音与 3-3-2 底鼓）；`?preset=random` 回到原有随机生成。创建协作房间时同一个查询参数会随建房请求发送；`LocalJamRoom({ preset: null })` 同样可显式选择随机。
 - 页面 `features/jam/SequencerPage.tsx`：16 步 × 8 轨（melody / chords / bass / kick / snare / hihat / clap / openhat）。每轨可「加入操控」，加入后编辑步进、音高/根音、音色、电平/密度、LP/混响/延迟/展开、静音与随机；未加入的轨由房间自动生成/漂移。房主额外控制 BPM、主音/调式、pattern/harmonic drift、进行、冻结、全局 FX（wobble / lofi / vinyl）、鼓总线与「随机自动轨」。
 - **步进钢琴窗（v3.1）**：`features/jam/StepPianoRoll.tsx` 取代旋律/和弦/贝斯的 16 步下拉。横轴与音序器 16 步/拍组对齐，纵轴为当前调式在该轨八度池内的音高行（并入该轨已存音符，调外行有标记），高音在上；**点选**落音或选和弦根音（自动叠三度五度），再点当前音/根音取消；**按住拖动**手绘旋律/和弦根音，跨列线性插值，落点按 Density 用 `applySequencerDraw` / `sequencerDrawStride` 抽稀（4 分/8 分/16 分，首尾保留），笔触覆盖的列会被重写（跳过的内部列清空），拖动中预览、松手一次提交。只读成员显示同样网格但不可编辑；鼓轨保持点击开关。共享纯函数在 `shared/src/sequencer.ts`。
 - 交互：空格播放/停止；1–3 静音 melody/chords/bass，4 整组鼓，5–9 鼓分轨；Shift+数字独奏（房主），0 全部取消静音（房主）；Z/X 本地 1×/2× 顿音；当前步高亮。

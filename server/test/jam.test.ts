@@ -117,7 +117,7 @@ function stateLanes(state: SequencerState, track: keyof SequencerState["seats"])
   return state.seats[track];
 }
 
-it("creates jam rooms that are already playing, while DAW rooms stay unchanged", async () => {
+it("creates jam rooms that are already playing with the Velvet Dusk preset, while DAW rooms stay unchanged", async () => {
   const { alice } = await setupJam();
   expect(alice.state.roomKind).toBe("jam");
   expect(alice.state.sequencer).toBeTruthy();
@@ -125,12 +125,70 @@ it("creates jam rooms that are already playing, while DAW rooms stay unchanged",
   expect(state.patterns.melody).toHaveLength(16);
   expect(state.patterns.kick).toHaveLength(16);
   expect(Object.values(state.seats).every((seat) => seat === null)).toBe(true);
-  expect(state.bpm).toBe(78);
+  expect(state.bpm).toBe(84);
+  expect(state.instruments).toEqual({
+    melody: "RHODES",
+    chords: "PAD",
+    bass: "ELECTRIC"
+  });
 
   const dawTicket = await post("/rooms", { name: "Old workbench", userName: "Dave" });
   const dave = await join(dawTicket);
   expect(dave.state.roomKind).toBe("daw");
   expect(dave.state.sequencer ?? null).toBeNull();
+});
+
+it("can create a jam room with a selected factory preset or opt into random generation", async () => {
+  const trapTicket = await post("/rooms", {
+    name: "Chrome Room",
+    userName: "Mina",
+    kind: "jam",
+    preset: "midnight-chrome"
+  });
+  const trap = await join(trapTicket);
+  expect(trap.state.sequencer).toMatchObject({
+    name: "Chrome Room",
+    bpm: 140,
+    key: 0,
+    scale: "aeolian",
+    instruments: { melody: "BELLS", chords: "CHOIR", bass: "SUB" }
+  });
+
+  const drillTicket = await post("/rooms", {
+    name: "Cobalt Room",
+    userName: "Otis",
+    kind: "jam",
+    preset: "cobalt-drill"
+  });
+  const drill = await join(drillTicket);
+  expect(drill.state.sequencer).toMatchObject({
+    name: "Cobalt Room",
+    bpm: 128,
+    key: 2,
+    scale: "phrygian",
+    instruments: { melody: "KALIMBA", chords: "SWPAD", bass: "FRETLESS" }
+  });
+
+  const randomTicket = await post("/rooms", {
+    name: "Random Room",
+    userName: "Nora",
+    kind: "jam",
+    preset: "random"
+  });
+  const randomRoom = await join(randomTicket);
+  expect(randomRoom.state.sequencer?.bpm).toBe(78);
+
+  const rejected = await fetch(url + "/rooms", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      name: "Bad Room",
+      userName: "Owen",
+      kind: "jam",
+      preset: "unknown-preset"
+    })
+  });
+  expect(rejected.status).toBe(400);
 });
 
 it("lets members join and leave lanes, with one controller per lane and no viewer control", async () => {

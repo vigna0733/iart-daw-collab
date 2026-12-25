@@ -71,6 +71,7 @@ export const SCALE_LABELS: Record<SequencerScale, string> = {
 export const PROGRESSION_LABELS: Record<HarmonicProgressionId, string> = {
   STATIC: "STATIC 静止",
   "i-bVII": "i → ♭VII",
+  "i-bII": "i → ♭II（半音上行）",
   "i-bVI": "i → ♭VI",
   "i-bIII": "i → ♭III",
   "i-iv": "i → iv",

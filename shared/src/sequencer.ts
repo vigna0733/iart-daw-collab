@@ -73,6 +73,7 @@ export const NOTE_NAMES = [
 export const HARMONIC_PROGRESSIONS = {
   STATIC: [0],
   "i-bVII": [0, 10],
+  "i-bII": [0, 1],
   "i-bVI": [0, 8],
   "i-bIII": [0, 3],
   "i-iv": [0, 5],

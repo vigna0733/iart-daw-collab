@@ -55,7 +55,7 @@ pnpm typecheck && pnpm test && pnpm build
 
 ---
 
-## A 组 · 产品、交互与项目管理
+## A 组 · 产品、交互与项目管理（P5 叶唐仁杰 10%）
 
 **现状**：v2 规格已落地（requirements v2.1–v2.7 记录在案），验收记录见 `docs/status.md` §5。
 
@@ -70,7 +70,7 @@ pnpm typecheck && pnpm test && pnpm build
 
 ---
 
-## B + E 组 · 音乐模型与音频引擎（P1 @vigna0733）
+## B + E 组 · 音乐模型与音频引擎（P1 苒于博 25%）
 
 **现状**：`shared/` 增了 `scale.ts`（`MusicalKey`、吸附）与 `Clip.strokes?`（`ClipStroke`、`cloneStrokes`、`MAX_CLIP_STROKES/POINTS`）；
 `project:update(d)` 带可选 `key`；`validateProject/validateClip` 校验 key 与笔迹；引擎在 `loadSnapshot` 时复用音色未变的通道；
@@ -88,7 +88,7 @@ pnpm typecheck && pnpm test && pnpm build
 
 ---
 
-## C 组 · DAW 主界面
+## C 组 · DAW 主界面（P2 吕一筱 10%）
 
 **现状**：`ArrangementPage.tsx`（447 行）装配编排、播放、提交、试听；`audition.ts` 构造试听快照；`Transport.tsx` 含调式下拉；
 `updateClip` 对同一音轨串行保存；`playPause` 在提交中禁止播放，并在无有效快照时重新取快照。
@@ -103,7 +103,7 @@ pnpm typecheck && pnpm test && pnpm build
 
 ---
 
-## D 组 · 画谱编辑器
+## D 组 · 画谱编辑器（P3 王陈 10%）
 
 **现状**：`features/drawboard/` 已拆分为 `DrawBoard.ts`（状态/手势）、`board-render.ts`（绘制）、`board-dom.ts`（样式/DOM）、
 `path.ts` 出口 + `types/cells/strokes/edit/density/drums/random/phrases`；client 125 条用例；`/drawboard.html`、`/drawboard-perf.html`；
@@ -120,7 +120,7 @@ pnpm typecheck && pnpm test && pnpm build
 
 ---
 
-## F 组 · 协作后端
+## F 组 · 协作后端（P4 王若冰 10%）
 
 **现状**：`server/src` 内存房间、`track:draft/commit`、`play:request`、`live:control` 均已实现；
 `server/test/collaboration.test.ts` + `m3-collab.test.ts` 覆盖只读同形、草稿不进快照、`REVISION_CONFLICT`、重连恢复。
@@ -135,7 +135,7 @@ pnpm typecheck && pnpm test && pnpm build
 
 ---
 
-## G 组 · 传感器表演端
+## G 组 · 传感器表演端（P6 苒于博 10%）
 
 **现状**：PR #8（`feat/performance-sensors`）仍开放，`/performance.html` 已在分支里，但未合入；真机验收缺失。
 
@@ -150,7 +150,7 @@ pnpm typecheck && pnpm test && pnpm build
 
 ---
 
-## H 组 · 集成 / QA / DevOps
+## H 组 · 集成 / QA / DevOps（P7 钟尔卓 25%）
 
 **现状**：158 条测试、typecheck、build 都绿；无 CI；无 E2E；M3 协议层自动化已就绪，人工双端由用户验证通过。
 

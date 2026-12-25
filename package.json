@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "pnpm --filter @iart/client dev",
     "dev:lan": "pnpm --filter @iart/shared build && pnpm --filter @iart/client exec vite --host 0.0.0.0",
+    "lan:cert": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-lan-https.ps1",
+    "dev:lan:https": "pnpm --filter @iart/shared build && pnpm --filter @iart/client exec vite --mode lan-https",
     "dev:server": "pnpm --filter @iart/server dev",
     "dev:server:lan": "pnpm --filter @iart/server dev -- --lan",
     "build": "pnpm -r build",

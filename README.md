@@ -65,6 +65,8 @@
 >
 > **v3.6 变更（2026-12-22）**：移动端音频进一步加固 —— `AudioContext` 在用户手势内**先预热/resume、再构建合成器与混响**，避免同步构图延迟解锁；调度 lookahead 120→**240 ms** 并新增 `recoverLateStepClock` 跳过迟到的步，防止手机 WebView 卡顿后补发一串音符；手机 UA 下把卷积混响脉冲长度封顶 **1.8 s**（和弦 9 s→1.8 s、主控 3.2 s→1.8 s，桌面/离线不变）；走带新增**「试音」**（660 Hz 直通输出 + AudioContext 状态/采样率/延迟报告）与启动失败详情条；自动起播不再抢占按钮/下拉/钢琴窗的点击（空白处或 ▶ 开始）。HTTP 局域网点击体感会明确提示需要 HTTPS 或 localhost（而非误报浏览器不支持），并给出 adb reverse / Chrome 受信任来源的测试方式。
 
+> **v3.7 变更（2026-12-25）**：新增三套工厂即兴预设。**Velvet Dusk**（D 多利亚、84 BPM、`RHODES + PAD + ELECTRIC`）是 Dm9→G6/9 的暖色电钢灵魂乐；**Midnight Chrome**（C 小调、140 BPM、`BELLS + CHOIR + SUB`）是 Cm9→Abmaj7、带十六分踩镲的暗色半拍 Trap；**Cobalt Drill**（D Phrygian、128 BPM、`KALIMBA + SWPAD + FRETLESS`）用 3-3-2 底鼓、滑音低音与 Dm7→Ebmaj7 半音压迫做成更慢的 Drill，同时新增可选和声进行 `i-bII`。三套预设都包含手写 pattern、音色、混音与演化节奏；本地默认入口与新建 jam 房间默认 Velvet Dusk，`?preset=midnight-chrome` 选 Trap，`?preset=cobalt-drill` 选 Drill，`?preset=random` 回到完全随机，建房接口也接受同名 `preset` 字段。实现见 `shared/src/jam-presets.ts`，设计说明与可移植 JSON 见 `docs/presets.md`。
+
 ![MODAL·16 JAM 实时音序器](docs/images/modal16-jam.png)
 
 > 协作房间里，每条轨可被成员加入操控（示意：Alice 正在操控 CHORDS，其余轨自动生成）：
@@ -104,6 +106,18 @@ pnpm dev:lan         # 0.0.0.0:5173
 `.trycloudflare.com`、`.ngrok-free.app/io` 这些隧道域名）。临时入口只用于演示，用完即关；
 Windows 防火墙首次可能弹出放行 5173 / 8787 的提示。
 
+### 局域网 HTTPS（手机体感需要）
+
+手机浏览器只有在 HTTPS 或 localhost 下才会开放方向/运动传感器。项目提供 `lan-https` 模式：后端仍只监听 `127.0.0.1:8787`，前端 Vite 在 `0.0.0.0:5173` 提供 HTTPS，并同源代理 `/api/collab` 与 WSS `/ws`。
+
+```powershell
+pnpm lan:cert         # 生成 .cert/ 本地 CA 与含当前局域网 IP 的服务器证书
+pnpm dev:server       # 终端 1：后端 127.0.0.1:8787
+pnpm dev:lan:https    # 终端 2：https://<你的局域网 IP>:5173/
+```
+
+手机与电脑需连同一 Wi-Fi。首次使用要把本地 CA 证书（`https://<局域网 IP>:5173/iart-local-ca.crt`，文件在 `client/public/iart-local-ca.crt`）安装并设为受信任；详细步骤、防火墙和更换 IP 的处理见 [局域网 HTTPS 与手机登录](docs/lan-https.md)。更换网络后重新运行 `pnpm lan:cert` 只会换服务器证书，已信任的 CA 无需重装。
+
 ## 文档
 
 - [需求规格 v2 · 画谱编辑器](docs/requirements.md)：本期执行依据（FR/NFR/验收标准）
@@ -111,6 +125,8 @@ Windows 防火墙首次可能弹出放行 5173 / 8787 的提示。
 - [团队分工方案](docs/team-plan.md)：8 个工作组、4～10 人组合方式、契约清单与里程碑（D 组范围按 v2 调整）
 - [BE 阶段开源方案调研](docs/be-research.md)：模型/音频引擎选型、Kontakt 桥接可行性与推荐路线
 - [共享模型契约](shared/README.md)：tick/网格约定、提交与快照语义、协议消息
+- [工厂即兴预设 · Velvet Dusk / Midnight Chrome / Cobalt Drill](docs/presets.md)：设计思路、声部与混音参数、可移植 JSON
+- [局域网 HTTPS 与手机登录](docs/lan-https.md)：证书生成、手机信任 CA、WSS 验证与防火墙排查
 - [前端说明](client/README.md)：DAW 工作台、钢琴窗、播放调度、混音与自测页
 - [DAW 工作台交接](docs/module-2-arrangement.md)：编排界面、房间接口与验收
 - [协作后端](server/README.md)：房间 API、权限、播放和混音协议
@@ -170,14 +186,16 @@ v1 的全部开发线都以**不可变 tag** 冻结在 GitHub 上，删除分支
 
 ## 成员
 
-团队共 7 人，分工详见 [团队分工方案](docs/team-plan.md#41-本项目实际分配7-人)。
+团队共 6 人，按 7 个编号岗位分工；P1 与 P6 由苒于博兼任，岗位占比合计 100%。分工详见 [团队分工方案](docs/team-plan.md#41-本项目实际分配)。
 
-| 编号 | GitHub | 负责组 | 负责模块 |
-| --- | --- | --- | --- |
-| P1 | @vigna0733 | B + E | 音乐模型与时间核心、音频引擎 |
-| P2 | 待定 | C | DAW 主界面（时间轴、传输、音轨、块窗） |
-| P3 | 待定 | D | 钢琴窗编辑器 |
-| P4 | 待定 | F | 实时协作后端 |
-| P5 | 待定 | A | 产品、交互与项目管理 |
-| P6 | 待定 | G | 传感器表演端 |
-| P7 | 待定 | H | 集成、QA 与 DevOps |
+| 编号 | 成员 | 负责组 | 负责模块 | 分工占比 |
+| --- | --- | --- | --- | --- |
+| P1 | 苒于博 | B + E | 音乐模型与时间核心、音频引擎 | 25% |
+| P2 | 吕一筱 | C | DAW 主界面（时间轴、传输、音轨、块窗） | 10% |
+| P3 | 王陈 | D | 钢琴窗编辑器 | 10% |
+| P4 | 王若冰 | F | 实时协作后端 | 10% |
+| P5 | 叶唐仁杰 | A | 产品、交互与项目管理 | 10% |
+| P6 | 苒于博 | G | 传感器表演端 | 10% |
+| P7 | 钟尔卓 | H | 集成、QA 与 DevOps | 25% |
+
+> 按自然人汇总（P1、P6 合并）：苒于博 35%、钟尔卓 25%、吕一筱 10%、王陈 10%、王若冰 10%、叶唐仁杰 10%，合计 100%。
